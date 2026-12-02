@@ -19,7 +19,12 @@ from fastapi import (
     Response,
     status,
 )
-from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 from loguru import logger
 from pydantic import BaseModel
 
@@ -50,8 +55,13 @@ from vira.api.deps import correlation_id_of
 from vira.auth import auth, database, models
 from vira.auth import database as auth_database
 from vira.llm import catalog as model_catalog
+from vira.kernel import Event, EventPriority
 from vira.llm import guidance as model_guidance
 from vira.security.redaction import redact as redact_secrets
+
+
+def _agent_service(kernel):
+    return getattr(kernel, "agent_service", None)
 
 
 def build_core_router(kernel, auth_deps, stream_manager):
@@ -60,7 +70,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
     require_admin = auth_deps["require_admin"]
     security_config = kernel.config_manager.get("security", {}) or {}
     session_max_age = kernel.config_manager.get("auth.session_max_age", 86400)
-    _ = (security_config, session_max_age)
+    static_dir = Path(__file__).parent.parent / "web" / "static"
     # --- Public endpoints (no auth) ---
 
     @router.get("/")
@@ -956,7 +966,6 @@ def build_core_router(kernel, auth_deps, stream_manager):
         progress_queue: Optional[asyncio.Queue] = None,
         idempotency_key_override: Optional[str] = None,
     ):
-        kernel = get_kernel()
         orchestrator = _agent_service(kernel)
         registry = getattr(orchestrator, "registry", None) if orchestrator else None
         if not registry or not await registry.find_by_event("user.message"):
@@ -1098,6 +1107,9 @@ def build_core_router(kernel, auth_deps, stream_manager):
             "type": "started", "run_id": run_id, "ts": time.time(),
         })
         trace: List[Dict[str, Any]] = []
+        timed_out = False
+        chat_timeout = float(kernel.config_manager.get(
+            "api.chat_timeout_seconds", 600))
 
         async def on_response(event: Event):
             data = event.data if isinstance(event.data, dict) else {}
@@ -1135,7 +1147,8 @@ def build_core_router(kernel, auth_deps, stream_manager):
             )
             await kernel.dispatcher.publish(event)
 
-            result = await asyncio.wait_for(response_future, timeout=200)
+            result = await asyncio.wait_for(
+                response_future, timeout=chat_timeout)
             trace = progress_hub.end(run_id)
             from vira.agent_runtime import cancellation
             cancelled = (result.get("stopped") == "cancelled"
@@ -1165,7 +1178,12 @@ def build_core_router(kernel, auth_deps, stream_manager):
                 "correlation_id": correlation_id,
             }
         except AsyncTimeoutError:
-            auth_database.update_run(run_id, "failed", error="Agent did not respond")
+            timed_out = True
+            from vira.agent_runtime import cancellation
+            cancellation.request(run_id)
+            auth_database.update_run(
+                run_id, "failed",
+                error="Agent did not respond before the API timeout")
             raise _chat_http_error(
                 504,
                 "The model did not answer in time. The local model may still be loading.",
@@ -1199,8 +1217,9 @@ def build_core_router(kernel, auth_deps, stream_manager):
             )
         finally:
             progress_hub.end(run_id)  # no-op if already collected
-            from vira.agent_runtime import cancellation
-            cancellation.clear(run_id)
+            if not timed_out:
+                from vira.agent_runtime import cancellation
+                cancellation.clear(run_id)
             await kernel.event_bus.unsubscribe(response_subscription)
 
     @router.post("/chat")

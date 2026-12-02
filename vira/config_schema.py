@@ -11,7 +11,7 @@ import re
 from typing import Any, Iterable
 
 TOP_LEVEL_KEYS = {
-    "kernel", "auth", "access", "api", "event_bus", "scheduler", "metrics",
+    "kernel", "auth", "access", "api", "metrics",
     "devices", "sensors", "plugins", "security", "rate_limits", "sandbox",
     "workspace", "tools", "knowledge", "mcp_server", "database_mcp", "llm",
     "agents", "agent_policy", "agent_scheduler", "notifications", "jobs",
@@ -40,9 +40,7 @@ SECTION_KEYS: dict[str, Any] = {
         "enabled", "binary", "hostname", "scheme", "port", "prefer_dns_name",
         "timeout_seconds",
     },
-    "api": {"docs_enabled"},
-    "event_bus": {"max_queue_size"},
-    "scheduler": {"tick_interval"},
+    "api": {"docs_enabled", "chat_timeout_seconds"},
     "metrics": {"enabled", "retention_minutes"},
     "devices": {"credential_ttl_days", "local", "event_policy"},
     "devices.local": {"display_name", "share_with_all_users"},

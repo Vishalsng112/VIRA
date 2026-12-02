@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from vira.agent import runtime_context
 from vira.agent.base import BaseAgent, TaskRequest, TaskResult
 from vira.agent.toolbox import ToolPolicy, Toolbox
+from vira.tooling import context as tool_context
 from vira.tooling import ToolPermission, text_result
 
 
@@ -120,12 +121,24 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 current = runtime_context.current()
                 seen["user"] = current.user_id
                 seen["run"] = current.run_id
+                seen["ctx_user"] = tool_context.caller_user_id.get()
+                seen["ctx_org"] = tool_context.organization_id.get()
+                seen["ctx_run"] = tool_context.run_id.get()
+                seen["ctx_workspace"] = tool_context.workspace.get()
                 return "ok"
 
         agent = Identity("identity")
-        await agent.run_task(TaskRequest(input="x", user_id=11, run_id="run-1"))
-        self.assertEqual(seen, {"user": 11, "run": "run-1"})
+        await agent.run_task(TaskRequest(
+            input="x", user_id=11, run_id="run-1",
+            organization_id="org-1", metadata={"workspace": "/tmp/ws"}))
+        self.assertEqual(seen, {
+            "user": 11, "run": "run-1", "ctx_user": 11,
+            "ctx_org": "org-1", "ctx_run": "run-1",
+            "ctx_workspace": "/tmp/ws",
+        })
         self.assertIsNone(runtime_context.current())
+        self.assertIsNone(tool_context.caller_user_id.get())
+        self.assertIsNone(tool_context.run_id.get())
 
     async def test_error_is_normalised_and_hook_runs(self):
         errors = []

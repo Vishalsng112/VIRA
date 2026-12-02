@@ -93,11 +93,14 @@ class KernelHostTests(unittest.IsolatedAsyncioTestCase):
         from fastapi.testclient import TestClient
         from vira.api.app import create_app
 
-        client = TestClient(create_app(self.host))
+        client = TestClient(create_app(self.host), follow_redirects=False)
         self.assertEqual(client.get("/health").status_code, 200)
         self.assertEqual(client.get("/api/v1/auth/me").status_code, 401)
         self.assertEqual(
             client.get("/api/v1/kernel/health").status_code, 401)
+        self.assertEqual(client.get("/dashboard").status_code, 302)
+        self.assertEqual(client.get("/chat").status_code, 302)
+        self.assertIn(client.get("/setup").status_code, {200, 302})
 
         health = await self.host.health_check()
         self.assertTrue(health["running"])

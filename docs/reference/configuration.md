@@ -10,12 +10,10 @@ file's inline comments.
 
 | Section | Controls |
 |---|---|
-| `kernel` | Name, checkpoint, log, plugin, module and sensor directories |
+| `kernel` | Name, checkpoint, log and plugin directories |
 | `plugins` | Plugin search paths, write-tool permission and plugin data directory |
 | `auth` | Session secret, cookie name, session lifetime, HTTPS-only and database URL |
 | `devices` | Device credential lifetime, local device backend and event policy |
-| `event_bus` | Event queue size |
-| `scheduler` | Tick interval |
 | `sandbox` | Backend, workspace root, network, timeouts, CPU/memory limits |
 | `tools` | Tool workspace root |
 | `security` | Default tool permissions |

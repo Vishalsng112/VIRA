@@ -10,13 +10,12 @@
 1. [Architecture Overview](#architecture-overview)
 2. [Boot Sequence](#boot-sequence)
 3. [Event Standard (Kernel Events)](#event-standard-kernel-events)
-4. [Agent Events](#agent-events)
-5. [Agent Specification](#agent-specification)
-6. [Sensor Specification](#sensor-specification)
-7. [Memory Schema](#memory-schema)
-8. [Workflow Schema](#workflow-schema)
-9. [Config Reference](#config-reference)
-10. [LLM Providers](#llm-providers)
+4. [Agent Specification](#agent-specification)
+5. [Sensor Specification](#sensor-specification)
+6. [Memory Schema](#memory-schema)
+7. [Workflow Schema](#workflow-schema)
+8. [Config Reference](#config-reference)
+9. [LLM Providers](#llm-providers)
 
 ---
 
@@ -39,10 +38,11 @@ When `python run.py` is executed, the kernel boots in this exact order:
 | 1 | `LOADING_CONFIG` | `ConfigManager` reads `config.yaml` |
 | 2 | `STARTING_PLATFORM` | Event plane, state manager, scheduler, metrics and context start |
 | 3 | device platform | Server-local device, ingestion and credential services initialise |
-| 4 | `LOADING_CORE_MODULES` | Core modules start as supervised components |
+| 4 | `STARTING_SERVICES` | Tool, agent, knowledge, memory, insights, RAG, health and logger services start |
 | 5 | `LOADING_PLUGINS` | Plugin directory scanned |
-| 6 | `STARTING_SENSORS` | Enabled sensors in `config.yaml` instantiated and started |
-| 7 | `RUNNING` | `kernel.ready` event published; API server starts |
+| 6 | `STARTING_API` | HTTP route-provider components start |
+| 7 | `STARTING_SENSORS` | Enabled sensors start as supervised components |
+| 8 | `RUNNING` | `kernel.ready` event published; API server starts |
 
 ---
 
@@ -76,12 +76,12 @@ Events follow a **`domain.entity.action`** pattern:
 |-----------|----------|------------|
 | `sensor.*` | `sensor.hardware.state`, `sensor.system.state` | Sensors |
 | `kernel.*` | `kernel.ready`, `kernel.shutdown` | Kernel |
-| `agent.*` | `agent.registered`, `agent.unregistered` | AgentManager |
+| `agent.*` | `agent.registered`, `agent.response` | `service.agent_runtime` |
 | `user.*` | `user.message`, `user.activity` | User-activity sensor / API |
 | `fs.*` | `fs.file.created`, `fs.file.modified`, `fs.file.deleted` | FileSystemSensor |
-| `workflow.*` | `workflow.started`, `workflow.completed`, `workflow.failed` | WorkflowEngine |
-| `memory.*` | `memory.stored`, `memory.retrieved` | MemoryManager |
-| `tool.*` | `tool.invoked`, `tool.result` | ToolExecutor |
+| `workflow.*` | `workflow.started`, `workflow.completed`, `workflow.failed` | `service.workflow` |
+| `memory.*` | `memory.stored`, `memory.retrieved` | `service.memory` |
+| `tool.*` | `tool.invoked`, `tool.result` | `service.tool` |
 
 ### Priority levels
 
@@ -95,8 +95,8 @@ Events follow a **`domain.entity.action`** pattern:
 ### Publishing an event
 
 ```python
-# Via EventDispatcher (recommended — applies security + pipeline)
-await dispatcher.publish(Event(
+# Through the host dispatcher (policy, outbox and metrics)
+await kernel.dispatcher.publish(Event(
     type="user.message",
     data={"text": "Hello", "session_id": "abc123"},
     source="api",
@@ -114,7 +114,7 @@ Commands use `kind=EventKind.COMMAND` and are checked against command
 permissions before they are accepted.
 
 Consumers that update durable state should use
-`vira.kernel.handle_idempotently` so a retried event is applied once per
+`vira.platform.consumers.handle_idempotently` so a retried event is applied once per
 consumer. Operational status is available from `/health`, `/metrics`,
 `/ops/sensors`, and `/ops/events/lag`.
 
@@ -157,71 +157,13 @@ sent to an LLM.
 
 ```python
 # Subscribe to a specific event type
-event_bus.subscribe("sensor.hardware.state", my_async_callback)
+subscription = event_bus.subscribe(
+    "sensor.hardware.state", my_async_callback)
 
 # Subscribe to all events (wildcard)
-event_bus.subscribe_all(debug_logger)
+subscription = event_bus.subscribe_all(debug_logger)
+await event_bus.unsubscribe(subscription)
 ```
-
----
-
-## Agent Events
-
-Defined in `vira/agent_orchestration/events.py`. These Pydantic models are used for inter-agent and orchestration-level signalling.
-
-### AgentEvent
-
-```python
-class AgentEvent(BaseModel):
-    agent_id: str        # UUID of the source agent
-    event_type: str      # mirrors kernel event type namespace
-    data: Dict           # arbitrary payload
-```
-
-### TaskEvent
-
-```python
-class TaskEvent(BaseModel):
-    task_id: str                    # UUID
-    workflow_id: str                # UUID of the parent workflow
-    step_id: str                    # ID of the workflow step
-    status: str                     # "pending" | "running" | "completed" | "failed" | "cancelled"
-    result: Optional[Any] = None    # step output on success
-    error: Optional[str] = None     # error message on failure
-```
-
-### MemoryEvent
-
-```python
-class MemoryEvent(BaseModel):
-    operation: str                    # "store" | "retrieve" | "delete"
-    agent_id: str                     # which agent performed the operation
-    memory_id: Optional[str] = None   # UUID of the memory entry
-    content: Optional[str] = None     # stored/retrieved text
-```
-
-### AgentMessage (inter-agent messaging via AgentMessageBus)
-
-Defined in `vira/agent_orchestration/messages.py` and delivered by
-`vira/agent_orchestration/message_bus.py`:
-
-```python
-class AgentMessage(BaseModel):
-    type: str                                  # event type (matches kernel Event)
-    data: Any                                  # arbitrary payload
-    sender_agent_id: Optional[str] = None      # None = external/kernel event
-    target_agent_ids: Optional[List[str]] = None
-    exclude_sender: bool = True
-    event_id: Optional[str] = None
-    correlation_id: Optional[str] = None
-    device_id: Optional[str] = None
-    actor_user_id: Optional[int] = None
-    source_component: Optional[str] = None
-```
-
-Subscribe with `await bus.subscribe(event_type, callback)` and remove the same
-callback with `await bus.unsubscribe(event_type, callback)`; `"*"` subscribes to
-every message type.
 
 ---
 
@@ -361,11 +303,10 @@ All sensors extend `BaseSensor` (`vira/sensors/base_sensor.py`).
 
 ```python
 class MySensor(BaseSensor):
-    def __init__(self, interval: float, event_bus: EventBus, dispatcher: EventDispatcher):
+    def __init__(self, interval: float, publisher):
         super().__init__(name="my_sensor")
         self._interval = interval
-        self._event_bus = event_bus
-        self._dispatcher = dispatcher
+        self._publisher = publisher
 
     async def start(self) -> None:
         """Start the polling loop."""
@@ -382,7 +323,7 @@ class MySensor(BaseSensor):
     async def _poll(self):
         while self._running:
             data = await self.read()
-            await self._dispatcher.publish(Event(
+            await self._publisher.publish(Event(
                 type="sensor.my_sensor.state",
                 data=data,
                 source=self.name
@@ -393,14 +334,14 @@ class MySensor(BaseSensor):
 ### Registering a custom sensor
 
 ```python
-# In your own code (before kernel.boot())
-from vira.kernel.kernel import Kernel
+from vira.kernel.integration import SensorComponent, sensor_manifest
 
-Kernel.register_sensor("my_sensor", lambda cfg, eb, disp, mm: MySensor(
-    interval=cfg.get("interval", 5.0),
-    event_bus=eb,
-    dispatcher=disp
-))
+component = SensorComponent(
+    sensor_manifest("my_sensor", ["sensor.my_sensor.state"]),
+    lambda cfg, publisher: MySensor(
+        interval=cfg.get("interval", 5.0), publisher=publisher),
+    config={"interval": 5.0},
+)
 ```
 
 Then enable it in `config.yaml`:

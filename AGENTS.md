@@ -6,11 +6,13 @@ Instructions for coding agents working in the VIRA repository.
 
 Read these in order before changing code:
 
-1. [`docs/dev/roadmap/execution.md`](docs/dev/roadmap/execution.md) — the
-   task-level plan. **This is the work queue.**
-2. [`ROADMAP.md`](ROADMAP.md) — product phases and public positioning.
-3. [`CONTRIBUTING.md`](CONTRIBUTING.md) — developer workflow and repository map.
-4. The subsystem roadmap for the area you touch:
+1. [`docs/dev/designs/component-integration.md`](docs/dev/designs/component-integration.md)
+   — the current component/SDK/API architecture and remaining maturity work.
+2. [`docs/dev/roadmap/execution.md`](docs/dev/roadmap/execution.md) — completed
+   migration history; do not treat it as the current work queue.
+3. [`ROADMAP.md`](ROADMAP.md) — product phases and public positioning.
+4. [`CONTRIBUTING.md`](CONTRIBUTING.md) — developer workflow and repository map.
+5. The subsystem roadmap for the area you touch:
    [server](docs/dev/roadmap/server.md), [client](docs/dev/roadmap/client.md),
    [agents](docs/dev/roadmap/agents.md).
 

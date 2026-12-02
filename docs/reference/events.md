@@ -14,7 +14,7 @@ For the full dataclass, priority levels and publishing examples, see
 |---|---|---|
 | `sensor.*` | `sensor.hardware.state`, `sensor.system.state` | Sensors |
 | `kernel.*` | `kernel.ready`, `kernel.shutdown` | Kernel |
-| `agent.*` | `agent.registered`, `agent.unregistered` | AgentManager |
+| `agent.*` | `agent.registered`, `agent.response` | `service.agent_runtime` |
 | `user.*` | `user.message`, `user.activity` | User-activity sensor / API |
 | `fs.*` | `fs.file.created`, `fs.file.modified`, `fs.file.deleted` | FileSystemSensor |
 | `workflow.*` | `workflow.started`, `workflow.completed`, `workflow.failed` | WorkflowEngine |

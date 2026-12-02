@@ -1,5 +1,7 @@
 # Kernel Phase 5 — modules, sensors and tools
 
+> Historical record of a completed phase. Current architecture: [component-integration.md](component-integration.md).
+
 Status: Phase 5 implemented
 Last updated: 2026-12-03
 Parent: [Kernel rewrite strategy](kernel-rewrite.md)

@@ -12,6 +12,8 @@ tools can run as MCP servers.
 
 The legacy `vira.tools` package has been removed. All agents, plugins, generated
 tools, local domain packs and MCP servers use this contract and qualified names.
+The live authority is `service.tool`; tool providers register through the
+component/manifest contract rather than a global registry.
 
 ## Pydantic or JSON?
 
@@ -58,6 +60,7 @@ vira/tooling/
   catalog.py       CatalogEntry, ToolCatalog, retrieval scoring
   policy.py        per-agent allow/deny/pinned globs
   registry.py      qualified tool registry
+  service.py       service.tool component (catalog, invoke, audit)
   toolbox.py       per-agent view, tool_search/tool_describe
   manifest.py      domain server manifest
   mcp.py           low-level MCP stdio adapter

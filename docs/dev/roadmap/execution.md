@@ -1,6 +1,6 @@
 # VIRA execution roadmap
 
-Status: active engineering plan  
+Status: completed migration plan (historical)  
 Last updated: 2026-12-02  
 Owner: maintainers  
 Audience: coding agents and contributors
@@ -18,12 +18,17 @@ before changing code.
 
 ## Baseline snapshot
 
-Measured on `main` at commit `cb79708` (2026-12-02):
+Measured on `main` (2026-12-03, after the component rewrite):
 
 ```text
 python3 -m pytest vira/tests -q
-474 passed, 2 warnings, 249 subtests passed in 74.19s
+684 passed, 2 warnings, 251 subtests passed in 92.03s
 ```
+
+> Historical note: the P0–P3 tasks below are complete. The kernel and component
+> rewrite is also complete. For the current architecture and future work, use
+> [`component-integration.md`](../designs/component-integration.md), not this
+> old migration backlog.
 
 The original baseline (`432 passed, 1 failed`) was caused by the tooling
 migration: a test still used the short name `sandbox` while the shipped config

@@ -353,15 +353,16 @@ Everything is exposed through the authenticated API and dashboard.
 ## Project layout
 
 ```text
-vira/kernel/                event bus, dispatcher, state, scheduler, security
+vira/kernel/                host, supervisor, event plane, policy, control plane
+vira/sdk/                   component, capability and plugin SDK
 vira/sensors/               system, hardware, process, network, workspace, activity
-vira/agent/                 BaseAgent, runtime loop, tool calls
-vira/agent_orchestration/   registry, router, workflows
+vira/agent/                 BaseAgent, native loop, definitions and agent service
+vira/agent_orchestration/   workflow engine and durable workflow store
 vira/llm/                   Ollama, OpenAI and Anthropic adapters
 vira/memory/                conversations, scoped memory, context assembly
-vira/tooling/               tool contract, catalog, policies, domain tool packs
+vira/tooling/               tool contract, service, catalog, policies and domain packs
 vira/mcp/servers/           deployable domain MCP servers
-vira/api/                   FastAPI app and route modules
+vira/api/                   app bootstrap and route-provider components
 vira/auth/  vira/devices/   users, sessions, credentials, access grants
 vira/web/static/            dashboard and chat pages
 client/                     VIRA Link device companion (Flutter)

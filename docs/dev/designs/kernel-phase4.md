@@ -1,5 +1,7 @@
 # Kernel Phase 4 — state, desired state and control API
 
+> Historical record of a completed phase. Current architecture: [component-integration.md](component-integration.md).
+
 Status: Phase 4 implemented
 Last updated: 2026-12-03
 Parent: [Kernel rewrite strategy](kernel-rewrite.md)

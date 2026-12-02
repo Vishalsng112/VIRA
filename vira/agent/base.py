@@ -287,6 +287,11 @@ class BaseAgent:
         token = runtime_context.current_request.set(request)
         policy_token = tool_context.policy_name.set(
             getattr(self, "policy_name", None))
+        user_token = tool_context.caller_user_id.set(request.user_id)
+        org_token = tool_context.organization_id.set(request.organization_id)
+        run_token = tool_context.run_id.set(request.run_id)
+        workspace_token = tool_context.workspace.set(
+            request.metadata.get("workspace"))
         try:
             if self.runtime is not None and hasattr(self.runtime, "get_context"):
                 try:
@@ -309,8 +314,14 @@ class BaseAgent:
                 duration_ms=(time.perf_counter() - started) * 1000,
             )
         finally:
+            from vira.agent_runtime import cancellation
+            cancellation.clear(request.run_id)
             runtime_context.current_request.reset(token)
             tool_context.policy_name.reset(policy_token)
+            tool_context.caller_user_id.reset(user_token)
+            tool_context.organization_id.reset(org_token)
+            tool_context.run_id.reset(run_token)
+            tool_context.workspace.reset(workspace_token)
             self._active = max(0, self._active - 1)
             if self.state != AgentState.TERMINATED:
                 if self.reentrant:

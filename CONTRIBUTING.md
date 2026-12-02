@@ -68,12 +68,13 @@ enforces consent, access, retention and approval.
 
 | Path | What lives there |
 |---|---|
-| `vira/api/` | FastAPI app and route modules |
-| `vira/kernel/` | event bus, dispatcher, scheduler, state, security |
-| `vira/agent/` | agent loop, definitions, lessons, examples |
-| `vira/agent_runtime/`, `vira/agent_orchestration/` | runtime, runs, workflows |
+| `vira/api/` | app bootstrap, route-provider components and routes |
+| `vira/kernel/` | host, supervisor, event plane, policy and control plane |
+| `vira/sdk/` | component, capability and plugin SDK |
+| `vira/agent/` | agent loop, definitions, lessons, examples and agent service |
+| `vira/agent_runtime/`, `vira/agent_orchestration/` | runtime, runs and workflows |
 | `vira/memory/`, `vira/rag/`, `vira/insights/` | memory ranking, RAG, device insights |
-| `vira/tooling/` | Pydantic-first tool contract, catalog, registry, policies and domain packs |
+| `vira/tooling/` | Pydantic-first tool contract, service, catalog, policies and domain packs |
 | `vira/mcp/servers/` | stdio entrypoints for the `web`, `runtime`, `workspace`, `database` and `vira` domains |
 | `vira/security/` | approvals and redaction |
 | `vira/generated/` | approval-gated generated tools/agents |

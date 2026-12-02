@@ -1,5 +1,7 @@
 # Kernel Phase 2 — event plane
 
+> Historical record of a completed phase. Current architecture: [component-integration.md](component-integration.md).
+
 Status: Phase 2 implemented
 Last updated: 2026-12-03
 Parent: [Kernel rewrite strategy](kernel-rewrite.md)

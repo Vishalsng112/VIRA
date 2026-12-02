@@ -9,11 +9,13 @@ first and allows individual runtime components to scale independently later.
 
 VIRA is an asynchronous Python application composed of:
 
-- FastAPI HTTP routes in [`vira/api/app.py`](https://github.com/Vishalsng112/VIRA/blob/main/vira/api/app.py)
-- Kernel lifecycle and event processing in [`vira/kernel/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/kernel/)
+- FastAPI bootstrap and route-provider components in [`vira/api/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/api/)
+- Kernel host, supervisor, event plane and control plane in [`vira/kernel/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/kernel/)
+- Public component and plugin SDK in [`vira/sdk/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/sdk/)
 - Agents and lifecycle contracts in [`vira/agent/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/agent/)
-- Agent routing and scheduling in [`vira/agent_orchestration/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/agent_orchestration/)
-- LLM and tool access through [`vira/agent_runtime/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/agent_runtime/)
+- Agent routing and scheduling in [`vira/kernel/agents/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/kernel/agents/)
+- Tool, knowledge, memory and workflow services in their domain packages
+- LLM and tool access through [`vira/agent_runtime/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/agent_runtime/) and `service.tool`
 - Authentication and SQLite access in [`vira/auth/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/auth/)
 - SQLite-backed conversations, messages, agent runs, scoped memories, agent
   definitions, tool-call audits, and outbox events
@@ -57,7 +59,7 @@ survival and ownership enforcement.
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-16 | Agents implement the existing `think -> plan -> act -> reflect` contract. | Must |
+| FR-16 | Agents implement the native `TaskRequest -> execute` contract. | Must |
 | FR-17 | Agent definitions are versioned and persisted independently from loaded Python instances. | Must |
 | FR-18 | Agents expose capabilities, input schemas, output schemas, and subscribed events. | Must |
 | FR-19 | The system can enable, disable, register, and unregister agents. | Must |

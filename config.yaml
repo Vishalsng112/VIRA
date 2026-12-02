@@ -90,16 +90,11 @@ access:
 # ---------------------------------------------------------------------------
 api:
   docs_enabled: false
+  chat_timeout_seconds: 600
 
 # ---------------------------------------------------------------------------
-# Event bus, scheduler, metrics
+# Metrics
 # ---------------------------------------------------------------------------
-event_bus:
-  max_queue_size: 10000
-
-scheduler:
-  tick_interval: 1.0
-
 metrics:
   enabled: true
   retention_minutes: 60

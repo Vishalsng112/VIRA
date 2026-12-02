@@ -1,5 +1,7 @@
 # Kernel Phase 8 — maturity and hardening
 
+> Historical record of a completed phase. Current architecture: [component-integration.md](component-integration.md).
+
 Status: Phase 8 implemented
 Last updated: 2026-12-03
 Parent: [Kernel rewrite strategy](kernel-rewrite.md)

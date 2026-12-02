@@ -55,7 +55,7 @@ run or delete it.
 
 ### P0.2 Proactive scheduler loop
 
-- [x] In-process scheduler owned by the agent orchestrator (not a second
+- [x] In-process scheduler owned by the agent service (not a second
       runtime).
 - [x] Atomic claim of due schedules with lock expiry, so a crash retries
       instead of losing the run or double-running forever.
@@ -69,7 +69,7 @@ server restart does not silently lose a due schedule.
 
 ### P0.3 Proactive task contract
 
-- [x] `RuntimeScheduler.run_task()` executes a `TaskRequest` with the same
+- [x] `AgentScheduler.run_task()` executes a `TaskRequest` with the same
       identity, lifecycle and error handling as chat.
 - [x] Scheduled requests carry `user_id`, `organization_id`, `run_id`, trigger
       metadata and an optional task profile.
@@ -122,7 +122,7 @@ require approval during a proactive run.
 - Schedule store and math: `vira/agent/schedules.py`.
 - In-process scheduler: `vira/agent/proactive.py`, owned by
   `AgentOrchestratorModule`.
-- Typed proactive runs: `RuntimeScheduler.run_task()`.
+- Typed proactive runs: `AgentScheduler.run_task()`.
 - Delivery: `vira/notifications.py` plus the `notifications.deliver` worker job.
 - API: `vira/api/routes_schedules.py` (`/api/v1/agent-schedules`,
   `/api/v1/agent-recipes`).

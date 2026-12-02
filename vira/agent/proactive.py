@@ -1,9 +1,9 @@
 """Proactive agent scheduler integrated with the agent orchestrator.
 
-The scheduler owns no second runtime: it resolves agents from the existing
-``AgentRegistry`` and executes through ``RuntimeScheduler.run_task`` so scheduled
-runs get the same identity, lifecycle, tools, approvals, progress events and
-error handling as chat runs.
+The scheduler owns no second runtime: it resolves agents from the supervised
+agent service and executes through ``AgentScheduler.run_task`` so scheduled runs
+get the same identity, lifecycle, tools, approvals, progress events and error
+handling as chat runs.
 """
 from __future__ import annotations
 
