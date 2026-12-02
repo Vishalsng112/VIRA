@@ -16,6 +16,13 @@ on:
       - "CONTRIBUTING.md"
       - "scripts/check_docs.py"
       - ".github/workflows/docs.yml"
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Publish the versioned docs site to gh-pages (commits and pushes)"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -91,8 +98,10 @@ jobs:
 
       # Versioned deploy to the gh-pages branch.
       # One-time setup: Settings > Pages > Source: "Deploy from a branch" > gh-pages / root.
+      # Manual only: this step commits and pushes, so it must never run
+      # automatically. Trigger the workflow manually with deploy=true to publish.
       - name: Deploy versioned site (mike)
-        if: github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy
         env:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
