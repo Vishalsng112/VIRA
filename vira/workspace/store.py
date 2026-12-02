@@ -102,6 +102,55 @@ def upsert(*, name: str, path: str, owner_user_id: Optional[int],
     return dict(record)
 
 
+def update(workspace_id: str, *, name: Optional[str] = None,
+           execution_mode: Optional[str] = None,
+           metadata: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    now = _now()
+    if not _fallback():
+        try:
+            with database.transaction() as conn:
+                existing = conn.execute(
+                    "SELECT * FROM workspaces WHERE id = ?", (workspace_id,)
+                ).fetchone()
+                if existing is None:
+                    return None
+                changes = {
+                    "name": name if name is not None else existing["name"],
+                    "execution_mode": (execution_mode if execution_mode is not None
+                                       else existing["execution_mode"]),
+                    "metadata": json.dumps(
+                        metadata if metadata is not None
+                        else json.loads(existing["metadata"] or "{}"),
+                        default=str),
+                    "updated_at": now,
+                }
+                conn.execute(
+                    "UPDATE workspaces SET name = ?, execution_mode = ?, "
+                    "metadata = ?, updated_at = ? WHERE id = ?",
+                    (changes["name"], changes["execution_mode"],
+                     changes["metadata"], now, workspace_id),
+                )
+                row = conn.execute(
+                    "SELECT * FROM workspaces WHERE id = ?", (workspace_id,)
+                ).fetchone()
+            return _row(row)
+        except Exception:
+            _drop_db()
+    item = _memory.get(workspace_id)
+    if item is None:
+        return None
+    item = dict(item)
+    if name is not None:
+        item["name"] = name
+    if execution_mode is not None:
+        item["execution_mode"] = execution_mode
+    if metadata is not None:
+        item["metadata"] = dict(metadata)
+    item["updated_at"] = now
+    _memory[workspace_id] = item
+    return dict(item)
+
+
 def get(workspace_id: str) -> Optional[Dict[str, Any]]:
     if not _fallback():
         try:

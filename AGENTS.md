@@ -80,7 +80,8 @@ Run from the repository root unless noted.
 
 | Purpose | Command |
 |---|---|
-| Full server suite | `python3 -m pytest vira/tests -q` |
+| Install dev/test tools | `pip install -r requirements-dev.txt` |
+| Full server suite | `python3 -m pytest vira/tests -q` (parallel via pytest-xdist) |
 | One test module | `python3 -m pytest vira/tests/test_<name>.py -q` |
 | Tool-use benchmark (offline) | `python3 scripts/benchmark.py --offline` |
 | Agent platform evaluation | `python3 scripts/evaluate.py` |
@@ -90,7 +91,7 @@ Run from the repository root unless noted.
 | Client analyze/test | `cd client && flutter analyze && flutter test` |
 | Compose validation | `docker compose config >/dev/null` |
 
-Baseline on `main` (2026-12-02, all permission levels): `684 passed`. Re-measure
+Baseline on `main` (2026-12-02, all permission levels): `685 passed`. Re-measure
 before relying on this number.
 
 ## Repository map

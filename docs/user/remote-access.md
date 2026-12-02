@@ -84,7 +84,7 @@ sudo systemctl status cloudflared
 Test from outside your network:
 
 ```bash
-curl https://vira.example.com/health
+curl https://vira.example.com/api/v1/system/health
 ```
 
 ### Guided setup in the dashboard
@@ -93,7 +93,7 @@ Open **Devices → Remote access → Set up Cloudflare**.
 
 If a `cloudflared` service is already running (for example the standard
 token-based service), VIRA asks for the public hostname configured for that
-tunnel, verifies `https://<hostname>/health`, and saves it automatically.
+tunnel, verifies `https://<hostname>/api/v1/system/health`, and saves it automatically.
 
 If no service is running, the guided flow:
 

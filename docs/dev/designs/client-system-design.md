@@ -71,7 +71,7 @@ The VIRA server (a family PC, mini-server or Raspberry Pi) is a private, local-f
 | Device enrollment, hashed credentials shown once | `POST /api/v1/devices` | Pairing |
 | Device heartbeat | `POST /api/v1/devices/{id}/heartbeat` | Presence, version reporting |
 | Per-user filtered SSE | `GET /api/v1/stream` | Realtime "something changed" hints |
-| Streaming chat (NDJSON) | `POST /chat/stream` | VIRA chat UI |
+| Streaming chat (NDJSON) | `POST /api/v1/chat/stream` | VIRA chat UI |
 | Conversations / messages with `Idempotency-Key` | `/api/v1/conversations/{id}/messages` | Chat history |
 | Scoped memories | `/memories` | Grounding for chat |
 | Typed principals, audit log, user admin | `auth/*`, `/api/v1/admin/*` | Roles, audit |
@@ -182,7 +182,7 @@ The VIRA server (a family PC, mini-server or Raspberry Pi) is a private, local-f
 
 | ID | Requirement | Priority | Rel. |
 |---|---|---|---|
-| CFR-80 | Chat UI streams the agent's progress (status, tool use) and final answer from `/chat/stream`. | Must | v1 |
+| CFR-80 | Chat UI streams the agent's progress (status, tool use) and final answer from `/api/v1/chat/stream`. | Must | v1 |
 | CFR-81 | Chat can be **grounded** in the active household's notes the user is allowed to see (server-side retrieval; the client sends `household_id` only). | Must | v1 |
 | CFR-82 | Chat history is browsable offline (read-only); sending requires connectivity. Drafts are kept. | Must | v1 |
 | CFR-83 | VIRA may *propose* a reminder, note or list item; the user must approve before it is created. | Should | v2 |
@@ -459,7 +459,7 @@ The client keeps an **ordered endpoint list** (from the pairing QR, editable in 
 ]
 ```
 
-`TransportManager` probes `GET /health` on each (parallel, 1.5 s timeout), picks the lowest-priority-number reachable endpoint, keeps it until it fails or the network changes, and re-probes on connectivity change. All HTTP clients obtain their base URL from the manager; no feature code knows about endpoints.
+`TransportManager` probes `GET /api/v1/system/health` on each (parallel, 1.5 s timeout), picks the lowest-priority-number reachable endpoint, keeps it until it fails or the network changes, and re-probes on connectivity change. All HTTP clients obtain their base URL from the manager; no feature code knows about endpoints.
 
 | Path | Cost to family | When to use | Notes |
 |---|---|---|---|
@@ -1310,7 +1310,7 @@ Errors: `limits.attachment_too_large` (413), `attachment.hash_mismatch` (422).
 
 | Endpoint | Notes |
 |---|---|
-| `POST /chat/stream` **[EXTEND]** | Accept Bearer tokens and an `Idempotency-Key`; accept `metadata.household_id` and `metadata.grounding` (bool) |
+| `POST /api/v1/chat/stream` **[EXTEND]** | Accept Bearer tokens and an `Idempotency-Key`; accept `metadata.household_id` and `metadata.grounding` (bool) |
 | `GET /api/v1/conversations`, `GET /conversations/{id}/messages` | [EXISTING] cursor-paginated history |
 | `POST /api/v1/conversations/{id}/messages` | [EXISTING] non-streaming send with `Idempotency-Key` |
 
@@ -1620,7 +1620,7 @@ class TransportManager {
 
 Algorithm `resolve()`:
 1. Load endpoints ordered by `priority`.
-2. Probe all in parallel with `GET {url}/health` (timeout 1.5 s; LAN endpoints probed only if the device is on Wi-Fi/Ethernet).
+2. Probe all in parallel with `GET {url}/api/v1/system/health` (timeout 1.5 s; LAN endpoints probed only if the device is on Wi-Fi/Ethernet).
 3. Accept a response only if TLS validates: public CA chain for `tailscale`/`tunnel`; **SHA-256 fingerprint equals pinned `cert_sha256`** for `lan`.
 4. Choose the reachable endpoint with the lowest `priority`. Cache until: request failure (network error/timeout ×2), connectivity change event, or 5 minutes since last probe while foreground.
 5. On mDNS result (`_vira._tcp`, TXT `server_id=…`), update the `lan` endpoint URL if `server_id` matches.
@@ -1826,7 +1826,7 @@ sequenceDiagram
     Srv-->>Admin: code + qr_payload
     Admin-->>App: shows QR (or code)
     App->>App: parse + validate QR (version, endpoints)
-    App->>Srv: GET /health (pinned cert_sha256)
+    App->>Srv: GET /api/v1/system/health (pinned cert_sha256)
     App->>Srv: POST /auth/pairing/redeem {code, user, device}
     Srv->>Srv: txn: use code, create user, add member, register device, issue tokens
     Srv-->>App: user, household, device_credential, tokens

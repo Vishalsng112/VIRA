@@ -416,11 +416,11 @@ Create message response:
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/agents` | List visible agent definitions |
-| POST | `/agents` | Register an allow-listed agent definition |
-| GET | `/agents/{agent_id}` | Read agent metadata/version |
-| PATCH | `/agents/{agent_id}` | Enable/disable or update configuration |
-| DELETE | `/agents/{agent_id}` | Remove an agent definition |
+| GET | `/api/v1/agents` | List visible agent definitions |
+| POST | `/api/v1/agents` | Register an allow-listed agent definition |
+| GET | `/api/v1/agents/{agent_id}` | Read agent metadata/version |
+| PATCH | `/api/v1/agents/{agent_id}` | Partial update |
+| DELETE | `/api/v1/agents/{agent_id}` | Remove an agent definition |
 | GET | `/runs/{run_id}` | Read durable run status/result |
 | POST | `/runs/{run_id}/cancel` | Request cancellation |
 | GET | `/runs/{run_id}/steps` | Read execution steps |
@@ -434,12 +434,14 @@ Create message response:
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/health` | Liveness/readiness and dependency status |
-| GET | `/metrics` | Runtime and application metrics |
-| GET | `/events/stream` | Authenticated operational event stream |
-| GET | `/orchestration` | Agent registry/scheduler status |
+| GET | `/api/v1/system/health` | Liveness/readiness and dependency status |
+| GET | `/api/v1/system/metrics` | Runtime and application metrics |
+| GET | `/api/v1/events/stream` | Authenticated operational event stream |
+| GET | `/api/v1/system/orchestration` | Agent service/scheduler status |
 
-The existing `/chat` endpoint can remain temporarily as a compatibility
+The async `/api/v1/chat/runs` endpoint is the canonical chat API. The old
+synchronous `/api/v1/chat` endpoint has been removed; `/api/v1/chat/stream`
+remains for clients that want live progress.
 adapter. It should internally create a conversation message and run, then
 wait for the run only when a legacy client requires a synchronous response.
 

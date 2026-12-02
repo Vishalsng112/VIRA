@@ -151,6 +151,13 @@ def build_schedule_router(user_dep, kernel) -> APIRouter:
             enabled=body.enabled,
         )
 
+    @router.get("/agent-schedules/{schedule_id}")
+    async def get_schedule(schedule_id: str, user=Depends(user_dep)):
+        item = schedules.get_schedule(schedule_id, user.user_id)
+        if not item:
+            raise HTTPException(404, "Schedule not found")
+        return item
+
     @router.patch("/agent-schedules/{schedule_id}")
     async def update_schedule(schedule_id: str, body: ScheduleUpdate,
                               user=Depends(user_dep)):

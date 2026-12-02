@@ -139,7 +139,7 @@ inactive unless a definition uses `ask` or a global destructive policy fires.
 **Goal:** the model's answer appears as it is generated, and tool calls stream
 without breaking the native loop.
 
-Today `/chat/stream` streams progress events, but the answer arrives only in the
+Today `/api/v1/chat/stream` streams progress events, but the answer arrives only in the
 final `done` event. Long local-model answers therefore look stalled.
 
 ## Design
@@ -176,7 +176,7 @@ Implement for:
 - if the provider fails mid-stream, keep the received text and raise only if no
   text arrived; never duplicate the final answer.
 
-Progress hub already forwards events to `/chat/stream`. Add `token` events to
+Progress hub already forwards events to `/api/v1/chat/stream`. Add `token` events to
 `chat.js`: append into the pending assistant bubble, auto-scroll only when the
 user is at the bottom, and replace with the final Markdown on `done`.
 
@@ -458,7 +458,7 @@ define inline values that override it. Merge order: built-in → global
 ### Selection
 
 - `default_agent` config chooses the primary profile.
-- `/chat` validates that `agent_id` exists, is visible, and is
+- `/api/v1/chat/runs` validates that `agent_id` exists, is visible, and is
   `primary`/`all`; otherwise 400 with the available list.
 - Subagent delegation only accepts `subagent`/`all`.
 - `/api/v1/agents` exposes mode, description, tools and model (no prompts).

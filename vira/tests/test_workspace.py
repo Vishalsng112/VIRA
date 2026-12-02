@@ -53,6 +53,19 @@ class WorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.service.resolve("/", 1)
 
+    def test_partial_update_keeps_unspecified_fields(self):
+        record = self.service.resolve("audit", 1)
+        updated = self.service.update(
+            record["id"], 1, name="renamed", metadata={"team": "core"})
+        self.assertEqual(updated["name"], "renamed")
+        self.assertEqual(updated["path"], record["path"])
+        self.assertEqual(updated["execution_mode"], "bubblewrap")
+        self.assertEqual(updated["metadata"], {"team": "core"})
+        again = self.service.update(record["id"], 1, execution_mode="host")
+        self.assertEqual(again["name"], "renamed")
+        self.assertEqual(again["metadata"], {"team": "core"})
+        self.assertEqual(again["execution_mode"], "host")
+
     def test_execution_mode_is_per_workspace(self):
         record = self.service.resolve("host-project", 1, execution_mode="host")
         self.assertEqual(record["execution_mode"], "host")

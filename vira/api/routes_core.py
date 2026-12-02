@@ -71,6 +71,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
     security_config = kernel.config_manager.get("security", {}) or {}
     session_max_age = kernel.config_manager.get("auth.session_max_age", 86400)
     static_dir = Path(__file__).parent.parent / "web" / "static"
+    active_runs = {}
     # --- Public endpoints (no auth) ---
 
     @router.get("/")
@@ -230,14 +231,10 @@ def build_core_router(kernel, auth_deps, stream_manager):
         return {"status": "success"}
 
     # Compatibility aliases for the current local UI.
-    router.add_api_route("/api/setup", setup_admin, methods=["POST"])
-    router.add_api_route("/api/login", login, methods=["POST"])
-    router.add_api_route("/api/logout", logout, methods=["POST"])
-    router.add_api_route("/api/forgot", forgot_password, methods=["POST"])
 
     # --- Protected API endpoints (require authentication) ---
 
-    # @router.post("/events/publish")
+    # @router.post("/api/v1/events/publish")
     # async def publish_event(request: EventPublishRequest, user: str = Depends(get_current_user)):
     #     # ... existing logic ...
     #     try:
@@ -248,7 +245,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
     #     kernel.metrics_manager.increment_counter("events_published", labels={"type": request.type})
     #     return {"status": "published", "correlation_id": event.correlation_id}
 
-    @router.post("/events/publish")
+    @router.post("/api/v1/events/publish")
     async def publish_event(request: EventPublishRequest, http_request: Request,
                             user: auth.Principal = Depends(require_admin)):
         """Legacy administrator tool.
@@ -318,31 +315,30 @@ def build_core_router(kernel, auth_deps, stream_manager):
             headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
         )
 
-    @router.get("/events/stream")
+    @router.get("/api/v1/events/stream")
     async def stream_events(request: Request, user: auth.Principal = Depends(get_current_user)):
         return await _stream(request, user)
 
-    router.add_api_route("/api/v1/events/stream", stream_events, methods=["GET"])
 
-    @router.get("/context")
+    @router.get("/api/v1/system/context")
     async def get_context(user: auth.Principal = Depends(require_admin)):
         return await kernel.context_manager.get_current_context()
 
-    @router.post("/context/update")
+    @router.post("/api/v1/system/context")
     async def update_context(request: ContextUpdateRequest, user: auth.Principal = Depends(require_admin)):
         new_context = await kernel.context_manager.update_context(request.updates)
         return {"status": "updated", "context": new_context}
 
-    @router.get("/config")
+    @router.get("/api/v1/system/config")
     async def get_config(user: auth.Principal = Depends(require_admin)):
         return _redact(kernel.config_manager.get_all())
 
-    @router.post("/config/update")
+    @router.post("/api/v1/system/config")
     async def update_config(request: ConfigUpdateRequest, user: auth.Principal = Depends(require_admin)):
         kernel.config_manager.set(request.key, request.value)
         return {"status": "updated", "key": request.key, "value": request.value}
 
-    @router.put("/config")
+    @router.put("/api/v1/system/config")
     async def replace_config(request: ConfigReplaceRequest, user: auth.Principal = Depends(require_admin)):
         current = kernel.config_manager.get_all()
         updated = _preserve_redacted_values(request.config, current)
@@ -350,7 +346,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         await kernel.reload()
         return {"status": "reloaded", "config": _redact(kernel.config_manager.get_all())}
 
-    @router.get("/metrics")
+    @router.get("/api/v1/system/metrics")
     async def get_metrics(user: auth.Principal = Depends(require_admin)):
         return kernel.metrics_manager.get_metrics()
 
@@ -359,7 +355,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         """Unauthenticated liveness probe for containers and load balancers."""
         return {"status": "ok", "service": "vira-server"}
 
-    @router.get("/health")
+    @router.get("/api/v1/system/health")
     async def health(request: Request):
         """Liveness plus detailed health for administrators.
 
@@ -384,11 +380,11 @@ def build_core_router(kernel, auth_deps, stream_manager):
             **health_status
         }
 
-    @router.get("/ops/sensors")
+    @router.get("/api/v1/system/sensors")
     async def sensor_status(user: auth.Principal = Depends(require_admin)):
         return {"sensors": [sensor.health() for sensor in kernel._sensors]}
 
-    @router.get("/ops/events/lag")
+    @router.get("/api/v1/system/events/lag")
     async def event_lag(user: auth.Principal = Depends(require_admin)):
         pending = kernel.event_bus.pending_events()
         capacity = kernel.event_bus.max_queue_size
@@ -399,7 +395,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
             "outbox": auth_database.outbox_counts(),
         }
 
-    @router.get("/ops/events/failed")
+    @router.get("/api/v1/system/events/failed")
     async def failed_events(user: auth.Principal = Depends(require_admin)):
         counts = auth_database.outbox_counts()
         return {
@@ -408,7 +404,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
             "pending": counts.get("pending", 0),
         }
 
-    @router.get("/orchestration")
+    @router.get("/api/v1/system/orchestration")
     async def orchestration_status(user: auth.Principal = Depends(require_admin)):
         """Return the current agent orchestration runtime state."""
         orchestrator = _agent_service(kernel)
@@ -548,7 +544,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
             "cloud_fallback": model_guidance.cloud_fallback(),
         }
 
-    @router.get("/v1/models")
+    @router.get("/api/v1/models/openai")
     async def openai_compatible_models():
         """OpenAI-compatible model discovery for local chat clients.
 
@@ -637,7 +633,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
             "default_model": default_model,
         }
 
-    @router.get("/agents")
+    @router.get("/api/v1/agents")
     async def list_agents(user: auth.Principal = Depends(require_admin)):
         orchestrator = _agent_service(kernel)
         loaded = []
@@ -650,7 +646,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         persisted = auth_database.list_agent_definitions()
         return {"agents": persisted, "loaded": loaded}
 
-    @router.patch("/agents/{agent_id}")
+    @router.patch("/api/v1/agents/{agent_id}")
     async def set_agent_state(
         agent_id: str,
         request: AgentStateRequest,
@@ -664,7 +660,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
             raise HTTPException(status_code=404, detail="Agent definition not found")
         return {"agent_id": agent_id, "enabled": request.enabled}
 
-    @router.delete("/agents/{agent_id}")
+    @router.delete("/api/v1/agents/{agent_id}")
     async def unregister_agent(agent_id: str, user: auth.Principal = Depends(require_admin)):
         orchestrator = _agent_service(kernel)
         registry = getattr(orchestrator, "registry", None) if orchestrator else None
@@ -673,11 +669,11 @@ def build_core_router(kernel, auth_deps, stream_manager):
         auth_database.delete_agent_definition(agent_id)
         return {"status": "unregistered", "agent_id": agent_id}
 
-    @router.get("/tools/calls")
+    @router.get("/api/v1/tools/calls")
     async def list_tool_calls(user: auth.Principal = Depends(require_admin)):
         return {"tool_calls": auth_database.list_tool_calls()}
 
-    @router.post("/conversations")
+    @router.post("/api/v1/conversations")
     async def create_conversation(
         request: ConversationCreateRequest,
         user: auth.Principal = Depends(get_current_user),
@@ -687,7 +683,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         )
         return auth_database.get_conversation(conversation_id, user.user_id)
 
-    @router.get("/conversations")
+    @router.get("/api/v1/conversations")
     async def list_conversations(
         limit: int = 50,
         offset: int = 0,
@@ -695,14 +691,14 @@ def build_core_router(kernel, auth_deps, stream_manager):
     ):
         return {"conversations": auth_database.list_conversations(user.user_id, limit, offset)}
 
-    @router.get("/conversations/{conversation_id}")
+    @router.get("/api/v1/conversations/{conversation_id}")
     async def get_conversation(conversation_id: str, user: auth.Principal = Depends(get_current_user)):
         conversation = auth_database.get_conversation(conversation_id, user.user_id)
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
         return conversation
 
-    @router.patch("/conversations/{conversation_id}")
+    @router.patch("/api/v1/conversations/{conversation_id}")
     async def update_conversation(
         conversation_id: str,
         request: ConversationUpdateRequest,
@@ -714,18 +710,18 @@ def build_core_router(kernel, auth_deps, stream_manager):
             raise HTTPException(status_code=404, detail="Conversation not found")
         return auth_database.get_conversation(conversation_id, user.user_id)
 
-    @router.delete("/conversations/{conversation_id}")
+    @router.delete("/api/v1/conversations/{conversation_id}")
     async def delete_conversation(conversation_id: str, user: auth.Principal = Depends(get_current_user)):
         if not auth_database.delete_conversation(conversation_id, user.user_id):
             raise HTTPException(status_code=404, detail="Conversation not found")
         return {"status": "deleted", "conversation_id": conversation_id}
 
-    @router.delete("/conversations")
+    @router.delete("/api/v1/conversations")
     async def delete_all_conversations(user: auth.Principal = Depends(get_current_user)):
         count = auth_database.delete_all_conversations(user.user_id)
         return {"status": "deleted", "count": count}
 
-    @router.get("/conversations/{conversation_id}/messages")
+    @router.get("/api/v1/conversations/{conversation_id}/messages")
     async def list_messages(
         conversation_id: str,
         limit: int = 50,
@@ -736,19 +732,19 @@ def build_core_router(kernel, auth_deps, stream_manager):
             raise HTTPException(status_code=404, detail="Conversation not found")
         return {"messages": auth_database.list_messages(conversation_id, user.user_id, limit, offset)}
 
-    @router.get("/runs")
+    @router.get("/api/v1/runs")
     async def list_runs(status: Optional[str] = None, limit: int = 50,
                         user: auth.Principal = Depends(get_current_user)):
         return {"runs": auth_database.list_runs(user.user_id, status, limit)}
 
-    @router.get("/runs/{run_id}")
+    @router.get("/api/v1/runs/{run_id}")
     async def get_run(run_id: str, user: auth.Principal = Depends(get_current_user)):
         run = auth_database.get_run(run_id, user.user_id)
         if not run:
             raise HTTPException(status_code=404, detail="Run not found")
         return run
 
-    @router.post("/runs/{run_id}/resume")
+    @router.post("/api/v1/runs/{run_id}/resume")
     async def resume_run(run_id: str, http_request: Request,
                          user: auth.Principal = Depends(get_current_user)):
         """Resume a failed/interrupted run with its original user message."""
@@ -774,7 +770,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         )
         return {**result, "resumed_from": run_id}
 
-    @router.post("/runs/{run_id}/cancel")
+    @router.post("/api/v1/runs/{run_id}/cancel")
     async def cancel_run(run_id: str,
                          user: auth.Principal = Depends(get_current_user)):
         run = auth_database.get_run(run_id, user.user_id)
@@ -787,6 +783,10 @@ def build_core_router(kernel, auth_deps, stream_manager):
             )
         from vira.agent_runtime import cancellation
         cancellation.request(run_id)
+        active = active_runs.get(run_id)
+        if active and not active["future"].done():
+            active["future"].set_result(
+                {"stopped": "cancelled", "response": ""})
         status = "cancelled" if run.get("status") == "queued" else "cancelling"
         auth_database.update_run(run_id, status)
         progress_hub.emit(run_id, {
@@ -794,7 +794,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         })
         return {"run_id": run_id, "status": status}
 
-    @router.get("/runs/{run_id}/events")
+    @router.get("/api/v1/runs/{run_id}/events")
     async def get_run_events(run_id: str, after: int = 0, limit: int = 500,
                              user: auth.Principal = Depends(get_current_user)):
         if not auth_database.get_run(run_id, user.user_id):
@@ -802,7 +802,12 @@ def build_core_router(kernel, auth_deps, stream_manager):
         from vira.agent_runtime.run_store import list_events
         return {"events": list_events(run_id, after, limit)}
 
-    @router.get("/runs/{run_id}/timeline")
+    router.add_api_route(
+        "/api/v1/chat/runs/{run_id}/events", get_run_events, methods=["GET"])
+    router.add_api_route(
+        "/api/v1/chat/runs/{run_id}/cancel", cancel_run, methods=["POST"])
+
+    @router.get("/api/v1/runs/{run_id}/timeline")
     async def get_run_timeline(run_id: str, user: auth.Principal = Depends(get_current_user)):
         run = auth_database.get_run(run_id, user.user_id)
         if not run:
@@ -819,7 +824,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
             "timeline": timeline(run_id),
         }
 
-    @router.get("/runs/{run_id}/metrics")
+    @router.get("/api/v1/runs/{run_id}/metrics")
     async def get_run_metrics(run_id: str,
                               user: auth.Principal = Depends(get_current_user)):
         run = auth_database.get_run(run_id, user.user_id)
@@ -832,7 +837,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
             "agent_id": run.get("agent_id"),
         }, "metrics": summarize(run_id)}
 
-    @router.post("/memories")
+    @router.post("/api/v1/memories")
     async def create_memory(
         request: MemoryCreateRequest,
         user: auth.Principal = Depends(get_current_user),
@@ -853,7 +858,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         )
         return {"id": memory_id, "status": "stored"}
 
-    @router.get("/memories")
+    @router.get("/api/v1/memories")
     async def search_memories(
         query: str = "",
         limit: int = 10,
@@ -868,7 +873,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
             )
         }
 
-    @router.post("/memories/{memory_id}/feedback")
+    @router.post("/api/v1/memories/{memory_id}/feedback")
     async def memory_feedback(memory_id: str, request: MemoryFeedbackRequest,
                               user: auth.Principal = Depends(get_current_user)):
         if request.muted is not None:
@@ -886,13 +891,13 @@ def build_core_router(kernel, auth_deps, stream_manager):
             "useful": request.useful if request.muted is None else None,
         }
 
-    @router.delete("/memories/{memory_id}")
+    @router.delete("/api/v1/memories/{memory_id}")
     async def delete_memory(memory_id: str, user: auth.Principal = Depends(get_current_user)):
         if not auth_database.delete_memory(memory_id, user.user_id):
             raise HTTPException(status_code=404, detail="Memory not found")
         return {"status": "deleted", "memory_id": memory_id}
 
-    @router.get("/security")
+    @router.get("/api/v1/system/security")
     async def security_status(user: auth.Principal = Depends(require_admin)):
         """Return safe, read-only security and trust information for the dashboard."""
         security_manager = getattr(kernel, "security_manager", None)
@@ -965,6 +970,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         conversation_id: Optional[str] = None,
         progress_queue: Optional[asyncio.Queue] = None,
         idempotency_key_override: Optional[str] = None,
+        on_prepared=None,
     ):
         orchestrator = _agent_service(kernel)
         registry = getattr(orchestrator, "registry", None) if orchestrator else None
@@ -1102,6 +1108,14 @@ def build_core_router(kernel, auth_deps, stream_manager):
         )
 
         response_future = Future()
+        if on_prepared is not None:
+            on_prepared({
+                "run_id": run_id,
+                "conversation_id": conversation_id,
+                "message_id": user_message["id"],
+                "correlation_id": correlation_id,
+                "response_future": response_future,
+            })
         progress_hub.begin(run_id, progress_queue)
         progress_hub.emit(run_id, {
             "type": "started", "run_id": run_id, "ts": time.time(),
@@ -1145,6 +1159,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
                 actor_user_id=user.user_id,
                 source_component="chat-api",
             )
+            auth_database.update_run(run_id, "running")
             await kernel.dispatcher.publish(event)
 
             result = await asyncio.wait_for(
@@ -1216,20 +1231,83 @@ def build_core_router(kernel, auth_deps, stream_manager):
                 ],
             )
         finally:
+            active_runs.pop(run_id, None)
             progress_hub.end(run_id)  # no-op if already collected
             if not timed_out:
                 from vira.agent_runtime import cancellation
                 cancellation.clear(run_id)
             await kernel.event_bus.unsubscribe(response_subscription)
 
-    @router.post("/chat")
-    async def chat_endpoint(request: ChatRequest, http_request: Request,
-                            user: auth.Principal = Depends(get_current_user)):
-        return await _submit_chat(request, http_request, user)
+    @router.post("/api/v1/chat/runs", status_code=202)
+    async def submit_chat_run(
+        request: ChatRequest,
+        http_request: Request,
+        user: auth.Principal = Depends(get_current_user),
+    ):
+        loop = asyncio.get_running_loop()
+        prepared_future = loop.create_future()
+
+        def _on_prepared(prepared):
+            if not prepared_future.done():
+                prepared_future.set_result(prepared)
+
+        task = asyncio.create_task(_submit_chat(
+            request, http_request, user, on_prepared=_on_prepared))
+
+        def _finished(done):
+            if prepared_future.done():
+                # A prepared run continues in the background; consume errors.
+                if done.exception() is not None:
+                    logger.error("background chat run failed: {}", done.exception())
+                return
+            if done.cancelled():
+                prepared_future.set_exception(RuntimeError("chat run cancelled"))
+            elif done.exception() is not None:
+                prepared_future.set_exception(done.exception())
+            else:
+                prepared_future.set_result(done.result())
+
+        task.add_done_callback(_finished)
+        prepared = await prepared_future
+        if "run_id" not in prepared:
+            return prepared
+        active_runs[prepared["run_id"]] = {
+            "task": task, "future": prepared["response_future"],
+        }
+        return {
+            **{key: value for key, value in prepared.items()
+               if key != "response_future"},
+            "status": "queued",
+            "status_url": f"/api/v1/chat/runs/{prepared['run_id']}",
+            "events_url": f"/api/v1/chat/runs/{prepared['run_id']}/events",
+        }
+
+    @router.get("/api/v1/chat/runs/{run_id}")
+    async def get_chat_run(
+        run_id: str,
+        user: auth.Principal = Depends(get_current_user),
+    ):
+        run = auth_database.get_run(run_id, user.user_id)
+        if not run:
+            raise HTTPException(status_code=404, detail="Run not found")
+        response = None
+        if run.get("result_message_id"):
+            message = auth_database.get_message(
+                run["result_message_id"], user.user_id)
+            response = message.get("content") if message else None
+        return {
+            "run_id": run["id"],
+            "conversation_id": run["conversation_id"],
+            "status": run["status"],
+            "response": response,
+            "error": run.get("error"),
+            "created_at": run.get("created_at"),
+            "updated_at": run.get("updated_at"),
+        }
 
     _stream_tasks: set = set()
 
-    @router.post("/chat/stream")
+    @router.post("/api/v1/chat/stream")
     async def chat_stream_endpoint(request: ChatRequest, http_request: Request,
                                    user: auth.Principal = Depends(get_current_user)):
         """Same as /chat, but streams the agent's activity as NDJSON lines.
@@ -1285,30 +1363,5 @@ def build_core_router(kernel, auth_deps, stream_manager):
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
-    @router.post("/api/v1/conversations/{conversation_id}/messages")
-    async def submit_message(conversation_id: str, request: ChatRequest, http_request: Request,
-                             user: auth.Principal = Depends(get_current_user)):
-        return await _submit_chat(request, http_request, user, conversation_id=conversation_id)
-
-    # --- Versioned (/api/v1) aliases of the legacy unversioned user routes ---
-    # New clients must use these; the unversioned paths remain as legacy adapters.
-    router.add_api_route("/api/v1/conversations", create_conversation, methods=["POST"])
-    router.add_api_route("/api/v1/conversations", list_conversations, methods=["GET"])
-    router.add_api_route("/api/v1/conversations", delete_all_conversations, methods=["DELETE"])
-    router.add_api_route("/api/v1/conversations/{conversation_id}", get_conversation, methods=["GET"])
-    router.add_api_route("/api/v1/conversations/{conversation_id}", update_conversation, methods=["PATCH"])
-    router.add_api_route("/api/v1/conversations/{conversation_id}", delete_conversation, methods=["DELETE"])
-    router.add_api_route("/api/v1/conversations/{conversation_id}/messages", list_messages, methods=["GET"])
-    router.add_api_route("/api/v1/runs", list_runs, methods=["GET"])
-    router.add_api_route("/api/v1/runs/{run_id}", get_run, methods=["GET"])
-    router.add_api_route("/api/v1/runs/{run_id}/events", get_run_events, methods=["GET"])
-    router.add_api_route("/api/v1/runs/{run_id}/timeline", get_run_timeline, methods=["GET"])
-    router.add_api_route("/api/v1/runs/{run_id}/resume", resume_run, methods=["POST"])
-    router.add_api_route("/api/v1/runs/{run_id}/metrics", get_run_metrics, methods=["GET"])
-    router.add_api_route("/api/v1/runs/{run_id}/cancel", cancel_run, methods=["POST"])
-    router.add_api_route("/api/v1/memories", create_memory, methods=["POST"])
-    router.add_api_route("/api/v1/memories", search_memories, methods=["GET"])
-    router.add_api_route("/api/v1/memories/{memory_id}", delete_memory, methods=["DELETE"])
-    router.add_api_route("/api/v1/memories/{memory_id}/feedback", memory_feedback, methods=["POST"])
 
     return router

@@ -72,7 +72,7 @@ used by coding agents and avoids re-running side effects.
 
 Consequences:
 
-- The chat stream stays open while waiting. `/chat/stream` already keeps its
+- The chat stream stays open while waiting. `/api/v1/chat/stream` already keeps its
   runner task alive if the browser disconnects.
 - If the server restarts, the run cannot be resumed in Layer 1. It is marked
   `interrupted`, the pending approval is expired, and the user retries. Durable
@@ -322,7 +322,7 @@ still needs its own decision after consumption.
 
 ### Progress stream
 
-`/chat/stream` already forwards hub events. Add:
+`/api/v1/chat/stream` already forwards hub events. Add:
 
 ```json
 {"type": "approval_required", "approval_id": "apr_...",
@@ -356,7 +356,7 @@ approval wait is 150 s so a non-streaming request can still complete after a
 decision. If no decision arrives, the tool times out and the agent answers with
 the timeout text.
 
-Clients that expect long human delays should use `/chat/stream` or poll
+Clients that expect long human delays should use `/api/v1/chat/stream` or poll
 `/api/v1/approvals`.
 
 ## 12. Chat UI

@@ -115,15 +115,15 @@ permissions before they are accepted.
 
 Consumers that update durable state should use
 `vira.platform.consumers.handle_idempotently` so a retried event is applied once per
-consumer. Operational status is available from `/health`, `/metrics`,
-`/ops/sensors`, and `/ops/events/lag`.
+consumer. Operational status is available from `/api/v1/system/health`, `/api/v1/system/metrics`,
+`/api/v1/system/sensors`, and `/api/v1/system/events/lag`.
 
 ## Agents and tools
 
 Agents are registered with versioned metadata independent of their in-memory
 instances. Capabilities carry input and output schemas, and subscribed event
 types determine routing. Agent definitions are stored in SQLite and can be
-enabled, disabled, or unregistered through the authenticated `/agents` API.
+enabled, disabled, or unregistered through the authenticated `/api/v1/agents` API.
 
 Agent modules must match `agent_policy.allowed_modules` in `config.yaml`.
 Only agents listed in the startup `agents:` configuration are loaded by default.
@@ -136,14 +136,14 @@ Tool execution goes through `ToolExecutor`, which checks both the tool's
 declared actions and the central security manager before execution. Every
 attempt is recorded in SQLite with the request, result, status, permission
 decision, duration, agent ID, and correlation ID. Recent records are
-available from `/tools/calls`.
+available from `/api/v1/tools/calls`.
 
 ## Conversations, runs, memory, and context
 
 Conversations, messages, and agent runs are persisted in SQLite and scoped to
 the authenticated user. Message creation accepts an `Idempotency-Key`, keeps
 sequence ordering, correlation IDs, and run IDs, and exposes paginated history
-through `/conversations/{conversation_id}/messages`. The `/chat` endpoint
+through `/conversations/{conversation_id}/messages`. The `/api/v1/chat/runs` endpoint
 creates a queued run, uses bounded persisted history, and records the assistant
 message and final run status.
 

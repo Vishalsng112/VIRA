@@ -38,7 +38,7 @@ A user can use multiple devices. An installation can serve multiple users. A dev
 | Sensor runtime | Sensors are instantiated inside the server kernel and publish locally. | Remote endpoint clients need an enrollment, authenticated ingress, heartbeat, and capability contract. |
 | Database design | Existing SQLite schema has user-owned conversations, messages, runs, memories, sessions, and an outbox. | Device/event origin records are absent. Some documented target entities such as `RUN_STEPS` are not current tables. |
 | Design/code alignment | `docs/dev/architecture/system-design.md` describes a target ERD using UUID user IDs, while current `users.id` is an auto-increment integer and current persistence differs from that ERD. | Explicitly label current vs target design and choose one migration-compatible identifier strategy. |
-| Route versioning | Several API routes use `/api/v1`; other routes such as `/events/publish`, `/chat`, `/health`, and `/conversations` are unversioned. | Define a versioning and compatibility policy before adding clients. |
+| Route versioning | All API routes are under `/api/v1`; HTML pages remain unversioned. | Async chat and versioned clients are defined in [API v1](api-v1.md). |
 
 These findings justify a design-first iteration. Do not begin by adding a `device_id` field to the existing event object alone: identity, authorization, enrollment, storage, API behavior, and stream filtering must be designed together.
 
@@ -352,7 +352,7 @@ Do not allow a device credential to call user administration APIs. Do not allow 
 | `POST` | `/devices/{device_id}/heartbeat` | Device | Report liveness, client version, OS version, and capabilities. |
 | `POST` | `/devices/{device_id}/events:batch` | Device with `events:write` scope | Batch ingest endpoint-generated events. |
 | `GET` | `/devices/{device_id}/events` | User with device access or Admin | Read permitted event metadata with cursor pagination. |
-| `GET` | `/events/stream` | User | Stream only events visible to this user. |
+| `GET` | `/api/v1/events/stream` | User | Stream only events visible to this user. |
 | `GET` | `/conversations` | User | List only conversations owned by the user or explicitly shared. |
 | `POST` | `/conversations/{conversation_id}/messages` | User | Submit a message; optional device context is separately validated. |
 | `GET` | `/runs/{run_id}` | Authorized user | Read a run only if the principal owns or is authorized for it. |

@@ -256,24 +256,24 @@
   }
 
   async function loadHealth() {
-    const r = await fetchJson("/health");
+    const r = await fetchJson("/api/v1/system/health");
     state.health = r.ok ? r.data : { status: "unavailable", _error: r.status };
     setText("raw-health", r.ok ? pretty(r.data) : `Request failed (${r.status})`);
   }
 
   async function loadMetrics() {
-    const r = await fetchJson("/metrics");
+    const r = await fetchJson("/api/v1/system/metrics");
     state.metrics = r.ok ? r.data : null;
     setText("raw-metrics", r.ok ? pretty(r.data) : `Request failed (${r.status})`);
   }
 
   async function loadContext() {
-    const r = await fetchJson("/context");
+    const r = await fetchJson("/api/v1/system/context");
     setText("raw-context", r.ok ? pretty(redact(r.data)) : `Request failed (${r.status})`);
   }
 
   async function loadConfig() {
-    const r = await fetchJson("/config");
+    const r = await fetchJson("/api/v1/system/config");
     setText("raw-config", r.ok ? pretty(redact(r.data)) : `Request failed (${r.status})`);
     if (r.ok && $("config-editor") && document.activeElement !== $("config-editor")) {
       $("config-editor").value = pretty(r.data);
@@ -281,12 +281,12 @@
   }
 
   async function loadOrchestration() {
-    const r = await fetchJson("/orchestration");
+    const r = await fetchJson("/api/v1/system/orchestration");
     state.orchestration = r.ok ? r.data : null;
   }
 
   async function loadSecurity() {
-    const r = await fetchJson("/security");
+    const r = await fetchJson("/api/v1/system/security");
     state.security = r.ok ? r.data : null;
   }
 
@@ -1852,7 +1852,7 @@
   function connectStream() {
     if (eventSource) eventSource.close();
     setStream("connecting");
-    eventSource = new EventSource("/events/stream", { withCredentials: true });
+    eventSource = new EventSource("/api/v1/events/stream", { withCredentials: true });
     eventSource.onopen = () => setStream("connected");
     eventSource.onmessage = (m) => { try { addEvent(JSON.parse(m.data)); } catch (e) { /* ignore malformed packets */ } };
     eventSource.onerror = () => {
@@ -1884,7 +1884,7 @@
     catch { setResult(out, "Event data must be valid JSON.", true); return; }
 
     try {
-      const r = await fetchJson("/events/publish", {
+      const r = await fetchJson("/api/v1/events/publish", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: $("event-type").value.trim(), data, source: "webui", priority: "NORMAL" }),
       });
@@ -1955,7 +1955,7 @@
     catch { setResult(out, "Configuration must be valid JSON.", true); return; }
     setResult(out, "Saving and reloading runtime…");
     try {
-      const r = await fetchJson("/config", {
+      const r = await fetchJson("/api/v1/system/config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ config }),
@@ -1972,7 +1972,7 @@
   });
 
   document.querySelectorAll("button.chip[data-endpoint]").forEach((c) => c.addEventListener("click", () => {
-    $("api-endpoint").value = c.dataset.endpoint || "/health";
+    $("api-endpoint").value = c.dataset.endpoint || "/api/v1/system/health";
     $("api-method").value = c.dataset.method || "GET";
     if ($("api-method").value === "GET") $("api-body").value = "";
   }));

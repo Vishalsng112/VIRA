@@ -146,8 +146,8 @@ docker compose logs -f vira-server
 docker compose logs -f worker
 ```
 
-Operational endpoints: `/health` (public summary, admin detail with a session)
-and `/metrics` (administrator).
+Operational endpoints: `/api/v1/system/health` (public summary, admin detail with a session)
+and `/api/v1/system/metrics` (administrator).
 
 ## Still stuck?
 

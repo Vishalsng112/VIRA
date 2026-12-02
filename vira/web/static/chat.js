@@ -588,7 +588,7 @@ function renderChatMode() {
 async function loadRuntimeContext() {
   try {
     const [orchestration, definitions, chatAgents] = await Promise.all([
-      api("/orchestration").catch(() => null),
+      api("/api/v1/system/orchestration").catch(() => null),
       api("/api/v1/agent-definitions"),
       api("/api/v1/chat/agents").catch(() => ({ agents: [] })),
     ]);
@@ -650,7 +650,7 @@ async function loadRuntimeContext() {
 
 async function loadConversations() {
   try {
-    state.conversations = (await api("/conversations?limit=100")).conversations || [];
+    state.conversations = (await api("/api/v1/conversations?limit=100")).conversations || [];
     renderConversations();
     if (state.conversationId && !state.conversations.some((item) => item.id === state.conversationId)) {
       await startNewChat(false);
@@ -709,7 +709,7 @@ async function deleteAllConversations() {
   }
   if (!window.confirm(`Delete all ${state.conversations.length} chat${state.conversations.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
   try {
-    await api("/conversations", { method: "DELETE" });
+    await api("/api/v1/conversations", { method: "DELETE" });
     state.conversations = [];
     await startNewChat(false);
     await loadConversations();
@@ -734,7 +734,7 @@ async function deleteConversation(id) {
 }
 
 async function streamChat(payload, onEvent, signal) {
-  const response = await fetch("/chat/stream", {
+  const response = await fetch("/api/v1/chat/stream", {
     method: "POST",
     credentials: "include",
     signal,
@@ -785,7 +785,7 @@ async function submitMessage(message, { appendUser = true, retryRunId = null } =
   let pending = null;
   try {
     if (!state.conversationId) {
-      const created = await api("/conversations", {
+      const created = await api("/api/v1/conversations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: message.slice(0, 48), incognito: state.incognito }),

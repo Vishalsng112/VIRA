@@ -66,7 +66,7 @@ agent quality, and operational hardening.
   sensitive payloads; key rotation plan.
 - [x] **Rate limiting** for login, chat, admin, tools and insights, not only
   device ingestion/heartbeat.
-- [x] **Structured logs, request timing metrics, request IDs and `/ops/alerts`**;
+- [x] **Structured logs, request timing metrics, request IDs and `/api/v1/ops/alerts`**;
   Prometheus-compatible endpoint remains the metrics API.
 - [x] **Backup/restore scripts** and retention jobs for SQLite.
 - [x] **OpenAPI contract** generated from FastAPI with a compatibility test for
@@ -269,7 +269,7 @@ mutations and structured error codes.
 - Agent context is filtered by the same consent and access rules as the user.
 - Every admin, agent, tool and device action is audited with correlation IDs.
 - Sensitive data has a retention TTL and a deletion path.
-- Secrets never appear in `/config`, logs, tool results or chat responses.
+- Secrets never appear in `/api/v1/system/config`, logs, tool results or chat responses.
 - Backups are encrypted and access-controlled.
 
 ---

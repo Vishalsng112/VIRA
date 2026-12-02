@@ -211,7 +211,7 @@ protocol.
 | `device` | `DeviceComponent` | device registry and ingestion | local device, remote endpoint |
 | `workflow` | `WorkflowComponent` | workflow definitions and runs | morning brief, ingestion pipeline |
 | `policy` | `PolicyComponent` | policy decisions or approvals | approval service |
-| `route_provider` | `RouteProviderComponent` | HTTP routes and schemas | `/agents`, `/knowledge` |
+| `route_provider` | `RouteProviderComponent` | HTTP routes and schemas | `/api/v1/agents`, `/api/v1/knowledge` |
 | `module` | compatibility only | temporary migration bridge | deleted at the end |
 
 A single implementation may provide more than one capability (for example, a
@@ -646,7 +646,7 @@ Public data plane:
 
 ```text
 /api/v1/auth            /api/v1/account
-/api/v1/conversations   /api/v1/chat
+/api/v1/conversations   /api/v1/chat/runs
 /api/v1/agents          /api/v1/tools
 /api/v1/knowledge       /api/v1/memory
 /api/v1/rag             /api/v1/insights

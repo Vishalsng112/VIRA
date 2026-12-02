@@ -135,6 +135,24 @@ class WorkspaceService:
             raise PermissionError("workspace belongs to another user")
         return record
 
+    def update(self, workspace_id: str, user_id: int, *,
+               name: Optional[str] = None,
+               execution_mode: Optional[str] = None,
+               metadata: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        record = self.get(workspace_id, user_id)
+        if execution_mode is not None and execution_mode not in ("bubblewrap", "host"):
+            raise ValueError("execution_mode must be bubblewrap or host")
+        if name is not None:
+            name = slugify(name)
+            if not name:
+                raise ValueError("name is required")
+        updated = store.update(
+            workspace_id, name=name, execution_mode=execution_mode,
+            metadata=metadata)
+        if updated is None:
+            raise ValueError("workspace not found")
+        return updated
+
     def list(self, user_id: int, limit: int = 100) -> list[Dict[str, Any]]:
         return store.list_for_user(user_id, limit)
 

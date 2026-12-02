@@ -351,9 +351,9 @@ docker compose logs --tail=120 vira
 Common causes: config parse error, unreadable master key, database permission,
 or a missing Python dependency after a code update (rebuild the image).
 
-### `curl http://localhost:8000/livez` works but `/health` returns 401
+### `curl http://localhost:8000/livez` works but `/api/v1/system/health` returns 401
 
-This should no longer happen. `/health` now returns a public minimal status
+This should no longer happen. `/api/v1/system/health` now returns a public minimal status
 without a session. A valid administrator session receives the detailed health
 payload; unauthenticated callers receive only `status` and `service`.
 

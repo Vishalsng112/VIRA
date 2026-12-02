@@ -94,7 +94,7 @@ class KernelHostTests(unittest.IsolatedAsyncioTestCase):
         from vira.api.app import create_app
 
         client = TestClient(create_app(self.host), follow_redirects=False)
-        self.assertEqual(client.get("/health").status_code, 200)
+        self.assertEqual(client.get("/api/v1/system/health").status_code, 200)
         self.assertEqual(client.get("/api/v1/auth/me").status_code, 401)
         self.assertEqual(
             client.get("/api/v1/kernel/health").status_code, 401)

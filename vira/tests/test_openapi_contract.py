@@ -76,7 +76,7 @@ class OpenApiContractTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_health_is_public_summary_without_session(self):
-        response = self.client.get("/health")
+        response = self.client.get("/api/v1/system/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "healthy")
         self.assertEqual(response.json()["service"], "vira-server")
@@ -142,7 +142,7 @@ class OpenApiContractTests(unittest.TestCase):
             "/api/v1/runs/{run_id}/resume",
             "/api/v1/models",
             "/api/v1/models/select",
-            "/v1/models",
+            "/api/v1/models/openai",
             "/api/v1/memories/{memory_id}/feedback",
             "/api/v1/plugins",
             "/api/v1/plugins/sdk",
@@ -160,9 +160,11 @@ class OpenApiContractTests(unittest.TestCase):
             "/api/v1/admin/quotas",
             "/api/v1/updates/check",
             "/api/v1/updates/releases",
-            "/health",
-            "/agents",
-            "/chat",
+            "/api/v1/system/health",
+            "/api/v1/agents",
+            "/api/v1/chat/stream",
+            "/api/v1/chat/runs",
+            "/api/v1/chat/runs/{run_id}",
         }
         missing = required - paths
         self.assertFalse(missing, f"missing OpenAPI paths: {sorted(missing)}")

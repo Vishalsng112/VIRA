@@ -20,7 +20,9 @@ class WorkspaceCreateRequest(BaseModel):
 
 
 class WorkspaceUpdateRequest(BaseModel):
-    execution_mode: str
+    name: Optional[str] = None
+    execution_mode: Optional[str] = None
+    metadata: Optional[dict] = None
 
 
 def build_workspace_router(user_dep) -> APIRouter:
@@ -42,16 +44,26 @@ def build_workspace_router(user_dep) -> APIRouter:
         except (ValueError, PermissionError) as exc:
             raise errors.ValidationFailed(str(exc))
 
+    @router.get("/{workspace_id}")
+    async def get_workspace(workspace_id: str,
+                            user: UserPrincipal = Depends(user_dep)):
+        try:
+            return get_service().get(workspace_id, user.user_id)
+        except (ValueError, PermissionError) as exc:
+            raise errors.ValidationFailed(str(exc))
+
     @router.patch("/{workspace_id}")
     async def update_workspace(workspace_id: str, body: WorkspaceUpdateRequest,
                                user: UserPrincipal = Depends(user_dep)):
-        if body.execution_mode not in ("bubblewrap", "host"):
+        if not body.model_fields_set:
+            raise errors.ValidationFailed("PATCH body must contain a field")
+        if ("execution_mode" in body.model_fields_set
+                and body.execution_mode not in ("bubblewrap", "host")):
             raise errors.ValidationFailed("execution_mode must be bubblewrap or host")
         try:
-            record = get_service().get(workspace_id, user.user_id)
-            return get_service().resolve(
-                record["path"], user.user_id,
-                execution_mode=body.execution_mode)
+            return get_service().update(
+                workspace_id, user.user_id,
+                **body.model_dump(exclude_unset=True))
         except (ValueError, PermissionError) as exc:
             raise errors.ValidationFailed(str(exc))
 

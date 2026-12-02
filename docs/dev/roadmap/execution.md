@@ -520,7 +520,7 @@ unblocked task.
 - **Status:** `[x]` (2026-12-02)
 - **Why:** The server roadmap still lists alerting for credential expiry, agent
   failures and disk/database pressure, plus agent anomaly checks, as open.
-  `/ops/alerts` already covers outbox, jobs and stale devices.
+  `/api/v1/ops/alerts` already covers outbox, jobs and stale devices.
 - **Files:** `vira/observability.py`, `vira/jobs/`, `vira/api/routes_admin.py`,
   `docs/dev/runbooks/`.
 - **Acceptance:** Each condition raises a visible alert with a runbook link; a

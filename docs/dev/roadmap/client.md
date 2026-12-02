@@ -202,7 +202,7 @@ device.battery.state             battery level, charging, temperature
 - [x] **Desktop idle collector** (GNOME Wayland Mutter, X11/KDE, Windows, macOS)
 - [x] **Focus sessions** with a local ledger and `device.focus.session` events
 - [x] **Local smart insight engine** (rule-based recommendations and warnings)
-- [x] **Server insight API** (`/api/v1/insights/summary`, `/context`, `/fleet`)
+- [x] **Server insight API** (`/api/v1/insights/summary`, `/api/v1/insights/context`, `/fleet`)
 - [x] **Desktop app usage + focus events** sharing the same schema and local ledger as Android
 - [x] **Battery collector** (Android via BatteryManager, Linux via sysfs)
 - [x] **Screen & session collector** (Android UsageStats: screen on/off,

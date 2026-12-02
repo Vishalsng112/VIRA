@@ -21,7 +21,10 @@ cd VIRA
 
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
+
+Tests run in parallel by default through `pytest-xdist`. Use
+`python3 -m pytest vira/tests -q -n0` when debugging serial order.
 
 ollama pull qwen3.5:9b
 python3 run.py
