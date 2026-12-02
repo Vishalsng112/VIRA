@@ -26,13 +26,33 @@ local HTTP, or set it to `true` and open the HTTPS URL behind a trusted proxy.
 If the Chatbot is slow or makes poor tool choices, read
 [Choose a local model](models.md) before concluding the server is broken.
 
+## Console logs are too noisy or too quiet
+
+The default console format is compact and runs at `INFO`:
+
+```text
+20:00:29 | INFO    | host.py:286 | ✓ Core modules loaded
+```
+
+Useful switches:
+
+```bash
+VIRA_LOG_LEVEL=DEBUG python run.py      # tool routing and agent detail
+VIRA_LOG_LEVEL=TRACE python run.py      # every event (very noisy)
+VIRA_LOG_JSON=1 python run.py           # structured logs for a collector
+VIRA_ACCESS_LOG=1 python run.py         # log every HTTP request
+```
+
+`VIRA_ACCESS_LOG` is off by default because the dashboard polls in the
+background. Turn it on only while debugging a specific request.
+
 ## The dashboard says “Needs attention”
 
 That is the live runtime banner, not the first-run setup result. Open the bullet
 under the banner first. The most common causes are:
 
 - **Core modules are not running.** Start VIRA from its install directory, or
-  check `kernel.modules_dir` in `config.yaml`. Starting the server from a
+  check `kernel.plugins_dir` in `config.yaml`. Starting the server from a
   different directory can make the relative module path disappear.
 - **The agent orchestrator is not loaded.** The log should say
   `Agent orchestrator assigned`. If it does not, read the boot log for the

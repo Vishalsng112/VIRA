@@ -164,7 +164,7 @@ ctx.register_agent_definition(AgentDefinition(
     name="weather_brief",
     description="Use for weather briefings.",
     prompt="You are a concise weather briefer. Use the forecast tool.",
-    tools=["acme.forecast"],
+    expose=["acme.forecast"],
     max_steps=3,
 ))
 ```

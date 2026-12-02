@@ -1,10 +1,12 @@
 """Versioned endpoints consumed by VIRA clients (family app and VIRA Link)."""
+import os
 from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from vira.auth.principals import UserPrincipal
 from vira.family import store
 from vira.event_schemas import SCHEMAS
+from vira.agent.conversational_agent import ConversationalAgent
 from vira.agent.definitions import load_definitions
 
 
@@ -50,12 +52,50 @@ def build_client_router(user_dep, kernel) -> APIRouter:
 
     @router.get("/agent-definitions")
     async def agent_definitions(user: UserPrincipal = Depends(user_dep)):
-        definitions = load_definitions()
+        workspace = (
+            kernel.config_manager.get("tools.workspace_root")
+            or kernel.config_manager.get("workspace.root")
+            or os.getcwd()
+        )
+        definitions = load_definitions(workspace=str(workspace))
         return {"definitions": [
             {"name": d.name, "description": d.description, "version": d.version,
-             "tools": d.tools, "max_steps": d.max_steps}
+             "expose": d.expose, "policy": d.policy, "max_steps": d.max_steps,
+             "mode": d.mode, "hidden": d.hidden, "color": d.color,
+             "source": d.source}
             for d in definitions.values()
+            if not d.hidden
         ]}
+
+    @router.get("/chat/agents")
+    async def chat_agents(user: UserPrincipal = Depends(user_dep)):
+        """Selectable chat profiles for the picker (authenticated, no admin)."""
+        orchestrator = getattr(kernel, "agent_service", None)
+        registry = getattr(orchestrator, "registry", None) if orchestrator else None
+        if orchestrator is not None and hasattr(orchestrator, "reload_profiles"):
+            try:
+                await orchestrator.reload_profiles()
+            except Exception:
+                pass
+        agents = []
+        if registry is not None:
+            for metadata in await registry.list_agents():
+                instance = await registry.get_instance(metadata.agent_id)
+                if not isinstance(instance, ConversationalAgent):
+                    continue
+                if not metadata.enabled:
+                    continue
+                agents.append({
+                    "id": metadata.agent_id,
+                    "name": metadata.name,
+                    "description": metadata.description,
+                    "default": bool(instance.is_default_agent),
+                    "profile": getattr(instance, "profile_name", None),
+                })
+        agents.sort(key=lambda item: (not item["default"], item["name"].lower()))
+        return {"agents": agents,
+                "default": next((item["id"] for item in agents
+                                 if item["default"]), agents[0]["id"] if agents else None)}
 
     @router.get("/households")
     async def households(user: UserPrincipal = Depends(user_dep)):
@@ -104,7 +144,7 @@ def build_client_router(user_dep, kernel) -> APIRouter:
     @router.get("/workspace")
     async def workspace_summary(user: UserPrincipal = Depends(user_dep)):
         """Safe workspace status available to every signed-in VIRA user."""
-        orchestrator = getattr(kernel, "agent_orchestrator", None)
+        orchestrator = getattr(kernel, "agent_service", None)
         registry = getattr(orchestrator, "registry", None) if orchestrator else None
         agents = []
         if registry is not None:

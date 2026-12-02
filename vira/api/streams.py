@@ -69,3 +69,6 @@ class EventStreamManager:
                 sub.queue.put_nowait(message)
             except asyncio.QueueFull:
                 sub.dropped += 1  # slow consumer: shed load rather than grow memory
+
+
+stream_manager = EventStreamManager()

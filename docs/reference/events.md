@@ -1,8 +1,9 @@
 # Event reference
 
-All VIRA events share one structure, defined in `vira/kernel/event_bus.py`.
+All VIRA events share one structure, defined in `vira/kernel/events/contracts.py`.
 Events use a `domain.entity.action` naming convention and are published through
-the `EventDispatcher` so security and the pipeline run first.
+the `KernelHost` dispatcher, which checks the event authorizer, writes durable
+events to the outbox and then publishes to the event plane.
 
 For the full dataclass, priority levels and publishing examples, see
 [Event standard](../dev/architecture/framework.md#event-standard-kernel-events).
@@ -36,5 +37,5 @@ Set `durable=True` on state-changing events. The dispatcher records them in the
 SQLite outbox before delivery and the kernel retries pending rows after restart.
 High-frequency sensor telemetry stays non-durable by default.
 
-Consumers that update durable state should use `vira.kernel.handle_idempotently`
+Consumers that update durable state should use `vira.platform.consumers.handle_idempotently`
 so a retried event is applied once per consumer.

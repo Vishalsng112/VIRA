@@ -1,7 +1,7 @@
 ---
 name: data_steward
 description: Use for read-only inventory, data-quality and retention questions about the VIRA database.
-tools: [database.tables, database.schema, database.examples, database.account_summary, database.query]
+expose: [database.tables, database.schema, database.examples, database.account_summary, database.query]
 max_steps: 5
 temperature: 0.1
 ---

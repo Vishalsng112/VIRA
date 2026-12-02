@@ -6,3 +6,4 @@ caller_user_id: ContextVar[Optional[int]] = ContextVar("vira_caller_user_id", de
 organization_id: ContextVar[Optional[str]] = ContextVar("vira_organization_id", default=None)
 run_id: ContextVar[Optional[str]] = ContextVar("vira_run_id", default=None)
 workspace: ContextVar[Optional[str]] = ContextVar("vira_workspace", default=None)
+policy_name: ContextVar[Optional[str]] = ContextVar("vira_policy_name", default=None)

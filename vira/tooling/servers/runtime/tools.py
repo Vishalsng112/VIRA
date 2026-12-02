@@ -9,7 +9,15 @@ from typing import Union
 
 from pydantic import Field
 
-from ...contract import BaseTool, StrictModel, ToolContext, ToolError, ToolSideEffects
+from ...contract import (
+    BaseTool,
+    StrictModel,
+    ToolContext,
+    ToolError,
+    ToolPermission,
+    ToolSideEffects,
+)
+from vira.security.command_policy import classify_command
 
 _READ_ONLY_COMMANDS = {
     "cat", "date", "df", "du", "env", "find", "free", "git", "head",
@@ -33,6 +41,7 @@ class RuntimeRunOutput(StrictModel):
     stdout: str
     stderr: str
     truncated: bool = False
+    risk: str = "safe_read"
 
 
 class RuntimeRunTool(BaseTool):
@@ -55,6 +64,11 @@ class RuntimeRunTool(BaseTool):
     tags = ("runtime", "shell", "system", "disk", "process", "git", "read-only")
     aliases = ("whoami", "machine", "hostname", "processes", "running", "uptime", "command")
     side_effects = ToolSideEffects.execute
+    permissions = ToolPermission(actions=["execute"])
+    capabilities = ("process.inspect",)
+    environment = "host"
+    resource_kind = "command"
+    risk = "medium"
     idempotent = False
     timeout_seconds = 65
     input_model = RuntimeRunInput
@@ -88,6 +102,11 @@ class RuntimeRunTool(BaseTool):
             or args[1] not in {"branch", "diff", "log", "show", "status", "rev-parse"}
         ):
             raise ToolError("unsafe_command", "Only read-only git subcommands are allowed.")
+        cwd = context.workspace_root or os.getcwd()
+        risk = classify_command(
+            args, cwd=cwd, workspace_root=context.workspace_root or cwd)
+        if not risk.allowed:
+            raise ToolError("command_blocked", risk.reason)
         try:
             result = await asyncio.to_thread(
                 subprocess.run,
@@ -114,6 +133,7 @@ class RuntimeRunTool(BaseTool):
             stdout=result.stdout[:_MAX_OUTPUT],
             stderr=result.stderr[:_MAX_OUTPUT],
             truncated=len(result.stdout) > _MAX_OUTPUT or len(result.stderr) > _MAX_OUTPUT,
+            risk=risk.level,
         )
 
 

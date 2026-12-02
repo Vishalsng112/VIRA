@@ -454,6 +454,50 @@ button { cursor: pointer; }
 .trace-detail { margin-top: 0.4rem; padding: 0.55rem 0.65rem; border: 1px solid var(--border); border-radius: 11px; background: var(--panel-solid); }
 .trace-detail pre { max-height: 14rem; margin: 2px 0 8px; overflow: auto; font: 0.72rem/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
 .trace-label { color: var(--faint); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.10em; text-transform: uppercase; }
+.trace-item.approval .trace-icon { color: var(--warn); font-weight: 800; }
+.approval-card {
+  flex: 1; min-width: 0; padding: 0.7rem 0.8rem; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+  border-radius: 12px; background: color-mix(in srgb, var(--warn) 7%, var(--panel-solid));
+  display: grid; gap: 0.4rem;
+}
+.approval-card strong { color: var(--text); font-size: 0.84rem; }
+.approval-reason { color: var(--text); font-size: 0.8rem; line-height: 1.5; }
+.approval-card pre {
+  max-height: 10rem; margin: 0; padding: 0.5rem 0.6rem; overflow: auto;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--panel);
+  font: 0.72rem/1.5 var(--mono); white-space: pre-wrap; word-break: break-word;
+}
+.approval-hint { color: var(--faint); font-size: 0.68rem; }
+.approval-actions { display: flex; gap: 0.5rem; }
+.approval-actions button {
+  padding: 0.35rem 0.8rem; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--text); font-size: 0.78rem; cursor: pointer;
+}
+.approval-actions .approval-approve { border-color: var(--ok); color: var(--ok); font-weight: 700; }
+.approval-actions .approval-deny { border-color: var(--bad); color: var(--bad); }
+.approval-actions button:disabled { opacity: 0.5; cursor: default; }
+.approval-state { font-size: 0.76rem; font-weight: 700; }
+.approval-state.approved { color: var(--ok); }
+.approval-state.denied, .approval-state.expired, .approval-state.cancelled { color: var(--bad); }
+.trace-item.subagent.succeeded .trace-icon { color: var(--ok); }
+.trace-item.subagent.failed .trace-icon, .trace-item.subagent.cancelled .trace-icon { color: var(--bad); }
+.subagent-card { border-color: var(--border); background: var(--panel-solid); }
+.subagent-card pre { max-height: 9rem; }
+.todo-card { flex: 1; padding: 0.6rem 0.7rem; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-solid); display: grid; gap: 0.25rem; }
+.todo-row { display: flex; gap: 0.45rem; font-size: 0.78rem; color: var(--muted); }
+.todo-row.done { color: var(--ok); text-decoration: line-through; }
+.todo-row.in_progress { color: var(--text); font-weight: 600; }
+.todo-row.cancelled { opacity: 0.55; text-decoration: line-through; }
+.question-card { flex: 1; min-width: 0; padding: 0.7rem 0.8rem; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); border-radius: 12px; background: color-mix(in srgb, var(--accent) 5%, var(--panel-solid)); display: grid; gap: 0.45rem; }
+.question-card strong { color: var(--text); font-size: 0.84rem; }
+.question-options { display: grid; gap: 0.35rem; }
+.question-option { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 0.78rem; text-align: left; cursor: pointer; }
+.question-option-desc { color: var(--muted); font-size: 0.7rem; }
+.question-free-row { display: flex; gap: 0.4rem; }
+.question-free { flex: 1; padding: 0.4rem 0.55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 0.8rem; }
+.question-submit { padding: 0.4rem 0.8rem; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+.question-state { font-size: 0.76rem; font-weight: 700; color: var(--ok); }
+.question-state.expired, .question-state.cancelled { color: var(--bad); }
 .trace-spinner { display: inline-block; width: 0.68rem; height: 0.68rem; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: trace-spin .8s linear infinite; }
 @keyframes trace-spin { to { transform: rotate(360deg); } }
 

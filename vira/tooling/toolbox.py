@@ -85,7 +85,7 @@ class ToolDescribeTool(BaseTool):
 
     async def run(self, params: ToolDescribeInput, context: ToolContext) -> ToolDescribeOutput:
         entry = self._catalog.get(params.name)
-        if entry is None or not self._policy.allows(entry.qualified_name):
+        if entry is None or not self._policy.exposes(entry.qualified_name):
             return ToolDescribeOutput(entry=None)
         return ToolDescribeOutput(entry=entry)
 
@@ -112,7 +112,7 @@ class Toolbox:
         )
 
     def describe(self, name: str) -> Optional[CatalogEntry]:
-        if not self.policy.allows(name):
+        if not self.policy.exposes(name):
             return None
         return self.registry.catalog.get(name)
 
@@ -128,10 +128,10 @@ class Toolbox:
         arguments: dict,
         context: Optional[ToolContext] = None,
     ) -> ToolEnvelope:
-        if not self.policy.allows(name):
+        if not self.policy.exposes(name):
             return ToolEnvelope(
                 ok=False,
-                error={"code": "forbidden", "message": f"Tool '{name}' is not allowed."},
+                error={"code": "forbidden", "message": f"Tool '{name}' is not visible."},
             )
         return await self.registry.invoke(name, arguments, context)
 

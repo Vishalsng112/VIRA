@@ -75,7 +75,9 @@ class LoopTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.text, "final answer")
         self.assertEqual(res.tool_calls, 2)
         self.assertEqual(rt.tool_calls[0][1]["user_id"], 7)
-        self.assertIn("Observation (web_browse): page text", rt.prompts[-1])
+        self.assertIn("Observation (web_browse):", rt.prompts[-1])
+        self.assertIn("page text", rt.prompts[-1])
+        self.assertIn('trust="untrusted"', rt.prompts[-1])
 
     async def test_error_is_fed_back_and_model_recovers(self):
         def tool(**kw):
@@ -270,10 +272,10 @@ class LessonAndDefinitionTests(unittest.IsolatedAsyncioTestCase):
     def test_definitions(self):
         defs = load_definitions()
         self.assertIn("researcher", defs)
-        self.assertEqual(defs["critic"].tools, [])
+        self.assertEqual(defs["critic"].expose, [])
         self.assertIsNone(parse_definition("no frontmatter"))
         d = parse_definition("---\nname: x\ndescription: y\n---\nbody")
-        self.assertEqual((d.name, d.tools, d.prompt), ("x", None, "body"))
+        self.assertEqual((d.name, d.expose, d.prompt, d.policy), ("x", None, "body", "chat"))
 
 
 if __name__ == "__main__":

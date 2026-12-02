@@ -1,8 +1,9 @@
 """Security helpers: approvals and redaction."""
 from .approvals import (  # noqa: F401
     APPROVAL_REQUIRED_PREFIX,
-    approval_reason,
+    consume,
     decide,
+    expire,
     find_approved,
     fingerprint,
     get_request,

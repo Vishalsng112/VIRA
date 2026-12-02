@@ -5,7 +5,7 @@ from typing import Any, Optional
 
 from pydantic import Field
 
-from ...contract import BaseTool, StrictModel, ToolContext, ToolError
+from ...contract import BaseTool, StrictModel, ToolContext, ToolError, ToolPermission
 from ..common import JsonOutput, TextOutput
 
 
@@ -251,6 +251,11 @@ class ViraKnowledgeWriteTool(BaseTool):
     category = "vira"
     tags = ("vira", "knowledge", "memory", "remember", "notes", "write")
     side_effects = "write"
+    capabilities = ("memory.write",)
+    permissions = ToolPermission(actions=["write"])
+    environment = "vira"
+    resource_kind = "none"
+    risk = "medium"
     idempotent = False
     input_model = KnowledgeWriteInput
     output_model = JsonOutput

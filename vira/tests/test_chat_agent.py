@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from vira.agent.Agents.chat_agent import ChatAgent
 from vira.agent.base import TaskRequest, TaskResult
+from vira.llm.base import ChatResponse, NativeToolsUnavailable, ToolCall
 from vira.tooling import ToolPermission, text_result
 
 
@@ -124,7 +125,7 @@ class ChatAgentTests(unittest.IsolatedAsyncioTestCase):
         runtime = _Runtime(["plain answer"])
         agent = ChatAgent(runtime, {
             "delegation": False,
-            "tools": {"allow": ["database.*"], "pinned": []},
+            "tools": {"expose": ["database.*"], "pinned": []},
         })
         self.assertEqual([tool["name"] for tool in agent.available_tools],
                          ["database.query"])
@@ -180,6 +181,64 @@ class ChatAgentTests(unittest.IsolatedAsyncioTestCase):
         described = agent.describe()
         self.assertTrue(described["reentrant"])
         self.assertTrue(described["tools"]["count"] >= 2)
+
+
+class _NativeRuntime(_Runtime):
+    def __init__(self, turns, tools=None, unsupported=False):
+        super().__init__([], tools)
+        self.turns = list(turns)
+        self.unsupported = unsupported
+        self.chats = []
+
+    async def chat_llm(self, **kwargs):
+        if self.unsupported:
+            raise NativeToolsUnavailable("model does not support tools")
+        self.chats.append(kwargs)
+        return self.turns.pop(0)
+
+
+class NativeChatAgentTests(unittest.IsolatedAsyncioTestCase):
+    def event(self, message="hello"):
+        return {"type": "user.message", "data": {
+            "message": message, "conversation_id": "conv-1",
+            "user_id": 3, "run_id": "run-1", "history": [],
+        }}
+
+    async def test_auto_engine_uses_native_chat_when_available(self):
+        runtime = _NativeRuntime([
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="vira__rag_search", arguments={"query": "deploy"})]),
+            ChatResponse(text="The runbook says rotate keys."),
+        ])
+        agent = ChatAgent(runtime, {"delegation": False, "learn_lessons": False})
+        result = await agent.handle(self.event("what is the deploy runbook?"))
+        self.assertEqual(result.text, "The runbook says rotate keys.")
+        self.assertEqual(result.tool_calls, 1)
+        self.assertEqual(runtime.tool_calls[0][0], "vira.rag_search")
+        self.assertEqual(len(runtime.chats), 2)
+        self.assertEqual(runtime.prompts, [])  # no text-protocol prompt
+
+    async def test_engine_text_skips_native_chat(self):
+        runtime = _NativeRuntime([])
+        runtime.replies = [
+            '{"tool": "vira.rag_search", "params": {"query": "deploy"}}',
+            "Text loop answer",
+        ]
+        agent = ChatAgent(runtime, {
+            "delegation": False, "learn_lessons": False, "engine": "text"})
+        result = await agent.handle(self.event("deploy?"))
+        self.assertEqual(result.text, "Text loop answer")
+        self.assertEqual(runtime.chats, [])
+        self.assertEqual(len(runtime.prompts), 2)
+
+    async def test_auto_engine_falls_back_when_the_model_has_no_tool_support(self):
+        runtime = _NativeRuntime([], unsupported=True)
+        runtime.replies = ["Answered by the text loop."]
+        agent = ChatAgent(runtime, {"delegation": False, "learn_lessons": False})
+        result = await agent.handle(self.event("hello"))
+        self.assertEqual(result.text, "Answered by the text loop.")
+        self.assertFalse(result.error)
+        self.assertEqual(len(runtime.prompts), 1)
 
 
 if __name__ == "__main__":

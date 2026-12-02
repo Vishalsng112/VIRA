@@ -173,22 +173,23 @@ class ToolboxTests(unittest.IsolatedAsyncioTestCase):
             _Tool("database.query", ["read", "execute"], provider="mcp_server"),
         ])
 
-    def test_policy_allow_deny_pinned(self):
+    def test_policy_expose_and_pinned(self):
         policy = ToolPolicy.from_config({
-            "tools": {"allow": ["workspace.sandbox", "database.*"],
-                      "deny": ["web"], "pinned": ["workspace.sandbox"]}})
-        self.assertTrue(policy.allows("workspace.sandbox"))
-        self.assertTrue(policy.allows("database.query"))
-        self.assertFalse(policy.allows("vira.rag_search"))
+            "tools": {"expose": ["workspace.sandbox", "database.*"],
+                      "pinned": ["workspace.sandbox"]}})
+        self.assertTrue(policy.exposes("workspace.sandbox"))
+        self.assertTrue(policy.exposes("database.query"))
+        self.assertFalse(policy.exposes("vira.rag_search"))
         self.assertTrue(policy.is_pinned("workspace.sandbox"))
 
-    def test_empty_allow_means_every_tool(self):
-        policy = ToolPolicy.from_config({"tools": {"allow": []}})
-        self.assertTrue(policy.allows("anything"))
+    def test_empty_expose_means_no_visible_tool(self):
+        policy = ToolPolicy.from_config({"tools": {"expose": []}})
+        self.assertFalse(policy.exposes("anything"))
+        self.assertTrue(ToolPolicy().exposes("anything"))
 
     def test_toolbox_discovers_and_selects(self):
         toolbox = Toolbox(self.runtime(), ToolPolicy.from_config({
-            "tools": {"allow": [], "pinned": ["workspace.sandbox"]}}))
+            "tools": {"pinned": ["workspace.sandbox"]}}))
         self.assertEqual(set(toolbox.names),
                          {"workspace.sandbox", "vira.rag_search", "database.query"})
         self.assertEqual(toolbox.pinned, ["workspace.sandbox"])

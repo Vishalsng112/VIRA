@@ -51,12 +51,9 @@ def build_mcp_router(kernel, admin_dep, user_dep) -> APIRouter:
     router = APIRouter(prefix="/api/v1/mcp")
 
     def orchestrator():
-        value = getattr(kernel, "agent_orchestrator", None)
+        value = getattr(kernel, "agent_service", None)
         if value is None:
-            modules = getattr(kernel, "module_manager", None)
-            value = modules.get_module("AgentOrchestratorModule") if modules else None
-        if value is None:
-            raise errors.ServiceUnavailable("agent orchestrator unavailable")
+            raise errors.ServiceUnavailable("agent service unavailable")
         return value
 
     @router.get("/marketplace")

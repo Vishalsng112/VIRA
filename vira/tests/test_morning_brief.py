@@ -11,7 +11,7 @@ from vira.agent.Agents.morning_brief import MorningBriefAgent
 from vira.agent.base import TaskRequest
 from vira.agent.proactive import ProactiveScheduler
 from vira.agent_orchestration.registry import AgentRegistry
-from vira.agent_orchestration.scheduler import RuntimeScheduler
+from vira.kernel.agents import AgentScheduler
 from vira.auth import auth, database
 from vira.tooling import ToolPermission, text_result
 
@@ -143,7 +143,7 @@ class MorningBriefTests(unittest.IsolatedAsyncioTestCase):
                                     "vira.insights": "Focus 2h."})
         agent = MorningBriefAgent(
             runtime, agent_id="morning-brief",
-            tools={"allow": ["vira.insights"]})
+            tools={"expose": ["vira.insights"]})
         await agent.initialize()
         result = await agent.run_task(_request())
         unavailable = result.data["morning_brief"]["unavailable"]
@@ -200,7 +200,7 @@ class MorningBriefScheduleTests(unittest.IsolatedAsyncioTestCase):
         registry = AgentRegistry()
         await registry.register(agent)
         scheduler = ProactiveScheduler(
-            registry, RuntimeScheduler(registry),
+            registry, AgentScheduler(max_concurrent=1),
             config={"max_concurrent": 1, "run_timeout_seconds": 30})
 
         item = schedules.create_schedule(

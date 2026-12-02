@@ -128,8 +128,8 @@ class PluginContext:
         bus = self._manager.event_bus()
         if bus is None:
             raise RuntimeError("event bus is not available")
-        bus.subscribe(event_type, handler)
-        self._subscriptions.append((event_type, handler))
+        subscription = bus.subscribe(event_type, handler)
+        self._subscriptions.append(subscription)
 
     async def emit(self, event_type: str, data: Any = None) -> None:
         self.require(PERM_EVENTS_PUBLISH)
@@ -163,9 +163,11 @@ class PluginContext:
     def cleanup(self) -> None:
         bus = self._manager.event_bus()
         if bus is not None:
-            for event_type, handler in self._subscriptions:
+            for subscription in self._subscriptions:
                 try:
-                    bus.unsubscribe(event_type, handler)
+                    result = bus.unsubscribe(subscription)
+                    if hasattr(result, "__await__"):
+                        asyncio.create_task(result)
                 except Exception:
                     pass
         self._subscriptions.clear()

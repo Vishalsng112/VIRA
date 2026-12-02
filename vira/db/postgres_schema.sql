@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS incognito_runs (
     result_message_id TEXT,
     error TEXT,
     correlation_id TEXT,
+    approval_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -165,9 +166,30 @@ CREATE TABLE IF NOT EXISTS agent_runs (
     result_message_id TEXT,
     error TEXT,
     correlation_id TEXT,
+    approval_id TEXT,
+    parent_run_id TEXT,
+    kind TEXT NOT NULL DEFAULT 'chat',
+    definition TEXT,
+    depth INTEGER NOT NULL DEFAULT 0,
+    result_text TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS approval_id TEXT;
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS parent_run_id TEXT;
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'chat';
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS definition TEXT;
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS depth INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS result_text TEXT;
+ALTER TABLE incognito_runs ADD COLUMN IF NOT EXISTS approval_id TEXT;
+ALTER TABLE incognito_runs ADD COLUMN IF NOT EXISTS parent_run_id TEXT;
+ALTER TABLE incognito_runs ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'chat';
+ALTER TABLE incognito_runs ADD COLUMN IF NOT EXISTS definition TEXT;
+ALTER TABLE incognito_runs ADD COLUMN IF NOT EXISTS depth INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE incognito_runs ADD COLUMN IF NOT EXISTS result_text TEXT;
+CREATE INDEX IF NOT EXISTS idx_agent_runs_approval ON agent_runs(approval_id);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_parent ON agent_runs(parent_run_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_incognito_runs_parent ON incognito_runs(parent_run_id, created_at);
 CREATE TABLE IF NOT EXISTS memories (
     id TEXT PRIMARY KEY,
     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
@@ -499,6 +521,36 @@ CREATE INDEX IF NOT EXISTS idx_approvals_user_status
 CREATE INDEX IF NOT EXISTS idx_approvals_match
     ON agent_approvals(user_id, tool_name, fingerprint, status);
 CREATE INDEX IF NOT EXISTS idx_approvals_run ON agent_approvals(run_id);
+CREATE TABLE IF NOT EXISTS agent_run_todos (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'in_progress', 'done', 'cancelled')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(run_id, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_run_todos_run ON agent_run_todos(run_id, seq);
+CREATE TABLE IF NOT EXISTS agent_questions (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    header TEXT NOT NULL DEFAULT '',
+    prompt TEXT NOT NULL,
+    options TEXT NOT NULL DEFAULT '[]',
+    multiple INTEGER NOT NULL DEFAULT 0,
+    answer TEXT,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'answered', 'expired', 'cancelled')),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    answered_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_questions_run
+    ON agent_questions(run_id, status, created_at);
 CREATE TABLE IF NOT EXISTS generated_artifacts (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL CHECK (kind IN ('tool', 'agent')),

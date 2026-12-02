@@ -6,9 +6,107 @@ All notable changes to VIRA are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Asking for the current time no longer triggers a host-command approval.
+  Read-only runtime commands are classified by request risk: `date`, `pwd`,
+  `whoami` and similar run directly, while `cat`, `env`, `du` and history
+  commands still require approval. This replaces the one-off `runtime.time`
+  tool with a shared command policy used by both the tool and the approval gate.
+
+### Added
+
+- A single `security.policy` decision point for tool calls. Rules match
+  capability, action, environment, resource and command class, with ordered
+  last-match-wins evaluation. Tool metadata now declares capabilities,
+  environment, resource kind and risk.
+- `vira/security/policy/` with canonical request/decision types, facts and an
+  explain renderer.
+
 ### Changed
 
-- Nothing yet.
+- Tool approvals now come from policy decisions. Approval storage only handles
+  delivery and single-use consumption. The old approval classifier, workspace
+  and sandbox special cases, and `safe_tools`/`destructive_tools`/`tools`/
+  `unknown_tools` keys are removed.
+- Role grants and agent policy grants are now mandatory: role grants are the
+  maximum, and an agent policy can only narrow them. Agents select a policy with
+  `policy: <name>`; the shipped default policy is deny plus explicit allows.
+- Resource scopes are enforced before risk rules. Policies declare
+  `scope` patterns such as `workspace:/**`, `sandbox:/**`, `url:**`, `db:*`,
+  `command:*`, `tool:*` and `knowledge:*`; a path escaping the workspace is
+  denied even when a rule would allow the tool.
+- Tool, MCP, LLM, memory and knowledge checks now use the same policy decision
+  path. MCP server allow-lists are evaluated inside the single tool decision,
+  and the duplicate `SecurityManager` tool/LLM/memory/knowledge checks are
+  removed.
+- Added `python -m vira policy explain`, the admin effective-policy endpoint,
+  `vira doctor` policy validation, and a one-shot
+  `python -m vira config migrate` for older approval configs.
+- `tools.allow`/`tools.deny` and markdown `permissions` are removed. Tool
+  visibility uses `tools.expose`/`expose` and is not authorization.
+- `workspace.sandbox` reports `execute` permissions and receives agent identity
+  through `ToolContext` instead of forbidden tool arguments.
+
+
+- Agents now use native tool calling by default. The model receives tool
+  definitions out-of-band, returns structured calls, and can run several
+  independent read-only calls in one turn. This removes the per-step JSON
+  prompt and the full schema dump from the conversation, which is the main
+  source of latency in the old text loop.
+- Ollama, OpenAI and Anthropic providers expose `chat(messages, tools=...)`.
+  Models without native tool support fall back to the existing text loop once,
+  before any tool runs.
+- Sub-agent definitions accept OpenCode-style `mode`, `hidden`, `steps` and
+  ordered `permissions` rules in addition to `tools` and `max_steps`.
+- Workspace tools gained `edit_file` (exact, uniqueness-checked replacement)
+  and `glob` (path pattern matching). File read/write now preserves whitespace
+  exactly.
+- Tool selection now uses tags, aliases and titles from the real tool metadata
+  instead of only name and description.
+
+### Added
+
+- Interactive tool approvals. `effect: ask` in agent permissions (and existing
+  destructive-tool policies) now pause the call, show an approve/deny card in
+  chat, and execute the approved call exactly once. Deny and timeout return a
+  normal tool error. Runs expose `awaiting_approval` and the pending
+  `approval_id`; migration 021 links runs to approvals.
+- Streaming chat responses. Ollama, OpenAI and Anthropic stream text and tool
+  calls; the chat UI renders tokens as they arrive and reports time-to-first
+  token and tokens per second in the run trace.
+- Background subagents. The `subagent` tool starts, checks, waits for or cancels
+  a markdown specialist in its own durable run with fresh context, restricted
+  tools and bounded concurrency/depth. Completion is shown on the parent
+  timeline and as an in-app notification. Migration 022 adds the child-run
+  columns.
+- Summarised context compaction. Near the context limit the native loop
+  replaces the oldest complete turns with a redacted summary that preserves
+  decisions, paths, commands, errors and open questions, keeping the latest
+  instruction and recent tool results. Failed summaries fall back to
+  truncation.
+- Run-scoped `todo`, `skill` and `question` tools. Todos render a live
+  checklist; skills load Markdown instructions on demand; questions pause one
+  run until `POST /api/v1/runs/{run_id}/questions/{id}` answers them or the
+  timeout expires. Migration 023 adds the backing tables.
+- Markdown agent profiles. `~/.config/vira/agents/` and `.vira/agents/` are
+  discovered with nested IDs; `mode: primary` profiles appear in the chat
+  picker and can be the default via `agent_policy.default_agent`. Profiles carry
+  their own prompt, model, steps, tools and permission rules, refresh at the
+  start of each run, and can be combined with config-defined agents through
+  `profile:`.
+- Native-engine evaluation suite and `scripts/benchmark.py --native`, covering
+  parallel reads, ordered writes, duplicate calls, recovery, step limits,
+  compaction, untrusted output and cancellation.
+- Run metrics at `GET /api/v1/runs/{id}/metrics` (steps, tools, tool time, TTFT,
+  tokens/sec, approvals, subagents, compactions) and cooperative cancellation
+  through `POST /api/v1/runs/{id}/cancel` and the chat stop button.
+- Tool output is wrapped as `<tool_output trust="untrusted">`, control tokens
+  are stripped, instruction-like text raises a warning, and the system prompt
+  explicitly treats tool output as data.
+- `engine`, `max_parallel_tools`, `old_tool_chars`, `instructions` and
+  `streaming` agent settings, documented in
+  `docs/dev/architecture/agent-design.md`.
 
 ## [0.7.4] - 2026-12-02
 

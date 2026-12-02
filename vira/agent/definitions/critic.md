@@ -1,7 +1,7 @@
 ---
 name: critic
 description: Reviews a draft answer, plan or piece of code for mistakes, gaps and unsupported claims. Delegate before giving a high-stakes final answer.
-tools: []
+expose: []
 max_steps: 1
 temperature: 0.1
 ---

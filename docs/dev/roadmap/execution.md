@@ -272,9 +272,8 @@ tests; full suite green; no unqualified tool name in tracked configuration.
   `vira/evaluation/suites.py`, `examples/plugins/*/plugin.py`,
   `vira/agent/definitions/*.md`.
 - **Steps:**
-  1. Collect every tool reference from `config.yaml` (`tools.allow`,
-     `tools.pinned`, `context_tools`, `safe_tools`, `destructive_tools`,
-     `tool_timeouts`).
+  1. Collect every tool reference from `config.yaml` (`tools.expose`,
+     `tools.pinned`, `context_tools`, `security.policy`, `tool_timeouts`).
   2. Collect tool names declared by `vira/tooling/servers/*` and registered by
      examples.
   3. Assert every reference either contains a dot or is an intentional permission

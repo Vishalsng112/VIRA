@@ -1,7 +1,7 @@
 ---
 name: researcher
 description: Finds and verifies facts online. Delegate any question that needs web lookups, reading pages, or comparing sources.
-tools: [web.browse, web.search]
+expose: [web.browse, web.search]
 max_steps: 6
 temperature: 0.2
 ---

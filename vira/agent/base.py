@@ -39,6 +39,7 @@ from loguru import logger
 from vira.agent import runtime_context
 from vira.agent.toolbox import Toolbox, ToolPolicy
 from vira.agent_orchestration.registry import AgentCapability, AgentState
+from vira.tooling import context as tool_context
 
 
 def _event_type(event: Any) -> str:
@@ -284,6 +285,8 @@ class BaseAgent:
             self.state = AgentState.RUNNING
         self._active += 1
         token = runtime_context.current_request.set(request)
+        policy_token = tool_context.policy_name.set(
+            getattr(self, "policy_name", None))
         try:
             if self.runtime is not None and hasattr(self.runtime, "get_context"):
                 try:
@@ -307,6 +310,7 @@ class BaseAgent:
             )
         finally:
             runtime_context.current_request.reset(token)
+            tool_context.policy_name.reset(policy_token)
             self._active = max(0, self._active - 1)
             if self.state != AgentState.TERMINATED:
                 if self.reentrant:
@@ -412,7 +416,7 @@ class BaseAgent:
         run_id = request.run_id if request else None
         if not run_id:
             return
-        event = {"type": event_type, "ts": time.time(), **fields}
+        event = {"type": event_type, "ts": time.time(), "run_id": run_id, **fields}
         try:
             from vira.agent.progress import hub
             from vira.agent_runtime import run_store

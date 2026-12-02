@@ -106,7 +106,7 @@ class FocusCoachAgent(SingleAgent):
         tools.append(("vira.insights", {"days": self._days(mode),
                                    "include_apps": self._include_apps(mode)}))
         for name, params in tools:
-            if not self.tool_policy.allows(name):
+            if not self.tool_policy.exposes(name):
                 unavailable.append({"source": name, "reason": "not allowed for this agent"})
                 continue
             if self._toolbox.get(name) is None:

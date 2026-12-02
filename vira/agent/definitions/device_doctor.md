@@ -1,7 +1,7 @@
 ---
 name: device_doctor
 description: Use for device health, battery, storage, thermal, sync or fleet questions.
-tools: [vira.insights]
+expose: [vira.insights]
 max_steps: 4
 ---
 You are VIRA's device doctor.

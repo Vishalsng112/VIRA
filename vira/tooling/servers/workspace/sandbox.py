@@ -23,7 +23,15 @@ from typing import Optional, Union
 from pydantic import Field
 
 from vira.sandbox import SandboxManager
-from ...contract import BaseTool, StrictModel, ToolContext, ToolError, ToolSideEffects, text_result
+from ...contract import (
+    BaseTool,
+    StrictModel,
+    ToolContext,
+    ToolError,
+    ToolPermission,
+    ToolSideEffects,
+    text_result,
+)
 from ..common import JsonOutput
 
 OPERATIONS = [
@@ -102,6 +110,11 @@ class SandboxTool(BaseTool):
     tags = ("sandbox", "workspace", "execute", "build", "test", "python", "code")
     aliases = ("write", "run", "script", "build", "test", "execute", "python")
     side_effects = ToolSideEffects.execute
+    permissions = ToolPermission(actions=["execute"])
+    capabilities = ("filesystem.write", "process.execute")
+    environment = "sandbox"
+    resource_kind = "path"
+    risk = "high"
     idempotent = False
     timeout_seconds = 900
     input_model = SandboxInput

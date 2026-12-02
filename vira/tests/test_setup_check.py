@@ -14,14 +14,10 @@ from vira.auth.principals import UserPrincipal
 from vira.setup_check import run_self_test
 
 
-class _ModuleManager:
+class _Supervisor:
     @staticmethod
-    def list_modules():
-        return [
-            {"name": "HealthModule", "running": True},
-            {"name": "AgentOrchestratorModule", "running": True},
-            {"name": "LoggerModule", "running": True},
-        ]
+    def states():
+        return {"service.health": "running", "service.logger": "running"}
 
 
 class _Orchestrator:
@@ -34,8 +30,8 @@ class _Orchestrator:
 
 
 class _Kernel:
-    module_manager = _ModuleManager()
-    agent_orchestrator = _Orchestrator()
+    supervisor = _Supervisor()
+    agent_service = _Orchestrator()
 
 
 class SetupSelfTestTests(unittest.TestCase):
@@ -105,22 +101,19 @@ class SetupSelfTestTests(unittest.TestCase):
     def test_stopped_modules_are_reported_as_failures(self):
         class BrokenModules:
             @staticmethod
-            def list_modules():
-                return [
-                    {"name": "HealthModule", "running": True},
-                    {"name": "AgentOrchestratorModule", "running": False},
-                    {"name": "LoggerModule", "running": True},
-                ]
+            def states():
+                return {"service.health": "running",
+                        "service.logger": "stopped"}
 
         class BrokenKernel:
-            module_manager = BrokenModules()
-            agent_orchestrator = _Orchestrator()
+            supervisor = BrokenModules()
+            agent_service = _Orchestrator()
 
         report = run_self_test(self.user_id, BrokenKernel())
         checks = {check["name"]: check for check in report["checks"]}
         self.assertEqual(checks["modules"]["status"], "fail")
         self.assertFalse(report["ok"])
-        self.assertIn("AgentOrchestratorModule", checks["modules"]["detail"])
+        self.assertIn("service.logger", checks["modules"]["detail"])
 
 
 if __name__ == "__main__":

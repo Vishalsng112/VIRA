@@ -38,7 +38,7 @@ def build_generated_router(kernel, user_dep, admin_dep) -> APIRouter:
         )
 
     def _sync():
-        orchestrator = getattr(kernel, "agent_orchestrator", None)
+        orchestrator = getattr(kernel, "agent_service", None)
         registry = getattr(orchestrator, "tool_registry", None) if orchestrator else None
         return service.sync_registry(registry)
 
@@ -136,7 +136,7 @@ def build_generated_router(kernel, user_dep, admin_dep) -> APIRouter:
         artifact = store.get(artifact_id)
         if not artifact or not _visible(artifact, user):
             raise errors.NotFound("Generated artifact not found")
-        orchestrator = getattr(kernel, "agent_orchestrator", None)
+        orchestrator = getattr(kernel, "agent_service", None)
         runtime = getattr(orchestrator, "runtime", None) if orchestrator else None
         if runtime is None:
             raise errors.ServiceUnavailable("agent runtime unavailable")

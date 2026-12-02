@@ -1,7 +1,7 @@
 ---
 name: research_brief
 description: Use when the user needs a decision-ready brief that combines their own documents with current public sources.
-tools: [vira.rag_search, web.search, web.browse]
+expose: [vira.rag_search, web.search, web.browse]
 max_steps: 6
 temperature: 0.2
 ---

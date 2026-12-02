@@ -34,7 +34,8 @@ DOMAIN_SMOKE = {
     },
     "workspace": {
         "module": "vira.mcp.servers.workspace.server",
-        "tools": {"list_directory", "make_directory", "read_file", "search_files", "write_file"},
+        "tools": {"edit_file", "glob", "list_directory", "make_directory",
+                  "read_file", "search_files", "write_file"},
         "call": ("write_file", {"path": "hello.txt", "content": "hello"}),
     },
     "database": {
@@ -57,6 +58,7 @@ class WorkspaceToolTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        self.tools = {tool.qualified_name(): tool for tool in WORKSPACE_TOOLS}
 
     def tearDown(self):
         self.temp.cleanup()
@@ -65,18 +67,59 @@ class WorkspaceToolTests(unittest.IsolatedAsyncioTestCase):
         return ToolContext(user_id=1, workspace_root=str(self.root))
 
     async def test_write_read_list_and_search(self):
-        write = WORKSPACE_TOOLS[1]()
+        write = self.tools["workspace.write_file"]()
         result = await write.invoke({"path": "src/a.txt", "content": "hello world"}, self._ctx())
         self.assertTrue(result.ok)
-        read = await WORKSPACE_TOOLS[0]().invoke({"path": "src/a.txt"}, self._ctx())
+        read = await self.tools["workspace.read_file"]().invoke({"path": "src/a.txt"}, self._ctx())
         self.assertEqual(read.data.content, "hello world")
-        listing = await WORKSPACE_TOOLS[2]().invoke({"path": "src"}, self._ctx())
+        listing = await self.tools["workspace.list_directory"]().invoke({"path": "src"}, self._ctx())
         self.assertEqual(listing.data.entries[0].path, "src/a.txt")
-        search = await WORKSPACE_TOOLS[3]().invoke({"pattern": "world"}, self._ctx())
+        search = await self.tools["workspace.search_files"]().invoke({"pattern": "world"}, self._ctx())
         self.assertEqual(search.data.matches[0].line, 1)
 
+    async def test_edit_file_replaces_one_exact_match(self):
+        await self.tools["workspace.write_file"]().invoke(
+            {"path": "app.py", "content": "timeout = 60\n"}, self._ctx())
+        result = await self.tools["workspace.edit_file"]().invoke(
+            {"path": "app.py", "old_string": "60", "new_string": "30"}, self._ctx())
+        self.assertTrue(result.ok)
+        self.assertEqual(result.data.replacements, 1)
+        read = await self.tools["workspace.read_file"]().invoke(
+            {"path": "app.py"}, self._ctx())
+        self.assertEqual(read.data.content, "timeout = 30\n")
+
+    async def test_edit_file_rejects_ambiguous_or_missing_text(self):
+        await self.tools["workspace.write_file"]().invoke(
+            {"path": "app.py", "content": "x = 1\nx = 1\n"}, self._ctx())
+        ambiguous = await self.tools["workspace.edit_file"]().invoke(
+            {"path": "app.py", "old_string": "x = 1", "new_string": "x = 2"},
+            self._ctx())
+        self.assertFalse(ambiguous.ok)
+        self.assertEqual(ambiguous.error.code, "not_unique")
+        missing = await self.tools["workspace.edit_file"]().invoke(
+            {"path": "app.py", "old_string": "nope", "new_string": "x"}, self._ctx())
+        self.assertFalse(missing.ok)
+        self.assertEqual(missing.error.code, "not_found")
+
+    async def test_glob_finds_nested_files_and_skips_hidden(self):
+        (self.root / "src" / "pkg").mkdir(parents=True)
+        (self.root / "src" / "pkg" / "a.py").write_text("a", encoding="utf-8")
+        (self.root / "src" / ".hidden.py").write_text("h", encoding="utf-8")
+        result = await self.tools["workspace.glob"]().invoke(
+            {"pattern": "**/*.py"}, self._ctx())
+        self.assertTrue(result.ok)
+        self.assertEqual([entry.path for entry in result.data.matches],
+                         ["src/pkg/a.py"])
+
+    async def test_glob_pattern_cannot_escape(self):
+        result = await self.tools["workspace.glob"]().invoke(
+            {"pattern": "../*.py"}, self._ctx())
+        self.assertFalse(result.ok)
+        self.assertEqual(result.error.code, "path_escape")
+
     async def test_path_escape_is_rejected(self):
-        result = await WORKSPACE_TOOLS[0]().invoke({"path": "../outside"}, self._ctx())
+        result = await self.tools["workspace.read_file"]().invoke(
+            {"path": "../outside"}, self._ctx())
         self.assertFalse(result.ok)
         self.assertEqual(result.error.code, "path_escape")
 
@@ -140,6 +183,8 @@ class McpServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             registry.list(),
             [
+                "workspace.edit_file",
+                "workspace.glob",
                 "workspace.list_directory",
                 "workspace.make_directory",
                 "workspace.read_file",

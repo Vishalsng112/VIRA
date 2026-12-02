@@ -6,7 +6,7 @@ import os
 import subprocess
 
 from vira.sensors.base_sensor import BaseSensor
-from vira.kernel import Event, EventPriority
+from vira.kernel.events import Event, EventPriority
 
 # logger = logging.getLogger(__name__)
 

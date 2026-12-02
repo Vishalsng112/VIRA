@@ -155,7 +155,7 @@ class DomainToolConformanceTests(unittest.IsolatedAsyncioTestCase):
 class MetaToolTests(unittest.IsolatedAsyncioTestCase):
     async def test_toolbox_meta_tools(self):
         registry = ToolRegistry([EchoTool, _FailTool])
-        toolbox = Toolbox(registry, ToolPolicy(allow=["example.*", "test.*"]))
+        toolbox = Toolbox(registry, ToolPolicy(expose=["example.*", "test.*"]))
         search_cls, describe_cls = toolbox.meta_tools()
         search = await search_cls().invoke({"query": "echo"})
         self.assertTrue(search.ok)
@@ -194,14 +194,14 @@ class CatalogTests(unittest.TestCase):
         )
         self.assertEqual(selected[0]["name"], "test.fail")
 
-    def test_policy_allow_deny_and_pinned(self):
-        policy = ToolPolicy(allow=["web.*", "workspace.*"], deny=["web.browse"], pinned=["workspace.read_file"])
-        self.assertTrue(policy.allows("web.search"))
-        self.assertFalse(policy.allows("web.browse"))
+    def test_policy_expose_and_pinned(self):
+        policy = ToolPolicy(expose=["web.*", "workspace.*"], pinned=["workspace.read_file"])
+        self.assertTrue(policy.exposes("web.search"))
+        self.assertFalse(policy.exposes("database.query"))
         self.assertTrue(policy.is_pinned("workspace.read_file"))
         self.assertEqual(
             policy.visible(["web.search", "web.browse", "database.query"]),
-            ["web.search"],
+            ["web.search", "web.browse"],
         )
 
     def test_toolbox_raises_for_unknown_tool(self):

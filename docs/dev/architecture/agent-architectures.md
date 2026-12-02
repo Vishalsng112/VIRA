@@ -205,8 +205,9 @@ agents:
       debate_rounds: 1
       validate_outputs: true
       max_seconds: 240
+      policy: chat
       tools:
-        allow: ["knowledge_search", "database_query"]
+        expose: ["vira.knowledge_search", "database.query"]
 ```
 
 Useful config keys:

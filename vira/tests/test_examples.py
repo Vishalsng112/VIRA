@@ -11,7 +11,7 @@ from pathlib import Path
 from vira.agent.definitions import load_definitions
 from vira.agent_orchestration.registry import AgentRegistry
 from vira.auth import database
-from vira.kernel.plugin_manager import PluginManager
+from vira.plugins.manager import PluginManager
 from vira.mcp.connection import MCPServerConnection
 from vira.tooling.registry import ToolRegistry
 
@@ -41,7 +41,7 @@ class _Orchestrator:
 class _Kernel:
     def __init__(self):
         self.event_bus = _EventBus()
-        self.agent_orchestrator = _Orchestrator()
+        self.agent_service = _Orchestrator()
 
     def register_sensor(self, name, factory):
         pass
@@ -73,7 +73,7 @@ class ExamplePluginTests(unittest.TestCase):
             "example.focus-budget",
         } <= ids)
 
-        tools = set(self.kernel.agent_orchestrator.tool_registry.list())
+        tools = set(self.kernel.agent_service.tool_registry.list())
         self.assertTrue({
             "example.word_count", "example.reading_list", "example.reading_add", "example.focus_budget",
         } <= tools)
@@ -83,7 +83,7 @@ class ExamplePluginTests(unittest.TestCase):
 
     def test_reading_list_tool_round_trip(self):
         asyncio.run(self.manager.load_plugins())
-        registry = self.kernel.agent_orchestrator.tool_registry
+        registry = self.kernel.agent_service.tool_registry
         add = registry.get("example.reading_add")
         listing = registry.get("example.reading_list")
         added = asyncio.run(add.execute(title="Designing Data-Intensive Applications",
@@ -104,7 +104,7 @@ class ExamplePluginTests(unittest.TestCase):
         )
         self.assertIn('namespace = "acme"', tool_block)
         self.assertIn('name = "forecast"', tool_block)
-        self.assertIn('tools=["acme.forecast"]', agent_block)
+        self.assertIn('expose=["acme.forecast"]', agent_block)
 
         with tempfile.TemporaryDirectory() as tmp:
             plugin_dir = Path(tmp) / "acme_weather"
@@ -132,7 +132,7 @@ class ExamplePluginTests(unittest.TestCase):
             manager = PluginManager(str(tmp), kernel=self.kernel, config=None)
             try:
                 asyncio.run(manager.load_plugins())
-                registry = self.kernel.agent_orchestrator.tool_registry
+                registry = self.kernel.agent_service.tool_registry
                 self.assertIn("acme.forecast", registry.list())
                 result = asyncio.run(registry.get("acme.forecast").execute(city="Pune"))
                 payload = json.loads(result.content[0].text)
@@ -141,13 +141,13 @@ class ExamplePluginTests(unittest.TestCase):
 
                 definitions = load_definitions()
                 self.assertIn("weather_brief", definitions)
-                self.assertEqual(definitions["weather_brief"].tools, ["acme.forecast"])
+                self.assertEqual(definitions["weather_brief"].expose, ["acme.forecast"])
             finally:
                 asyncio.run(manager.stop_all())
 
     def test_focus_budget_tool_and_event(self):
         asyncio.run(self.manager.load_plugins())
-        tool = self.kernel.agent_orchestrator.tool_registry.get("example.focus_budget")
+        tool = self.kernel.agent_service.tool_registry.get("example.focus_budget")
         result = asyncio.run(tool.execute())
         self.assertIn("focus minutes", result.content[0].text)
 

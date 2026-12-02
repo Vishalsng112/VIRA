@@ -8,7 +8,7 @@ from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 
 from vira.sensors.base_sensor import BaseSensor
-from vira.kernel.event_bus import Event, EventPriority
+from vira.kernel.events import Event, EventPriority
 
 # logger = logging.getLogger(__name__)
 

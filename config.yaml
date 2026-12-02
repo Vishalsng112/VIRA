@@ -16,8 +16,6 @@ kernel:
   checkpoint_dir: ./data/checkpoints
   logs_dir: ./data/logs
   plugins_dir: ./vira/plugins
-  modules_dir: ./vira/modules/core
-  sensors_dir: ./vira/sensors
 
 # ---------------------------------------------------------------------------
 # Authentication and sessions
@@ -200,33 +198,200 @@ plugins:
 security:
   # Extra browser origins allowed to make cookie-authenticated writes.
   allowed_origins: []
+  # One decision point for tool permissions. Rules are ordered; the last
+  # matching rule wins, and unmatched calls use `default`.
+  policy:
+    default: deny
+    default_policy: chat
+    roles:
+      admin:
+        grants: ["*"]
+      system:
+        grants:
+          - "kernel.component.*"
+          - "event.publish.*"
+          - "event.subscribe.*"
+      user:
+        grants:
+          - filesystem.read
+          - filesystem.write
+          - process.inspect
+          - process.execute
+          - network.fetch
+          - database.read
+          - personal.read
+          - memory.read
+          - memory.write
+          - knowledge.read
+          - knowledge.write
+          - llm.call
+          - external.tool
+          - agent.delegate
+    policies:
+      kernel:
+        grants:
+          - "kernel.component.*"
+          - "event.publish.*"
+          - "event.subscribe.*"
+        scope:
+          - "kernel:*"
+          - "event:*"
+        rules:
+          - id: allow-component
+            match: {capability: "kernel.component.*"}
+            effect: allow
+          - id: allow-publish
+            match: {capability: "event.publish.*"}
+            effect: allow
+          - id: allow-subscribe
+            match: {capability: "event.subscribe.*"}
+            effect: allow
+      chat:
+        grants:
+          - filesystem.read
+          - filesystem.write
+          - process.inspect
+          - process.execute
+          - network.fetch
+          - database.read
+          - personal.read
+          - memory.read
+          - memory.write
+          - knowledge.read
+          - knowledge.write
+          - knowledge.promote
+          - llm.call
+          - external.tool
+          - agent.delegate
+        scope:
+          - "workspace:/**"
+          - "sandbox:/**"
+          - "url:**"
+          - "db:*"
+          - "command:*"
+          - "tool:*"
+          - "knowledge:*"
+        rules:
+          - id: host-workspace-write
+            match: {capability: filesystem.write, environment: host_workspace}
+            effect: ask
+          - id: sensitive-host-command
+            match: {capability: process.inspect, command_class: sensitive_read}
+            effect: ask
+          - id: blocked-host-command
+            match: {capability: process.inspect, command_class: blocked}
+            effect: deny
+          - id: allow-safe-host-command
+            match: {capability: process.inspect, command_class: safe_read}
+            effect: allow
+          - id: allow-sandbox
+            match: {environment: sandbox}
+            effect: allow
+          - id: allow-read
+            match: {capability: filesystem.read}
+            effect: allow
+          - id: allow-network
+            match: {capability: network.fetch}
+            effect: allow
+          - id: allow-database
+            match: {capability: database.read}
+            effect: allow
+          - id: allow-personal
+            match: {capability: personal.read}
+            effect: allow
+          - id: allow-memory
+            match: {capability: memory.write}
+            effect: allow
+          - id: allow-llm
+            match: {capability: llm.call}
+            effect: allow
+          - id: allow-memory-read
+            match: {capability: memory.read}
+            effect: allow
+          - id: allow-memory-write
+            match: {capability: memory.write}
+            effect: allow
+          - id: allow-knowledge-read
+            match: {capability: knowledge.read}
+            effect: allow
+          - id: allow-knowledge-write
+            match: {capability: knowledge.write}
+            effect: allow
+          - id: allow-knowledge-promote
+            match: {capability: knowledge.promote}
+            effect: allow
+          - id: allow-external-tool
+            match: {capability: external.tool}
+            effect: allow
+          - id: allow-delegation
+            match: {capability: agent.delegate}
+            effect: allow
+      coder:
+        grants:
+          - filesystem.read
+          - filesystem.write
+          - process.inspect
+          - process.execute
+          - network.fetch
+          - memory.read
+          - memory.write
+          - knowledge.read
+          - llm.call
+          - agent.delegate
+        scope:
+          - "workspace:/**"
+          - "sandbox:/**"
+          - "url:**"
+          - "db:*"
+          - "command:*"
+          - "tool:*"
+          - "knowledge:*"
+        rules:
+          - id: host-workspace-write
+            match: {capability: filesystem.write, environment: host_workspace}
+            effect: ask
+          - id: sensitive-host-command
+            match: {capability: process.inspect, command_class: sensitive_read}
+            effect: ask
+          - id: blocked-host-command
+            match: {capability: process.inspect, command_class: blocked}
+            effect: deny
+          - id: allow-sandbox
+            match: {environment: sandbox}
+            effect: allow
+          - id: allow-read
+            match: {capability: filesystem.read}
+            effect: allow
+          - id: allow-safe-inspect
+            match: {capability: process.inspect, command_class: safe_read}
+            effect: allow
+          - id: allow-network
+            match: {capability: network.fetch}
+            effect: allow
+          - id: allow-llm
+            match: {capability: llm.call}
+            effect: allow
+          - id: allow-memory-read
+            match: {capability: memory.read}
+            effect: allow
+          - id: allow-memory-write
+            match: {capability: memory.write}
+            effect: allow
+          - id: allow-knowledge-read
+            match: {capability: knowledge.read}
+            effect: allow
+          - id: allow-knowledge-write
+            match: {capability: knowledge.write}
+            effect: allow
+          - id: allow-delegation
+            match: {capability: agent.delegate}
+            effect: allow
+  # Approval delivery only; policy decides when approval is needed.
   approvals:
     enabled: true
     ttl_minutes: 30
-    # Force every operation of these tools through approval.
-    # destructive_tools: ["mcp_server.custom_shell"]
-    # Tools allowed without a per-call approval.
-    safe_tools: ["workspace.sandbox"]
-    # Gate unknown MCP/plugin tools unless explicitly listed as safe.
-    unknown_tools: false
-    # Per-tool operation policy, for example:
-    # tools:
-    #   filesystem: ["write", "mkdir"]
-  default_permissions:
-    - "event.publish.*"
-    - "command.execute.command.agent.run"
-    - "context.read"
-    - "context.write"
-    - "memory.store.*"
-    - "memory.get.*"
-    - "memory.retrieve.*"
-    - "knowledge.read.*"
-    - "knowledge.write.*"
-    # "knowledge.promote.global" is intentionally not granted by default.
-    - "llm.call.*"
-    - "tool.execute.*"
-    - "tool.use.*"
-    - "tool.use.sandbox.*"
+    wait_seconds: 150
+    poll_seconds: 0.25
 
 # ---------------------------------------------------------------------------
 # Request rate limits
@@ -342,6 +507,22 @@ agents:
       temperature: 0.1
       max_tokens: 65536
       max_steps: 6
+      # auto: native tool calling with a text fallback; native/text force one.
+      engine: auto
+      max_parallel_tools: 4
+      old_tool_chars: 600
+      streaming: true
+      compaction: true
+      compaction_threshold: 0.7
+      keep_recent_tokens: 1200
+      max_summary_tokens: 512
+      # compaction_model: "qwen3.5:9b"
+      todos: true
+      skills: true
+      # skills_dirs: ["~/.vira/skills"]
+      questions: true
+      question_timeout_seconds: 300
+      # instructions: ["AGENTS.md"]   # optional system-prompt instruction files
       max_prompt_chars: 12000
       max_tool_chars: 3000
       max_total_tool_chars: 30000
@@ -355,9 +536,13 @@ agents:
       history_max_conversations: 200
       learn_lessons: true
       lesson_recall_limit: 3
+      policy: chat
       delegation: true
+      background_subagents: true
+      max_subagents: 3
+      subagent_timeout_seconds: 300
+      max_subagent_depth: 1
       tools:
-        allow: []
         pinned: ["workspace.sandbox"]
       # definitions_dir: "~/.vira/agents"
 
@@ -434,6 +619,9 @@ agents:
 
 agent_policy:
   load_persisted_agents: false
+  # Primary chat profile used when a request names no agent. A markdown profile
+  # can be selected here by name; "chatbot" is the built-in assistant.
+  default_agent: chatbot
   allowed_modules:
     - "vira.agent"
     - "vira.modules"

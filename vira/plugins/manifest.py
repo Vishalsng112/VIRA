@@ -53,6 +53,8 @@ class PluginManifest:
     ui: Dict[str, Any] = field(default_factory=dict)
     legacy: bool = False
     directory: str = ""
+    trust: str = ""
+    quotas: Dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> "PluginManifest":
         if not _ID.match(self.id or ""):
@@ -68,6 +70,10 @@ class PluginManifest:
             raise ManifestError("name and version are required")
         if not self.legacy and not self.entrypoint:
             raise ManifestError("entrypoint is required, for example plugin.py:Plugin")
+        if self.trust and not self.trust.startswith("sha256:"):
+            raise ManifestError("trust must be 'sha256:<hex>' when set")
+        if self.quotas and not isinstance(self.quotas, dict):
+            raise ManifestError("quotas must be an object")
         return self
 
     def as_dict(self) -> Dict[str, Any]:
@@ -87,6 +93,8 @@ class PluginManifest:
             "categories": list(self.categories),
             "ui": dict(self.ui),
             "directory": self.directory,
+            "trust": self.trust,
+            "quotas": dict(self.quotas),
         }
 
     @classmethod
@@ -109,6 +117,8 @@ class PluginManifest:
             categories=[str(item) for item in categories if str(item).strip()],
             ui=dict(data.get("ui") or {}),
             directory=directory,
+            trust=str(data.get("trust") or ""),
+            quotas=dict(data.get("quotas") or {}),
         ).validate()
 
     @classmethod

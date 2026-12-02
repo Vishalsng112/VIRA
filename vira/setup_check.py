@@ -24,14 +24,17 @@ def _result(name: str, status: str, summary: str, *,
 
 
 def _modules_check(kernel: Any) -> Dict[str, Any]:
-    if kernel is None or getattr(kernel, "module_manager", None) is None:
-        return _result("modules", "skip", "Module status was not available")
+    supervisor = getattr(kernel, "supervisor", None) if kernel else None
+    if supervisor is None:
+        return _result("modules", "skip", "Component status was not available")
     try:
-        modules = kernel.module_manager.list_modules()
-        stopped = [m["name"] for m in modules if not m.get("running")]
-        required = {"HealthModule", "AgentOrchestratorModule", "LoggerModule"}
-        present = {m["name"] for m in modules}
+        states = supervisor.states()
+        required = {"service.health", "service.logger"}
+        present = set(states)
         missing = sorted(required - present)
+        stopped = sorted(
+            name for name in required
+            if name in states and states[name] != "running")
         if missing or stopped:
             detail = []
             if missing:
@@ -39,31 +42,31 @@ def _modules_check(kernel: Any) -> Dict[str, Any]:
             if stopped:
                 detail.append("stopped: " + ", ".join(stopped))
             return _result(
-                "modules", "fail", "Core modules are not running",
+                "modules", "fail", "Core services are not running",
                 detail="; ".join(detail),
-                fix="Check `kernel.modules_dir` and restart VIRA from the install directory.",
+                fix="Restart VIRA and check the server logs.",
             )
-        return _result("modules", "ok", f"{len(modules)} core module(s) running")
+        return _result(
+            "modules", "ok", f"{len(states)} component(s) registered")
     except Exception as exc:  # noqa: BLE001 - diagnostics must not crash
         return _result(
-            "modules", "fail", "Could not inspect core modules",
+            "modules", "fail", "Could not inspect components",
             detail=str(exc),
             fix="Restart VIRA and check the server logs.",
         )
 
-
 def _orchestration_check(kernel: Any) -> Dict[str, Any]:
-    orchestrator = getattr(kernel, "agent_orchestrator", None) if kernel else None
+    orchestrator = getattr(kernel, "agent_service", None) if kernel else None
     if orchestrator is None:
         return _result(
-            "orchestration", "fail", "The agent orchestrator is not loaded",
-            fix="Check `kernel.modules_dir` and restart VIRA from the install directory.",
+            "orchestration", "fail", "The agent service is not loaded",
+            fix="Restart VIRA and check the server logs.",
         )
     try:
         status = asyncio.run(orchestrator.get_status())
         if not status.get("running"):
             return _result(
-                "orchestration", "fail", "The agent orchestrator is stopped",
+                "orchestration", "fail", "The agent service is stopped",
                 fix="Restart VIRA and check the server logs.",
             )
         agents = len(status.get("agents") or [])
@@ -80,7 +83,7 @@ def _orchestration_check(kernel: Any) -> Dict[str, Any]:
         )
     except Exception as exc:  # noqa: BLE001 - diagnostics must not crash
         return _result(
-            "orchestration", "fail", "Could not inspect the agent orchestrator",
+            "orchestration", "fail", "Could not inspect the agent service",
             detail=str(exc),
             fix="Restart VIRA and check the server logs.",
         )

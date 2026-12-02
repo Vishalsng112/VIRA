@@ -37,20 +37,18 @@ When `python run.py` is executed, the kernel boots in this exact order:
 | Step | State | What happens |
 |------|-------|--------------|
 | 1 | `LOADING_CONFIG` | `ConfigManager` reads `config.yaml` |
-| 2 | `STARTING_EVENT_BUS` | `EventBus` async queue initialised |
-| 3 | `SERVICE_REGISTRY` | Core services registered by name |
-| 4 | `STARTING_STATE_MANAGER` | Checkpoint directory prepared |
-| 5 | `STARTING_SCHEDULER` | Tick loop started |
-| 6 | `LOADING_CORE_MODULES` | Modules in `vira/modules/core/` loaded and started |
-| 7 | `LOADING_PLUGINS` | Plugin directory scanned |
-| 8 | `STARTING_SENSORS` | Enabled sensors in `config.yaml` instantiated and started |
-| 9 | `RUNNING` | `kernel.ready` event published; API server starts |
+| 2 | `STARTING_PLATFORM` | Event plane, state manager, scheduler, metrics and context start |
+| 3 | device platform | Server-local device, ingestion and credential services initialise |
+| 4 | `LOADING_CORE_MODULES` | Core modules start as supervised components |
+| 5 | `LOADING_PLUGINS` | Plugin directory scanned |
+| 6 | `STARTING_SENSORS` | Enabled sensors in `config.yaml` instantiated and started |
+| 7 | `RUNNING` | `kernel.ready` event published; API server starts |
 
 ---
 
 ## Event Standard (Kernel Events)
 
-All events in VIRA share a single structure, defined in `vira/kernel/event_bus.py`.
+All events in VIRA share a single structure, defined in `vira/kernel/events/contracts.py`.
 
 ### Event dataclass
 
@@ -67,7 +65,7 @@ class Event:
     causation_id: Optional[str]        # event that caused this event
     timestamp: float = time.time()     # Unix timestamp (seconds)
     durable: bool = False              # persist through the SQLite outbox
-    verified: bool = False             # set True by EventDispatcher on security pass
+    verified: bool = False             # set by producers that have authenticated the source
 ```
 
 ### Event naming convention
@@ -503,7 +501,6 @@ kernel:
   checkpoint_dir: ./data/checkpoints    # StateManager save location
   logs_dir: ./data/logs
   plugins_dir: ./vira/plugins           # scanned for plugin classes
-  modules_dir: ./vira/modules/core      # scanned for module classes
 
 auth:
   secret_key: "CHANGE_ME"              # random secret for session tokens
@@ -511,20 +508,12 @@ auth:
   session_max_age: 86400               # seconds (24h)
   database_url: "sqlite:///data/vira.sqlite3"
 
-event_bus:
-  max_queue_size: 10000                # async queue capacity
-
 scheduler:
   tick_interval: 1.0                   # seconds between scheduler ticks
 
 security:
-  default_permissions:                 # granted to all sources by default
-    - "event.publish.*"
-    - "context.read"
-    - "context.write"
-    - "memory.store.*"
-    - "memory.get.*"
-    - "llm.call.*"
+  policy:                              # tool/agent/event policy
+    default: deny
 
 metrics:
   enabled: true

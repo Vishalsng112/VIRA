@@ -9,7 +9,7 @@ from pathlib import Path
 from vira.agent_orchestration.registry import AgentRegistry
 from vira.auth import auth, database
 from vira.auth.principals import UserPrincipal
-from vira.kernel.plugin_manager import PluginManager
+from vira.plugins.manager import PluginManager
 from vira.mcp import catalog, store as mcp_store
 from vira.mcp import policy as mcp_policy
 from vira.organizations import service as orgs
@@ -40,7 +40,7 @@ class _Orchestrator:
 class _Kernel:
     def __init__(self):
         self.event_bus = _EventBus()
-        self.agent_orchestrator = _Orchestrator()
+        self.agent_service = _Orchestrator()
 
     def register_sensor(self, name, factory):
         pass
@@ -82,11 +82,11 @@ class PluginSdkTests(P4Base):
         self.assertEqual(status["loaded"], 3)
         plugins = {item["id"]: item for item in manager.list_plugins()}
         self.assertEqual(plugins["example.hello-world"]["status"], "active")
-        self.assertIn("example.word_count", kernel.agent_orchestrator.tool_registry.list())
+        self.assertIn("example.word_count", kernel.agent_service.tool_registry.list())
         self.assertTrue(manager.collect_routers())
 
         asyncio.run(manager.set_enabled("example.hello-world", False))
-        self.assertNotIn("example_word_count", kernel.agent_orchestrator.tool_registry.list())
+        self.assertNotIn("example_word_count", kernel.agent_service.tool_registry.list())
         # The other two example plugins keep their routers mounted.
         self.assertEqual(len(manager.collect_routers()), 2)
 
@@ -142,7 +142,7 @@ class McpMarketplaceTests(P4Base):
 
         registry = ToolRegistry()
         registry.register(_RiskTool(), qualified_name="demo.echo")
-        executor = ToolExecutor(registry, None)
+        executor = ToolExecutor(registry)
         result = asyncio.run(executor.execute(
             "demo.echo", caller_user_id=self.member_id, text="hi"))
         self.assertTrue(result.isError)

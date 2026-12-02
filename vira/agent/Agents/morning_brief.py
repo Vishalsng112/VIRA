@@ -84,7 +84,7 @@ class MorningBriefAgent(SingleAgent):
             params = dict(item.get("params") or {})
             if name == "vira.insights":
                 params.setdefault("days", self.lookback_days)
-            if not self.tool_policy.allows(name):
+            if not self.tool_policy.exposes(name):
                 unavailable.append({"source": name, "reason": "not allowed for this agent"})
                 continue
             if self._toolbox.get(name) is None:

@@ -310,34 +310,37 @@ class ChatAgentToolPermissionTests(unittest.TestCase):
         return ChatAgent(_Runtime(), {"name": "ChatAgent", "delegation": False, **config})
 
     def test_allow_list_is_enforced(self):
-        agent = self._agent(tools={"allow": ["sandbox"], "pinned": ["sandbox"]})
+        agent = self._agent(tools={"expose": ["sandbox"], "pinned": ["sandbox"]})
         self.assertEqual([tool["name"] for tool in agent.available_tools], ["sandbox"])
         self.assertEqual(agent.pinned_tools, ["sandbox"])
 
     def test_glob_allow_list_accepts_mcp_tools(self):
-        agent = self._agent(tools={"allow": ["mcp_server.*", "sandbox"]})
+        agent = self._agent(tools={"expose": ["mcp_server.*", "sandbox"]})
         self.assertEqual({tool["name"] for tool in agent.available_tools},
                          {"sandbox", "mcp_server.database_query"})
 
     def test_tool_timeout_overrides_are_parsed(self):
-        agent = self._agent(tools={"allow": []}, tool_timeouts={"sandbox": 600})
+        agent = self._agent(tool_timeouts={"sandbox": 600})
         self.assertEqual(agent.loop_config.tool_timeouts["sandbox"], 600.0)
 
 
-def test_shipped_config_auto_approves_sandbox_operations():
+def test_shipped_config_allows_sandbox_but_gates_host_writes():
     from pathlib import Path
     import yaml
-    from vira.security import approvals
+    from vira.security.policy import build_request, load_policy
+    from vira.tooling.servers.workspace.tools import WriteFileTool
 
     config_path = Path(__file__).resolve().parents[2] / "config.yaml"
     config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    approval_config = config["security"]["approvals"]
-    # Config and tool names are qualified after the tooling migration.
-    assert "workspace.sandbox" in approval_config.get("safe_tools", [])
-    for operation in ("write", "execute", "install", "run", "delete_file"):
-        assert approvals.approval_reason(
-            "workspace.sandbox", "execute", {"operation": operation},
-            approval_config) is None
-    # Other destructive tools remain gated.
-    assert approvals.approval_reason(
-        "workspace.write_file", "execute", {"operation": "write"}, approval_config)
+    engine = load_policy(config["security"]["policy"])
+
+    sandbox = engine.decide(build_request(
+        name="workspace.sandbox", tool=SandboxTool, action="execute",
+        arguments={"operation": "execute", "command": ["true"]}, user_id=1,
+        roles=("admin",)))
+    assert sandbox.decision.value == "allow"
+    write = engine.decide(build_request(
+        name="workspace.write_file", tool=WriteFileTool, action="write",
+        arguments={"path": "note.txt", "content": "x"}, user_id=1,
+        roles=("admin",)))
+    assert write.decision.value == "ask"

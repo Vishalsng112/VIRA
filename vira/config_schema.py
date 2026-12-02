@@ -21,8 +21,7 @@ TOP_LEVEL_KEYS = {
 # mappings. ``"*"`` means the section is intentionally open-ended.
 SECTION_KEYS: dict[str, Any] = {
     "kernel": {
-        "name", "checkpoint_dir", "logs_dir", "plugins_dir", "modules_dir",
-        "sensors_dir",
+        "name", "checkpoint_dir", "logs_dir", "plugins_dir",
     },
     "auth": {
         "secret_key", "session_cookie_name", "session_max_age", "https_only",
@@ -61,11 +60,13 @@ SECTION_KEYS: dict[str, Any] = {
         "directories", "allow_write_tools", "allowed_permissions",
         "denied_permissions", "data_dir",
     },
-    "security": {"allowed_origins", "approvals", "default_permissions"},
+    "security": {"allowed_origins", "approvals", "default_permissions", "policy"},
     "security.approvals": {
-        "enabled", "ttl_minutes", "safe_tools", "destructive_tools",
-        "unknown_tools", "tools",
+        "enabled", "ttl_minutes", "wait_seconds", "poll_seconds",
     },
+    "security.policy": {"default", "default_policy", "roles", "policies"},
+    "security.policy.roles": "*",
+    "security.policy.policies": "*",
     "rate_limits": {"enabled"},
     "sandbox": {
         "backend", "root", "execution_mode", "bwrap_binary", "extra_path",
@@ -86,7 +87,7 @@ SECTION_KEYS: dict[str, Any] = {
         "num_ctx", "think",
     },
     "agents": {"name", "module", "class", "agent_id", "enabled", "config"},
-    "agent_policy": {"load_persisted_agents", "allowed_modules"},
+    "agent_policy": {"load_persisted_agents", "allowed_modules", "default_agent"},
     "agent_scheduler": {
         "enabled", "tick_seconds", "max_concurrent", "max_runs_per_tick",
         "lock_seconds", "run_timeout_seconds", "notify_on_error",

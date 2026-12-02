@@ -1,13 +1,7 @@
-"""Human approval gates for destructive tool calls.
+"""Single-use approval storage and consumption.
 
-A call is *classified* before execution. When it is destructive, the executor
-creates a short-lived approval request and returns ``APPROVAL_REQUIRED`` to the
-agent instead of running the tool. An administrator (or the owning user) can
-approve or deny it through ``/api/v1/approvals``. The next identical call from
-the same user consumes the approved request exactly once.
-
-Approvals are single-use, expire, and never contain raw secrets: arguments are
-redacted with :mod:`vira.security.redaction` before storage.
+Policy decides whether a call needs approval. This module only stores the
+request, records the decision, and consumes an approved request exactly once.
 """
 from __future__ import annotations
 
@@ -23,80 +17,12 @@ from vira.security.redaction import redact
 APPROVAL_REQUIRED_PREFIX = "APPROVAL_REQUIRED"
 DEFAULT_TTL_MINUTES = 30
 
-_WORKSPACE_WRITE_TOOLS = {"workspace.write_file", "workspace.make_directory"}
-_WORKSPACE_SAFE = {
-    "workspace.read_file", "workspace.list_directory", "workspace.search_files",
-}
-_SANDBOX_SAFE = {
-    "read", "list", "stat", "search", "jobs", "job", "job_logs", "usage",
-    "sandboxes", "info", "read_file", "list_files", "cat", "ls",
-}
-_ALWAYS_DESTRUCTIVE = {"runtime.run"}
-_MCP_SAFE_PREFIXES = ("database.", "vira.", "web.")
-_MCP_SAFE_TOOLS = set()
-
-
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
 def _iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat()
-
-
-def _matches(name: str, patterns: List[str]) -> bool:
-    for pattern in patterns:
-        pattern = str(pattern).strip()
-        if not pattern:
-            continue
-        if name == pattern or name.startswith(pattern + ".") or name.startswith(pattern + "*"):
-            return True
-    return False
-
-
-def approval_reason(tool_name: str, action: str, arguments: Dict[str, Any],
-                    config: Optional[Dict[str, Any]] = None) -> Optional[str]:
-    """Return a human-readable reason when a call needs approval, else None."""
-    config = config or {}
-    if config.get("enabled", True) is False:
-        return None
-
-    qualified = str(tool_name)
-    short = qualified.split(".")[-1].lower()
-    operation = str((arguments or {}).get("operation", "")).strip().lower()
-
-    forced = config.get("destructive_tools") or []
-    if _matches(qualified, forced) or _matches(short, forced):
-        return f"'{short}' is configured as a destructive tool"
-    safe = config.get("safe_tools") or []
-    if _matches(qualified, safe) or _matches(short, safe):
-        return None
-
-    overrides = config.get("tools") or {}
-    for key, operations in overrides.items():
-        if _matches(qualified, [key]) or _matches(short, [key]):
-            if operations in ("*", "all", True):
-                return f"'{short}' requires approval for every operation (policy)"
-            if operation in {str(item).lower() for item in (operations or [])}:
-                return f"'{short}' operation '{operation}' requires approval (policy)"
-            return None
-
-    if qualified in _WORKSPACE_WRITE_TOOLS:
-        return f"'{short}' can modify the workspace"
-    if qualified in _WORKSPACE_SAFE:
-        return None
-    if qualified == "workspace.sandbox":
-        if operation not in _SANDBOX_SAFE:
-            return f"Sandbox '{operation or 'create'}' can write files or run code"
-        return None
-    if qualified in _ALWAYS_DESTRUCTIVE:
-        return "Runtime commands can affect the host"
-    if qualified.startswith(_MCP_SAFE_PREFIXES) or short in _MCP_SAFE_TOOLS:
-        return None
-    # Unknown MCP/plugin tools are only gated when explicitly configured.
-    if config.get("unknown_tools", False):
-        return f"'{short}' is not on the approval safe-list"
-    return None
 
 
 def fingerprint(tool_name: str, action: str, arguments: Dict[str, Any]) -> str:
@@ -126,6 +52,17 @@ def expire_stale() -> int:
             (_iso(_now()), _iso(_now())),
         )
         return int(cursor.rowcount or 0)
+
+
+def expire(approval_id: str) -> bool:
+    """Expire one pending request (used when a tool call times out)."""
+    with database.transaction() as conn:
+        cursor = conn.execute(
+            "UPDATE agent_approvals SET status = 'expired', decided_at = ? "
+            "WHERE id = ? AND status = 'pending'",
+            (_iso(_now()), approval_id),
+        )
+        return cursor.rowcount == 1
 
 
 def request_approval(
@@ -235,4 +172,35 @@ def find_approved(user_id: Optional[int], tool_name: str, action: str,
             "UPDATE agent_approvals SET consumed_at = ? WHERE id = ?",
             (now, row["id"]),
         )
+    return _row(row)
+
+
+def consume(approval_id: str, user_id: Optional[int], tool_name: str,
+            action: str, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Consume one specific approved request, validating ownership and args.
+
+    The update is conditional, so two concurrent executions cannot both win.
+    """
+    if user_id is None or not approval_id:
+        return None
+    now = _iso(_now())
+    digest = fingerprint(tool_name, action, arguments or {})
+    with database.transaction() as conn:
+        row = conn.execute(
+            "SELECT * FROM agent_approvals WHERE id = ?", (approval_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        if (row["status"] != "approved" or row["consumed_at"]
+                or int(row["user_id"] or 0) != int(user_id)
+                or row["tool_name"] != tool_name or row["action"] != action
+                or row["fingerprint"] != digest or row["expires_at"] < now):
+            return None
+        cursor = conn.execute(
+            "UPDATE agent_approvals SET consumed_at = ? WHERE id = ? "
+            "AND status = 'approved' AND consumed_at IS NULL",
+            (now, approval_id),
+        )
+        if cursor.rowcount != 1:
+            return None
     return _row(row)

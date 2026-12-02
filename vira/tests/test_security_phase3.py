@@ -88,17 +88,6 @@ class ApprovalTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_classification(self):
-        self.assertIsNotNone(approvals.approval_reason("workspace.write_file", "write", {"path": "x"}))
-        self.assertIsNone(approvals.approval_reason("workspace.read_file", "read", {"path": "x"}))
-        self.assertIsNotNone(approvals.approval_reason("workspace.sandbox", "execute", {"operation": "execute"}))
-        self.assertIsNotNone(approvals.approval_reason("runtime.run", "execute", {}))
-        self.assertIsNone(approvals.approval_reason("database.query", "execute", {}))
-        self.assertIsNone(approvals.approval_reason(
-            "workspace.write_file", "write", {"path": "x"}, {"enabled": False}))
-        self.assertIsNotNone(approvals.approval_reason(
-            "custom.tool", "execute", {}, {"destructive_tools": ["custom"]}))
-
     def test_approve_consume_and_deny(self):
         request = approvals.request_approval(
             "filesystem", "execute", {"operation": "write", "path": "a.txt"},
@@ -135,7 +124,7 @@ class ApprovalTests(unittest.TestCase):
     def test_executor_blocks_then_runs_after_approval(self):
         registry = ToolRegistry()
         registry.register(WriteFileTool())
-        executor = ToolExecutor(registry, _AllowAll(), approval_config={"enabled": True})
+        executor = ToolExecutor(registry, approval_config={"enabled": True})
         kwargs = {"agent_id": "agent", "caller_user_id": self.user_id,
                   "path": "note.txt", "content": "hello"}
         import vira.tooling.context as tool_context
@@ -161,7 +150,7 @@ class ApprovalTests(unittest.TestCase):
         (self.workspace / "note.txt").write_text("hello")
         registry = ToolRegistry()
         registry.register(ReadFileTool())
-        executor = ToolExecutor(registry, _AllowAll(), approval_config={"enabled": True})
+        executor = ToolExecutor(registry, approval_config={"enabled": True})
         import vira.tooling.context as tool_context
         token = tool_context.workspace.set(str(self.workspace))
         self.addCleanup(tool_context.workspace.reset, token)
@@ -185,7 +174,7 @@ class ToolCallAuditTests(unittest.TestCase):
             _AuditTool(), _SlowAuditTool(), _ErrorAuditTool(), WriteFileTool(),
         ])
         self.executor = ToolExecutor(
-            self.registry, _AllowAll(), approval_config={"enabled": True})
+            self.registry, approval_config={"enabled": True})
         import vira.tooling.context as tool_context
         self.run_token = tool_context.run_id.set("run-audit")
         self.workspace_token = tool_context.workspace.set(str(self.workspace))

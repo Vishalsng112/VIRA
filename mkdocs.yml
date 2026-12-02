@@ -89,6 +89,21 @@ nav:
           - Sandbox execution environments: dev/designs/sandbox-execution.md
           - Workspaces and host toolchains: dev/designs/workspaces.md
           - Knowledge base: dev/designs/knowledge-base.md
+          - Agent approvals: dev/designs/agent-approvals.md
+          - Tool risk policy: dev/designs/tool-risk-policy.md
+          - Permission architecture: dev/designs/permission-architecture.md
+          - Kernel rewrite strategy: dev/designs/kernel-rewrite.md
+          - Kernel Phase 0 baseline: dev/designs/kernel-phase0.md
+          - Kernel Phase 1 supervisor: dev/designs/kernel-phase1.md
+          - Kernel Phase 2 event plane: dev/designs/kernel-phase2.md
+          - Kernel Phase 3 policy plane: dev/designs/kernel-phase3.md
+          - Kernel Phase 4 control plane: dev/designs/kernel-phase4.md
+          - Kernel Phase 5 modules, sensors, tools: dev/designs/kernel-phase5.md
+          - Kernel Phase 6 agents: dev/designs/kernel-phase6.md
+          - Kernel Phase 7 cutover: dev/designs/kernel-phase7.md
+          - Kernel Phase 8 hardening: dev/designs/kernel-phase8.md
+          - Agent orchestrator migration: dev/designs/agent-orchestrator-migration.md
+          - Component integration design: dev/designs/component-integration.md
           - Wayland sensor design: dev/designs/wayland-sensor.md
       - Security:
           - Threat model: dev/security/threat-model.md
@@ -105,6 +120,7 @@ nav:
           - Server roadmap: dev/roadmap/server.md
           - Client roadmap: dev/roadmap/client.md
           - Agent roadmap: dev/roadmap/agents.md
+          - Agent engine layers: dev/roadmap/agent-engine.md
   - Reference:
       - HTTP API: reference/api.md
       - Events: reference/events.md
@@ -114,6 +130,7 @@ plugins:
   - search
   - git-revision-date-localized:
       enable_creation_date: true
+      enable_git_follow: false
       type: date
   - minify:
       minify_html: true

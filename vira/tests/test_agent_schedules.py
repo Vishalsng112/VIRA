@@ -13,7 +13,7 @@ from vira import notifications
 from vira.agent import schedules
 from vira.agent.base import TaskResult
 from vira.agent.proactive import ProactiveScheduler
-from vira.agent_orchestration.scheduler import RuntimeScheduler
+from vira.kernel.agents import AgentScheduler
 from vira.api.routes_schedules import build_schedule_router
 from vira.auth import auth, database
 
@@ -197,7 +197,7 @@ class ProactiveExecutionTests(unittest.IsolatedAsyncioTestCase):
         agent = _Agent()
         registry = _Registry(agent)
         scheduler = ProactiveScheduler(
-            registry, RuntimeScheduler(registry),
+            registry, AgentScheduler(max_concurrent=1),
             config={"max_concurrent": 1, "run_timeout_seconds": 30})
         ran = await scheduler.run_due()
         await scheduler.drain()
@@ -225,7 +225,7 @@ class ProactiveExecutionTests(unittest.IsolatedAsyncioTestCase):
                          ((datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(),
                           item["id"]))
         scheduler = ProactiveScheduler(
-            _Registry(_Agent()), RuntimeScheduler(_Registry(_Agent())),
+            _Registry(_Agent()), AgentScheduler(),
             config={})
         await scheduler.run_due()
         await scheduler.drain()
@@ -334,7 +334,7 @@ class ScheduleApiTests(unittest.TestCase):
         app = FastAPI()
         user = SimpleNamespace(user_id=1, username="root", roles=("admin",))
         app.include_router(build_schedule_router(
-            lambda: user, SimpleNamespace(agent_orchestrator=None)))
+            lambda: user, SimpleNamespace(agent_service=None)))
         self.client = TestClient(app)
 
     def tearDown(self):
@@ -410,7 +410,7 @@ class ScheduleApiTests(unittest.TestCase):
         app = FastAPI()
         other = SimpleNamespace(user_id=2, username="other", roles=("user",))
         app.include_router(build_schedule_router(
-            lambda: other, SimpleNamespace(agent_orchestrator=None)))
+            lambda: other, SimpleNamespace(agent_service=None)))
         client = TestClient(app)
         self.assertEqual(client.get("/api/v1/agent-schedules").json()["schedules"], [])
         self.assertEqual(client.delete(

@@ -1,7 +1,7 @@
 ---
 name: incident_triage
 description: Use when the server, a device or an agent looks unhealthy and the user needs a short triage report with evidence and next steps.
-tools: [vira.insights, vira.context, database.tables, database.schema, database.account_summary]
+expose: [vira.insights, vira.context, database.tables, database.schema, database.account_summary]
 max_steps: 5
 temperature: 0.1
 ---

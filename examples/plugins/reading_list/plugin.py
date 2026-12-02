@@ -122,7 +122,7 @@ class ReadingListPlugin(Plugin):
                 "Never invent entries. Suggest at most three next reads and explain "
                 "why in one sentence each."
             ),
-            tools=["example.reading_list"],
+            expose=["example.reading_list"],
             max_steps=3,
             version="1.0.0",
         ))

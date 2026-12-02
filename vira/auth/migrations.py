@@ -1003,6 +1003,87 @@ def _m020_insight_feedback_goals_actions(conn: sqlite3.Connection) -> None:
     )
 
 
+# --------------------------------------------------------------------------- #
+# 021 - link a run to its pending agent approval
+# --------------------------------------------------------------------------- #
+def _m021_run_approval_link(conn: sqlite3.Connection) -> None:
+    _add_column(conn, "agent_runs", "approval_id", "TEXT")
+    _add_column(conn, "incognito_runs", "approval_id", "TEXT")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_agent_runs_approval "
+        "ON agent_runs(approval_id)"
+    )
+
+
+# --------------------------------------------------------------------------- #
+# 022 - background subagent runs
+# --------------------------------------------------------------------------- #
+def _m022_subagent_runs(conn: sqlite3.Connection) -> None:
+    for table in ("agent_runs", "incognito_runs"):
+        _add_column(conn, table, "parent_run_id", "TEXT")
+        _add_column(conn, table, "kind", "TEXT NOT NULL DEFAULT 'chat'")
+        _add_column(conn, table, "definition", "TEXT")
+        _add_column(conn, table, "depth", "INTEGER NOT NULL DEFAULT 0")
+        _add_column(conn, table, "result_text", "TEXT")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_agent_runs_parent "
+        "ON agent_runs(parent_run_id, created_at)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_incognito_runs_parent "
+        "ON incognito_runs(parent_run_id, created_at)"
+    )
+
+
+# --------------------------------------------------------------------------- #
+# 023 - run todos and interactive questions
+# --------------------------------------------------------------------------- #
+def _m023_run_todos_and_questions(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS agent_run_todos (
+            id TEXT PRIMARY KEY,
+            run_id TEXT NOT NULL,
+            user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+            seq INTEGER NOT NULL,
+            content TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'in_progress', 'done', 'cancelled')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(run_id, seq)
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_run_todos_run "
+        "ON agent_run_todos(run_id, seq)"
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS agent_questions (
+            id TEXT PRIMARY KEY,
+            run_id TEXT NOT NULL,
+            user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+            header TEXT NOT NULL DEFAULT '',
+            prompt TEXT NOT NULL,
+            options TEXT NOT NULL DEFAULT '[]',
+            multiple INTEGER NOT NULL DEFAULT 0,
+            answer TEXT,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'answered', 'expired', 'cancelled')),
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            answered_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_agent_questions_run "
+        "ON agent_questions(run_id, status, created_at)"
+    )
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (1, "users_public_id_and_status", _m001_users),
     (2, "devices_credentials_access_events", _m002_devices),
@@ -1024,6 +1105,9 @@ MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (18, "agent_schedule_input", _m018_schedule_input),
     (19, "tool_call_context", _m019_tool_call_context),
     (20, "insight_feedback_goals_actions", _m020_insight_feedback_goals_actions),
+    (21, "run_approval_link", _m021_run_approval_link),
+    (22, "subagent_runs", _m022_subagent_runs),
+    (23, "run_todos_and_questions", _m023_run_todos_and_questions),
 ]
 
 

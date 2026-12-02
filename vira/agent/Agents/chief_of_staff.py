@@ -92,7 +92,7 @@ class ChiefOfStaffAgent(CentralizedAgentSystem):
     # ------------------------------------------------------------ collection
     async def _collect_one(self, source: Dict[str, str]) -> Dict[str, Any]:
         name, role = source["name"], source["role"]
-        if not self.tool_policy.allows(name):
+        if not self.tool_policy.exposes(name):
             return {"source": role, "tool": name, "error": "not allowed for this agent"}
         if self._toolbox.get(name) is None:
             return {"source": role, "tool": name, "error": "not installed"}

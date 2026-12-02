@@ -52,8 +52,51 @@ class LLMResponse(BaseModel):
     finish_reason: Optional[str] = None
     raw: Any = None
 
+
+class ToolCall(BaseModel):
+    """One native tool call requested by the model."""
+
+    id: str = ""
+    name: str
+    arguments: Dict[str, Any] = {}
+
+
+class ChatResponse(BaseModel):
+    """Structured assistant turn, including native tool calls."""
+
+    text: str = ""
+    model: str = ""
+    usage: Dict[str, int] = {}
+    finish_reason: Optional[str] = None
+    tool_calls: List[ToolCall] = []
+    raw: Any = None
+
+
+class NativeToolsUnavailable(RuntimeError):
+    """The selected provider or model cannot accept native tool definitions."""
+
+
+def messages_to_prompt(messages: List[Dict[str, Any]]) -> str:
+    """Flatten chat messages for providers without a chat endpoint."""
+    lines: List[str] = []
+    for message in messages or []:
+        role = str(message.get("role", "user")).capitalize()
+        content = message.get("content") or ""
+        if isinstance(content, list):
+            content = " ".join(
+                str(part.get("text", "")) if isinstance(part, dict) else str(part)
+                for part in content
+            )
+        if content:
+            lines.append(f"{role}: {content}")
+    return "\n\n".join(lines)
+
+
 class BaseLLMProvider(ABC):
     """Abstract interface for LLM providers."""
+
+    #: Providers that implement native chat/tool calling override this.
+    supports_native_tools: bool = False
 
     @abstractmethod
     async def generate(self, prompt: str, **kwargs) -> LLMResponse:
@@ -78,3 +121,42 @@ class BaseLLMProvider(ABC):
     @abstractmethod
     async def health_check(self) -> bool:
         pass
+
+    async def chat(
+        self,
+        messages: List[Dict[str, Any]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+        **kwargs,
+    ) -> ChatResponse:
+        """Send a structured conversation.
+
+        Providers with a real chat endpoint override this. The default keeps
+        text-only backends working by flattening the conversation, and refuses
+        native tools so the caller can fall back to the text protocol.
+        """
+        if tools:
+            raise NativeToolsUnavailable(
+                f"{type(self).__name__} does not support native tool calling"
+            )
+        response = await self.generate(messages_to_prompt(messages), **kwargs)
+        return ChatResponse(
+            text=response.text,
+            model=response.model,
+            usage=response.usage,
+            finish_reason=response.finish_reason,
+            raw=response.raw,
+        )
+
+    async def stream_chat(
+        self,
+        messages: List[Dict[str, Any]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+        **kwargs,
+    ):
+        """Yield incremental chat events, ending with a ``done`` response.
+
+        Providers with streaming support override this. The default buffers the
+        full response, so callers always see the same event contract.
+        """
+        response = await self.chat(messages, tools=tools, **kwargs)
+        yield {"type": "done", "response": response}

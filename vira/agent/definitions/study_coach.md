@@ -1,7 +1,7 @@
 ---
 name: study_coach
 description: Use for study planning, focus sessions, exam preparation and distraction reduction.
-tools: [vira.insights]
+expose: [vira.insights]
 max_steps: 4
 ---
 You are a practical study coach.

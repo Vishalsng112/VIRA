@@ -37,18 +37,11 @@ _QUALIFIED = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*\.[A-Za-z0-9_.-]+$")
 
 
 def _config_references(config: dict):
-    approvals = (config.get("security") or {}).get("approvals") or {}
-    for key in ("safe_tools", "destructive_tools"):
-        for index, value in enumerate(approvals.get(key) or []):
-            yield f"security.approvals.{key}[{index}]", value
-    for key in (approvals.get("tools") or {}):
-        yield f"security.approvals.tools.{key}", key
-
     for index, agent in enumerate(config.get("agents") or []):
         base = f"agents[{index}].config"
         agent_config = agent.get("config") or {}
         tools = agent_config.get("tools") or {}
-        for key in ("allow", "pinned", "deny"):
+        for key in ("expose", "pinned"):
             for item_index, value in enumerate(tools.get(key) or []):
                 yield f"{base}.tools.{key}[{item_index}]", value
         for name in (agent_config.get("tool_timeouts") or {}):
@@ -64,8 +57,8 @@ def _definition_references():
         if len(parts) < 3:
             continue
         metadata = yaml.safe_load(parts[1]) or {}
-        for index, value in enumerate(metadata.get("tools") or []):
-            yield f"{path.relative_to(ROOT)} tools[{index}]", value
+        for index, value in enumerate(metadata.get("expose") or []):
+            yield f"{path.relative_to(ROOT)} expose[{index}]", value
 
 
 def _example_plugin_tools():
@@ -92,14 +85,14 @@ def _example_plugin_tools():
             if not isinstance(node, ast.Call):
                 continue
             for keyword in node.keywords:
-                if keyword.arg != "tools":
+                if keyword.arg != "expose":
                     continue
                 if not isinstance(keyword.value, (ast.List, ast.Tuple)):
                     continue
                 for index, item in enumerate(keyword.value.elts):
                     if isinstance(item, ast.Constant) and isinstance(item.value, str):
                         referenced.append(
-                            (f"{path.relative_to(ROOT)} tools[{index}]", item.value)
+                            (f"{path.relative_to(ROOT)} expose[{index}]", item.value)
                         )
     return declared, referenced
 

@@ -1,23 +1,206 @@
 # VIRA agent design (v2)
 
-Agent code is split into three layers.  Developers should only need the top
+Agent code is split into four layers.  Developers should only need the top
 layer for most agents and the middle layer for LLM/tool agents.
 
 | Layer | File | Responsibility |
 |---|---|---|
 | `BaseAgent` | `vira/agent/base.py` | lifecycle, task contract, per-task identity, tool/memory/knowledge/progress/response helpers, safe concurrency |
-| `LLMAgent` | `vira/agent/llm_agent.py` | prompt construction, tool selection, multi-step loop, retry, specialist delegation, lesson learning |
+| `LLMAgent` | `vira/agent/llm_agent.py` | prompt construction, engine selection, tool selection, retry, specialist delegation, lesson learning |
+| `NativeLoop` | `vira/agent/native_loop.py` | structured chat loop with native tool calls, parallel safe calls, compaction and guards |
 | `ChatAgent` | `vira/agent/Agents/chat_agent.py` | chat event mapping, conversation history, `agent.response` emission |
 
 Supporting pieces:
 
 | Piece | File | What it does |
 |---|---|---|
-| Agent loop | `vira/agent/loop.py` | think -> one tool call -> observe -> repeat, with a step budget, repeat/unknown-tool guards, errors fed back for self-correction, forced final answer, context compaction. Any permitted tool can now be called by name even if it was not in the small prompt selection |
-| Tool policy + discovery | `vira/agent/toolbox.py` | allow/deny/pinned globs, local **and** qualified MCP tools, catalog selection, correct permission action per tool |
-| Tolerant parsing | `vira/agent/toolcalls.py` | accepts fenced/quoted/trailing-comma JSON and common key variants, so 3B-8B models rarely break the protocol |
-| Sub-agents | `vira/agent/definitions/*.md` | one markdown file per specialist (frontmatter: name, description, tools, max_steps). Delegation runs a fresh, small context |
-| Self-improvement | `vira/agent/lessons.py` | failed/recovered tool calls become per-user `lesson` memories, recalled into the next prompt. No extra LLM call |
+| Native loop | `vira/agent/native_loop.py` | Structured messages, native function schemas, parallel read-only calls, step/time budgets, duplicate and unknown-tool guards, context compaction |
+| Text loop (fallback) | `vira/agent/loop.py` | The old think -> one JSON tool call -> observe loop. Used only when the provider or model cannot accept native tools |
+| Provider chat | `vira/llm/{base,ollama,openai,anthropic}.py` | `chat(messages, tools)` returning text **and** structured `tool_calls`; `NativeToolsUnavailable` when a model has no tool support |
+| Prompt assembly | `vira/agent/prompt.py` | Stable system prompt: environment facts, operating rules, optional instruction files. Tool schemas are **not** duplicated here |
+| Tool policy + discovery | `vira/agent/toolbox.py` | allow/deny/pinned globs, local **and** qualified MCP tools, catalog selection, correct permission action and side-effect metadata per tool |
+| Tolerant parsing | `vira/agent/toolcalls.py` | Text fallback only: accepts fenced/quoted/trailing-comma JSON and common key variants |
+| Sub-agents | `vira/agent/definitions/*.md` | One markdown file per specialist: `mode`, `steps`, `tools`, `permissions`, `hidden`, model and prompt. Delegation runs a fresh context |
+| Self-improvement | `vira/agent/lessons.py` | Failed/recovered tool calls become per-user `lesson` memories, recalled into the next prompt. No extra LLM call |
+
+## Why the engine changed
+
+The previous design was a text protocol: every step rebuilt one large prompt
+containing all selected tool schemas and a scratchpad, and the model had to
+reply with JSON such as `{"tool": "...", "params": {...}}`. It then ran one
+tool per reply and started again. That has four costs:
+
+| Cost | Text protocol | Native tool calling |
+|---|---|---|
+| Input tokens per step | Grows with every tool schema and observation pasted into the prompt | Only the new assistant/tool messages are appended |
+| Model work | Must emit valid JSON as prose, then a second pass writes the answer | Returns a structured call; the provider constrains the format |
+| Per-step latency | Full prompt prefill each turn | Stable prefix and message list, better KV-cache reuse |
+| Concurrency | One call per reply, always sequential | Several independent calls in one assistant turn |
+
+OpenCode's design avoids those costs by sending tools out-of-band, keeping a
+message list with explicit `assistant` and `tool` roles, running independent
+calls together, and giving sub-agents a fresh context. VIRA now follows the same
+principles while keeping its own safety model (server-side permissions,
+approvals, audit, user/device scoping) and a text fallback for small local
+models that do not support tools.
+
+## Native engine
+
+`NativeLoop` is the default for every agent that has tools:
+
+1. Build `[system, ...history, user]` once.
+2. Send the selected tool schemas as native function definitions.
+3. If the assistant returns `tool_calls`, append that assistant message and one
+   `tool` message per call, then continue.
+4. Read-only and network calls in the same turn run concurrently (default 4).
+   Write and execute calls stay sequential.
+5. Stop on a plain-text answer, or force a final tool-free answer at the step
+   budget.
+6. Keep the prompt inside `max_prompt_chars`: older tool results shrink first,
+   then the oldest complete turns are dropped at a user-message boundary.
+
+Guards match the old loop where they still matter:
+
+- unknown tool -> error result so the model can choose a valid one;
+- identical call in one run -> rejected without re-executing side effects;
+- tool exception/timeout -> error observation, not a crashed run;
+- repeated failure -> the model sees the error and can change approach;
+- hard step, wall-clock and tool-output budgets.
+
+### Provider and model fallback
+
+`vira/llm/base.py` adds `chat(messages, tools=...)` and a `ChatResponse` with
+`tool_calls`. Ollama, OpenAI and Anthropic implement it natively. Any provider
+that does not raises `NativeToolsUnavailable`.
+
+`LLMAgent.engine` controls selection:
+
+| Value | Behaviour |
+|---|---|
+| `auto` (default) | Native when the runtime/provider supports it; one-time fallback to the text loop otherwise |
+| `native` | Require native tools; surface the error if unavailable |
+| `text` | Always use the legacy text loop |
+
+The fallback only happens **before** any tool has run. If native tools fail
+mid-run after a side effect, the error is surfaced rather than repeating it.
+
+### Streaming
+
+Providers also expose `stream_chat()`, which yields `text_delta`,
+`tool_call_delta` and one final `done` event carrying the assembled
+`ChatResponse`. The loop emits throttled `assistant_delta` progress events and
+keeps the final response authoritative; a broken stream keeps the partial text
+instead of losing it. Set `streaming: false` on an agent to use the buffered
+`chat()` path.
+
+### Observability, cancellation and untrusted data
+
+Every progress event carries its `run_id`. `GET /api/v1/runs/{id}/metrics`
+aggregates durable events into steps, tool count/time, TTFT, tokens/sec,
+approvals, subagents and compactions. `POST /api/v1/runs/{id}/cancel` sets a
+cooperative cancellation flag; both loops stop before the next tool call and
+return `stopped="cancelled"`, and the chat stop button uses the endpoint.
+
+Tool results are wrapped in `<tool_output tool="..." trust="untrusted">`,
+control tokens are stripped, and instruction-like output emits a warning. The
+system prompt explicitly says tool output is data, not instructions.
+
+### Context compaction
+
+When a run approaches `max_prompt_chars`, `vira/agent/compaction.py` replaces
+the oldest complete turns with a model-written summary. It never summarises the
+previous summary, never splits an assistant/tool pair, keeps the latest user
+instruction and the recent tail, redacts secrets from the summary, and falls
+back to truncation if the summariser fails. A `compaction` event records the
+before/after token estimate.
+
+### Provider-safe tool names
+
+Qualified VIRA names contain dots (`workspace.read_file`), which OpenAI-style
+function names reject. `ToolNameMap` converts them to reversible wire names
+(`workspace__read_file`) and maps them back before execution. Logs and progress
+events always use the real qualified name.
+
+## Tools and permissions
+
+Every tool already declares Pydantic input/output models, side effects and
+permission actions. The loop uses those declarations:
+
+- `side_effects` decides whether a batch may run concurrently;
+- `actions` (`read`/`write`/`execute`) map onto the agent's permission rules;
+- `workspace.edit_file` performs an exact, uniqueness-checked replacement;
+- `workspace.glob` finds paths by pattern; `workspace.search_files` searches
+  contents; `workspace.read_file` returns exact text.
+
+Markdown sub-agents may declare ordered OpenCode-style rules. The last matching
+rule wins, and an unmatched action is denied when any rules are present:
+
+```yaml
+name: writer
+description: Writes and edits source files.
+mode: primary
+policy: coder
+expose: [workspace.read_file, workspace.write_file, workspace.edit_file]
+```
+
+`policy` names a grant/rule set in `security.policy`. The tool call pauses only
+when that policy returns `ask`; approval is a single-use obligation. `expose` is
+visibility only and never authorization. See
+[Permission architecture](../designs/permission-architecture.md).
+
+### Framework tools
+
+Every LLM agent can receive three run-scoped tools:
+
+| Tool | Behaviour |
+|---|---|
+| `todo` | Read or replace a 20-item checklist for the current run. Writes a `todo` progress event and renders a live checklist. |
+| `skill` | Load the full instructions for a Markdown skill from `vira/skills/`, `~/.config/vira/skills/`, the workspace `.vira/skills/`, or configured `skills_dirs`. Only names/descriptions are advertised. |
+| `question` | Ask one question with optional choices, emit a `question` event, wait for `POST /api/v1/runs/{run_id}/questions/{id}`, and return the answer or a timeout error. |
+
+All three are disabled independently with `todos: false`, `skills: false` or
+`questions: false`. They use the run's user/identity and never cross users.
+`question` waits at most `question_timeout_seconds` (default 300).
+
+
+## Agent profiles
+
+Markdown definitions can be delegated specialists **or** selectable chat
+profiles. A profile file uses the normal frontmatter and body:
+
+```yaml
+---
+name: writer
+description: Writes and edits project files.
+mode: primary
+model: qwen3.5:9b
+policy: coder
+expose: [workspace.read_file, workspace.write_file, workspace.edit_file,
+         workspace.glob, workspace.search_files]
+---
+You are a careful implementation partner. Read before editing and run tests.
+```
+
+Discovery order (later overrides earlier): built-in
+`vira/agent/definitions/`, `~/.config/vira/agents/`, the workspace
+`.vira/agents/`, the current `.vira/agents/`, then configured extra
+directories. Nested paths become IDs (`team/reviewer`). `hidden: true` keeps a
+profile out of the picker, `disabled: true` removes it, and `color` is display
+metadata.
+
+`mode` controls selection: `primary` appears in chat, `subagent` is
+delegation-only, `all` is both. `agent_policy.default_agent` chooses the
+no-target chat profile. Profile prompts, models, policy, visibility and steps
+refresh at the start of each run; new profile files appear when the chat picker
+reloads `/api/v1/chat/agents` (no restart).
+
+## System prompt
+
+`vira/agent/prompt.py` keeps the system message short and stable: the agent's
+own prompt, the working directory, date, platform/model, a few tool-use rules,
+and optionally configured instruction files (`instructions: [...]`). Tool
+schemas are never pasted into it; they travel in the native `tools` field.
+
 
 ## Write a task agent
 
@@ -66,9 +249,8 @@ several chat agents are registered.
 | `ChatAgent` | default, `agent_id: chatbot` | general assistant |
 
 Everything else is an extension point: create a `BaseAgent`/`LLMAgent`/
-`ConversationalAgent` subclass and register it in `config.yaml`. Tools are
-general capabilities granted through `tools.allow`; there are no per-agent
-private tools.
+`ConversationalAgent` subclass and register it in `config.yaml`. Tool access is
+decided by the agent's `policy`; `expose` only controls what is visible.
 
 ### Workspaces and host tools
 
@@ -104,6 +286,11 @@ class Researcher(LLMAgent):
 ```
 
 Set `delegation: true` to expose markdown specialists as a `delegate` tool.
+`background_subagents: true` (default) also exposes `subagent`, with
+`action=start|status|wait|cancel`. A child gets its own durable run, fresh
+context, restricted tools and a bounded timeout; the parent continues while it
+works. Completion is recorded on the parent timeline and as an in-app
+notification. Depth defaults to 1, so children cannot fan out further.
 
 ## Helpers available on every agent
 
@@ -133,9 +320,40 @@ Set `delegation: true` to expose markdown specialists as a `delegate` tool.
 * There is one `BaseAgent` implementation. The old orchestration copy and the
   example/sensor agents were removed; scheduler, router, workflows and plugins
   all use `vira.agent.base.BaseAgent`.
-* `ChatAgent` keeps its public config (`tools.allow/deny/pinned`,
+* `ChatAgent` keeps its public config (`policy`, `tools.expose/pinned`,
   `tool_timeouts`, `delegation`, `history_limit`) and its `user.message` ->
   `agent.response` contract.
 
 Tuning for small contexts: lower `max_prompt_chars`, `max_tool_chars`,
-`max_steps` in `config.yaml`.
+`max_steps` in `config.yaml`. Native-specific knobs:
+
+| Key | Default | Effect |
+|---|---|---|
+| `engine` | `auto` | `auto`, `native` or `text` |
+| `max_parallel_tools` | `4` | Concurrent read-only/network calls per turn |
+| `streaming` | `true` | Stream text/tool deltas to the chat UI |
+| `background_subagents` | `true` | Expose the `subagent` tool |
+| `max_subagents` | `3` | Concurrent children per user |
+| `subagent_timeout_seconds` | `300` | Child wall-clock limit |
+| `max_subagent_depth` | `1` | Nesting limit for child agents |
+| `compaction` | `true` | Summarise old turns near the context limit |
+| `compaction_threshold` | `0.7` | Fraction of `max_prompt_chars` that triggers it |
+| `keep_recent_tokens` | `1200` | Recent context kept verbatim |
+| `max_summary_tokens` | `512` | Summary size cap |
+| `compaction_model` | agent model | Optional cheaper summariser |
+| `todos` | `true` | Expose the run-scoped `todo` tool |
+| `skills` | `true` | Discover and expose Markdown skills |
+| `skills_dirs` | `[]` | Extra skill directories |
+| `questions` | `true` | Expose the interactive `question` tool |
+| `question_timeout_seconds` | `300` | How long a question waits |
+| `old_tool_chars` | `600` | Size older tool results shrink to before turns are dropped |
+| `instructions` | `[]` | Extra instruction files added to the system prompt |
+
+If a local model produces unreliable native calls, set `engine: text` for that
+agent; the old loop remains fully supported and tested.
+
+The remaining engine work — approvals, streaming, background subagents,
+summarised compaction, `todo`/`skill`/`question`, profiles, evaluation and
+hardening — is sequenced in the
+[agent engine roadmap](../roadmap/agent-engine.md).
+

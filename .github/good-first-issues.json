@@ -4,7 +4,7 @@
     "title": "Add docstrings to EventBus public methods",
     "area": "documentation",
     "difficulty": "1–2 hours",
-    "files": ["vira/kernel/event_bus.py"],
+    "files": ["vira/kernel/events/dispatch.py"],
     "acceptance": "Every public method and property has a concise docstring; `python3 -m pytest vira/tests -q` still passes.",
     "labels": ["good first issue", "documentation"]
   },
@@ -13,7 +13,7 @@
     "title": "Add EventBus subscribe, publish, unsubscribe and wildcard tests",
     "area": "testing",
     "difficulty": "half a day",
-    "files": ["vira/kernel/event_bus.py"],
+    "files": ["vira/kernel/events/dispatch.py"],
     "acceptance": "Add `vira/tests/test_event_bus.py` covering subscribe, publish, unsubscribe, a wildcard subscriber and a slow subscriber; `python3 -m unittest vira.tests.test_event_bus -v` passes.",
     "labels": ["good first issue", "testing"]
   },

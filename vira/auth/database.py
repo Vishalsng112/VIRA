@@ -1221,6 +1221,210 @@ def create_run(conversation_id: str, user_id: int, input_message_id: str, agent_
     return run_id
 
 
+def create_subagent_run(parent_run_id: str, conversation_id: str, user_id: int,
+                        agent_id: str, correlation_id: Optional[str],
+                        definition: str, depth: int) -> str:
+    """Create a child run in the same (normal or incognito) run table."""
+    run_id = str(uuid.uuid4())
+    now = _utc_now()
+    with get_connection() as conn:
+        incognito = conn.execute(
+            "SELECT 1 FROM incognito_conversations WHERE id = ? AND user_id = ?",
+            (conversation_id, user_id),
+        ).fetchone() is not None
+        table = "incognito_runs" if incognito else "agent_runs"
+        conn.execute(
+            f"""
+            INSERT INTO {table}
+                (id, conversation_id, user_id, agent_id, status, input_message_id,
+                 correlation_id, parent_run_id, kind, definition, depth, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'queued', NULL, ?, ?, 'subagent', ?, ?, ?, ?)
+            """,
+            (run_id, conversation_id, user_id, agent_id, correlation_id or run_id,
+             parent_run_id, definition, int(depth), now, now),
+        )
+        conn.commit()
+    return run_id
+
+
+def set_run_result(run_id: str, status: str, result_text: Optional[str] = None,
+                   error: Optional[str] = None) -> bool:
+    """Finish a subagent run with its result or failure."""
+    now = _utc_now()
+    with transaction() as conn:
+        for table in ("agent_runs", "incognito_runs"):
+            cursor = conn.execute(
+                f"UPDATE {table} SET status = ?, result_text = COALESCE(?, result_text), "
+                "error = ?, updated_at = ? WHERE id = ?",
+                (status, result_text, error, now, run_id),
+            )
+            if cursor.rowcount == 1:
+                return True
+    return False
+
+
+def list_subagent_runs(parent_run_id: str, user_id: int) -> List[Dict[str, Any]]:
+    columns = ("id, parent_run_id, conversation_id, user_id, agent_id, status, "
+               "definition, depth, result_text, error, created_at, updated_at")
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT {columns} FROM agent_runs "
+            "WHERE parent_run_id = ? AND user_id = ? "
+            f"UNION ALL SELECT {columns} FROM incognito_runs "
+            "WHERE parent_run_id = ? AND user_id = ? ORDER BY created_at",
+            (parent_run_id, user_id, parent_run_id, user_id),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def count_active_subagents(user_id: int, parent_run_id: Optional[str] = None) -> int:
+    clauses = ["user_id = ?", "kind = 'subagent'", "status IN ('queued', 'running')"]
+    values: List[Any] = [user_id]
+    if parent_run_id:
+        clauses.append("parent_run_id = ?")
+        values.append(parent_run_id)
+    where = " AND ".join(clauses)
+    total = 0
+    with get_connection() as conn:
+        for table in ("agent_runs", "incognito_runs"):
+            row = conn.execute(
+                f"SELECT COUNT(*) AS total FROM {table} WHERE {where}", values
+            ).fetchone()
+            total += int(row["total"] if row else 0)
+    return total
+
+
+# ------------------------------------------------------------ run todos
+_TODO_STATUSES = {"pending", "in_progress", "done", "cancelled"}
+
+
+def replace_run_todos(run_id: str, user_id: Optional[int],
+                      items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    now = _utc_now()
+    with transaction() as conn:
+        conn.execute("DELETE FROM agent_run_todos WHERE run_id = ?", (run_id,))
+        for index, item in enumerate(items[:20], 1):
+            content = str(item.get("content") or "").strip()
+            if not content:
+                continue
+            status = str(item.get("status") or "pending").strip().lower()
+            if status not in _TODO_STATUSES:
+                status = "pending"
+            conn.execute(
+                "INSERT INTO agent_run_todos "
+                "(id, run_id, user_id, seq, content, status, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (str(uuid.uuid4()), run_id, user_id, index, content[:500],
+                 status, now, now),
+            )
+    return list_run_todos(run_id, user_id)
+
+
+def list_run_todos(run_id: str, user_id: Optional[int] = None) -> List[Dict[str, Any]]:
+    clause = "AND user_id = ?" if user_id is not None else ""
+    values: List[Any] = [run_id]
+    if user_id is not None:
+        values.append(user_id)
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT seq, content, status, created_at, updated_at "
+            f"FROM agent_run_todos WHERE run_id = ? {clause} ORDER BY seq",
+            values,
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+# --------------------------------------------------------- run questions
+def create_question(run_id: str, user_id: Optional[int], header: str,
+                    prompt: str, options: List[Any], multiple: bool,
+                    ttl_seconds: int = 300) -> Dict[str, Any]:
+    question_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(seconds=max(5, min(int(ttl_seconds), 3600)))
+    with transaction() as conn:
+        conn.execute(
+            "INSERT INTO agent_questions "
+            "(id, run_id, user_id, header, prompt, options, multiple, status, "
+            " created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+            (question_id, run_id, user_id, str(header or "")[:120],
+             str(prompt or "")[:2000],
+             json.dumps(options or [], default=str)[:10000],
+             1 if multiple else 0, now.isoformat(), expires.isoformat()),
+        )
+    return get_question(question_id) or {}
+
+
+def get_question(question_id: str) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM agent_questions WHERE id = ?", (question_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    item = dict(row)
+    try:
+        item["options"] = json.loads(item.get("options") or "[]")
+    except ValueError:
+        item["options"] = []
+    item["multiple"] = bool(item.get("multiple"))
+    return item
+
+
+def list_questions(run_id: str, user_id: int,
+                   status: Optional[str] = None) -> List[Dict[str, Any]]:
+    clauses = ["run_id = ?", "user_id = ?"]
+    values: List[Any] = [run_id, user_id]
+    if status:
+        clauses.append("status = ?")
+        values.append(status)
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT id FROM agent_questions WHERE {' AND '.join(clauses)} "
+            "ORDER BY created_at",
+            values,
+        ).fetchall()
+    return [item for item in (get_question(row["id"]) for row in rows) if item]
+
+
+def answer_question(question_id: str, user_id: int,
+                    answer: Any) -> Optional[Dict[str, Any]]:
+    now = _utc_now()
+    payload = answer if isinstance(answer, str) else json.dumps(
+        answer, default=str, ensure_ascii=False)
+    with transaction() as conn:
+        cursor = conn.execute(
+            "UPDATE agent_questions SET answer = ?, status = 'answered', "
+            "answered_at = ? WHERE id = ? AND user_id = ? AND status = 'pending' "
+            "AND expires_at >= ?",
+            (payload[:4000], now, question_id, user_id, now),
+        )
+        if cursor.rowcount != 1:
+            return None
+    return get_question(question_id)
+
+
+def expire_questions() -> int:
+    now = _utc_now()
+    with transaction() as conn:
+        cursor = conn.execute(
+            "UPDATE agent_questions SET status = 'expired' "
+            "WHERE status = 'pending' AND expires_at < ?",
+            (now,),
+        )
+        return int(cursor.rowcount or 0)
+
+
+def close_question(question_id: str, status: str = "expired") -> bool:
+    if status not in {"expired", "cancelled"}:
+        return False
+    with transaction() as conn:
+        cursor = conn.execute(
+            "UPDATE agent_questions SET status = ? WHERE id = ? AND status = 'pending'",
+            (status, question_id),
+        )
+        return cursor.rowcount == 1
+
+
 def update_run(run_id: str, status: str, result_message_id: Optional[str] = None, error: Optional[str] = None) -> bool:
     with get_connection() as conn:
         cursor = conn.execute(
@@ -1240,6 +1444,29 @@ def update_run(run_id: str, status: str, result_message_id: Optional[str] = None
             )
         conn.commit()
         return cursor.rowcount == 1
+
+
+def set_run_approval(run_id: str, approval_id: Optional[str],
+                     status: Optional[str] = None) -> bool:
+    """Link a run to its pending approval, or clear the link.
+
+    ``status`` is applied in the same update so readers never see
+    ``awaiting_approval`` without the approval id.
+    """
+    now = _utc_now()
+    with transaction() as conn:
+        for table in ("agent_runs", "incognito_runs"):
+            sets = ["approval_id = ?", "updated_at = ?"]
+            values: List[Any] = [approval_id, now]
+            if status:
+                sets.append("status = ?")
+                values.append(status)
+            values.append(run_id)
+            cursor = conn.execute(
+                f"UPDATE {table} SET {', '.join(sets)} WHERE id = ?", values)
+            if cursor.rowcount == 1:
+                return True
+    return False
 
 
 def list_runs(user_id: int, status: Optional[str] = None,
@@ -1262,15 +1489,21 @@ def list_runs(user_id: int, status: Optional[str] = None,
 
 
 def mark_interrupted_runs() -> int:
-    """Called once at API startup: no queued/running run survived the restart."""
+    """Called once at API startup: no queued/running/awaiting run survived."""
     now = _utc_now()
     with transaction() as conn:
         changed = 0
         for table in ("agent_runs", "incognito_runs"):
+            conn.execute(
+                "UPDATE agent_approvals SET status = 'expired', decided_at = ? "
+                "WHERE status = 'pending' AND run_id IN "
+                f"(SELECT id FROM {table} WHERE status = 'awaiting_approval')",
+                (now,),
+            )
             cursor = conn.execute(
                 f"UPDATE {table} SET status = 'failed', "
                 "error = COALESCE(error, 'interrupted by server restart'), updated_at = ? "
-                "WHERE status IN ('queued', 'running')",
+                "WHERE status IN ('queued', 'running', 'awaiting_approval')",
                 (now,),
             )
             changed += int(cursor.rowcount or 0)

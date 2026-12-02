@@ -13,7 +13,7 @@ from vira.devices.policy import EventPolicy
 from vira.jobs import queue as jobs
 from vira.ratelimit import RateLimitRule, RateLimiter
 from vira.secrets import SecretBox
-from vira.kernel.config_manager import ConfigManager
+from vira.platform.config import ConfigManager
 from vira.db.postgres import _translate
 from vira.insights.rollup import list_daily, refresh_daily
 

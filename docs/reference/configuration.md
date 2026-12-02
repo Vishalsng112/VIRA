@@ -29,7 +29,7 @@ file's inline comments.
 | `agents` | Enabled agents and their settings |
 | `mcp_server` | MCP server command and permissions |
 | `database_mcp` | Built-in read-only database MCP server |
-| `agent_policy` | Persisted-agent loading and allowed modules |
+| `agent_policy` | Persisted-agent loading, allowed modules and the default chat profile |
 
 ## Environment overrides
 
@@ -42,6 +42,10 @@ Docker deployments use `.env` for the values that most often change:
 | `VIRA_OLLAMA_MODEL` | Model the bundled Ollama pulls | `qwen3.5:9b` |
 | `VIRA_CONFIG` | Path to an alternate `config.yaml` | `config.yaml` |
 | `VIRA_TRUSTED_PROXIES` | Proxy IPs trusted for forwarded headers | `127.0.0.1` |
+| `VIRA_LOG_LEVEL` | Console log threshold (`TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`) | `INFO` |
+| `VIRA_LOG_JSON` | Emit structured JSON logs instead of the console format | off |
+| `VIRA_ACCESS_LOG` | Log each HTTP request (noisy with dashboard polling) | off |
+| `VIRA_UVICORN_LOG_LEVEL` | Uvicorn's own startup/error log level | `info` |
 
 See [`.env.example`](https://github.com/Vishalsng112/VIRA/blob/main/.env.example)
 for the full set.
@@ -102,7 +106,7 @@ See [Proactive agents](../user/proactive-agents.md) for the workflow.
 !!! danger "Before exposing VIRA beyond localhost"
     - Set `auth.secret_key` to a long random value.
     - Set `auth.https_only: true` and terminate TLS at a reverse proxy.
-    - Review `tools` and `security.default_permissions`.
+    - Review `tools` and `security.policy`.
     - Keep port `8000` behind the reverse proxy.
 
 The Bubblewrap sandbox is for development workloads, not hostile code. Use a
@@ -130,6 +134,92 @@ full lifecycle, operations and policy reference.
 Individual sandboxes may override these values at creation with the
 `policy` argument of the `sandbox` tool. `security.approvals` still gates
 destructive operations.
+
+## Tool approvals
+
+Policy decides whether a call needs approval. Approval delivery settings only
+control the request queue.
+
+### Policy rules
+
+`security.policy` is the single decision point for tool calls:
+
+```yaml
+security:
+  policy:
+    default: deny
+    default_policy: chat
+    roles:
+      admin:
+        grants: ["*"]
+      user:
+        grants: [filesystem.read, filesystem.write, process.inspect,
+                 process.execute, network.fetch, database.read,
+                 personal.read, memory.write, external.tool]
+    policies:
+      chat:
+        grants: [filesystem.read, filesystem.write, process.inspect,
+                 process.execute, network.fetch, database.read,
+                 personal.read, memory.write, external.tool]
+        scope: ["workspace:/**", "sandbox:/**", "url:**", "db:*",
+                "command:*", "tool:*"]
+        rules:
+          - id: host-workspace-write
+            match: {capability: filesystem.write, environment: host_workspace}
+            effect: ask
+          - id: sensitive-host-command
+            match: {capability: process.inspect, command_class: sensitive_read}
+            effect: ask
+          - id: blocked-host-command
+            match: {capability: process.inspect, command_class: blocked}
+            effect: deny
+          - id: allow-safe-host-command
+            match: {capability: process.inspect, command_class: safe_read}
+            effect: allow
+          - id: allow-sandbox
+            match: {environment: sandbox}
+            effect: allow
+```
+
+Role grants are the maximum. A policy can only narrow them; both checks must
+pass. Agents select a policy:
+
+```yaml
+agents:
+  - name: Chatbot
+    config:
+      policy: chat
+```
+
+Rules are ordered; the last matching rule wins. Match fields are `tool`,
+`capability`, `action`, `environment`, `resource`, `command_class`, `risk`,
+`agent` and `role`. Unknown fields are config errors.
+
+Approval delivery:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `security.approvals.enabled` | `true` | Honour `ask` decisions; disable to auto-allow them |
+| `ttl_minutes` | `30` | How long a pending request stays valid |
+| `wait_seconds` | `150` | How long a tool call waits for a decision |
+| `poll_seconds` | `0.25` | How often the call checks the approval queue |
+
+See [Permission architecture](../dev/designs/permission-architecture.md) for the
+full model.
+
+Explain any decision:
+
+```bash
+python -m vira policy explain --agent chatbot --tool workspace.write_file \
+  --action write --path src/app.py
+```
+
+Admins can inspect an agent's effective policy at
+`GET /api/v1/agents/{agent_id}/policy`. Migrate an older config once with:
+
+```bash
+python -m vira config migrate --write
+```
 
 ## Related
 

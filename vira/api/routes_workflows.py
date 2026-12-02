@@ -22,8 +22,11 @@ def build_workflow_router(kernel, user_dep) -> APIRouter:
     router = APIRouter(prefix="/api/v1/workflows")
 
     def engine():
-        orchestrator = getattr(kernel, "agent_orchestrator", None)
-        value = getattr(orchestrator, "workflow_engine", None) if orchestrator else None
+        service = getattr(kernel, "workflow_service", None)
+        value = getattr(service, "engine", None) if service else None
+        if value is None:
+            orchestrator = getattr(kernel, "agent_service", None)
+            value = getattr(orchestrator, "workflow_engine", None) if orchestrator else None
         if value is None:
             raise errors.ServiceUnavailable("workflow engine unavailable", code="workflow_unavailable")
         return value

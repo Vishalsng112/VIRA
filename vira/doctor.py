@@ -124,6 +124,43 @@ def check_config_keys(config: Dict[str, Any]) -> Check:
     return Check("config_keys", "ok", "All configuration keys are known")
 
 
+
+
+def check_policy(config: Dict[str, Any]) -> Check:
+    policy_config = (config.get("security") or {}).get("policy")
+    if not policy_config:
+        return Check("policy", "ok", "No security.policy configured")
+    try:
+        from vira.security.policy import load_policy
+
+        engine = load_policy(policy_config)
+    except Exception as exc:
+        return Check(
+            "policy", "fail", f"Policy configuration is invalid: {exc}",
+            fix="Fix security.policy rules, grants or scope patterns.",
+        )
+    warnings = []
+    for name, policy in engine.policies.items():
+        ids = [rule.id for rule in policy.rules]
+        duplicates = {rule_id for rule_id in ids if ids.count(rule_id) > 1}
+        if duplicates:
+            warnings.append(f"{name}: duplicate rule id(s) {sorted(duplicates)}")
+        if not policy.grants:
+            warnings.append(f"{name}: no grants (all calls will be denied)")
+        if policy.default.value == "allow" and not policy.rules:
+            warnings.append(f"{name}: default allow with no rules")
+    if warnings:
+        return Check(
+            "policy", "warn", f"{len(warnings)} policy warning(s)",
+            detail="; ".join(warnings[:5]),
+            fix="Review security.policy; use `python -m vira doctor` after changes.",
+        )
+    return Check(
+        "policy", "ok",
+        f"{len(engine.policies)} polic{'y' if len(engine.policies) == 1 else 'ies'} loaded",
+    )
+
+
 def check_access(config: Dict[str, Any]) -> Check:
     access = config.get("access") or {}
     provider = str(access.get("provider") or "auto").strip().lower()
@@ -455,6 +492,7 @@ def run_doctor(config_path: Optional[str] = None, url: str = "http://localhost:8
     report.add(check_config(config_path))
     config = load_config(config_path)
     report.add(check_config_keys(config))
+    report.add(check_policy(config))
     report.add(check_access(config))
     report.add(check_notifications(config))
 

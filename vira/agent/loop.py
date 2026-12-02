@@ -15,6 +15,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 import time
 
+from vira.security.policy import Decision
 from vira.agent.toolcalls import (
     clip,
     extract_tool_call,
@@ -22,8 +23,10 @@ from vira.agent.toolcalls import (
     render_tool,
     split_reasoning,
 )
+from vira.agent.untrusted import looks_injecting, wrap
 from vira.tooling.catalog import ToolCatalog
 from vira.tooling import context as tool_context
+from vira.agent_runtime import cancellation
 
 try:
     from loguru import logger
@@ -208,10 +211,13 @@ class AgentLoop:
         out = []
         for i, s in enumerate(steps):
             recent = i >= len(steps) - 2
-            obs = clip(s.observation, self.cfg.max_tool_chars if recent else self.cfg.old_obs_chars)
+            limit = self.cfg.max_tool_chars if recent else self.cfg.old_obs_chars
+            obs = clip(s.observation, limit)
             if s.kind == "nudge":
                 out.append(f"System: {s.observation}")
                 continue
+            if s.kind == "tool":
+                obs = wrap(s.tool, obs, limit=limit + 200)
             call = json.dumps({"tool": s.tool, "params": s.params}, ensure_ascii=False, default=str)
             out.append(f"Assistant: {clip(call, 600)}\nObservation ({s.tool}): {obs}")
         return "\n".join(out)
@@ -335,8 +341,90 @@ class AgentLoop:
         except (TypeError, ValueError):
             return self.cfg.tool_timeout
 
+    def _canonical_action(self, name: str) -> Optional[str]:
+        resolver = getattr(self.runtime, "tool_preferred_action", None)
+        if callable(resolver):
+            try:
+                action = resolver(name)
+                if action:
+                    return str(action)
+            except Exception:
+                pass
+        return None
+
+    def _decision(self, name: str, params: Dict[str, Any]):
+        action = self._canonical_action(name)
+        checker = getattr(self.runtime, "tool_policy_decision", None)
+        if callable(checker):
+            try:
+                policy = checker(name, action, params)
+            except Exception:
+                policy = None
+            if policy is not None:
+                if policy.decision.value == "deny":
+                    return Decision.deny, policy.reason, action
+                if policy.decision.value == "ask":
+                    return Decision.ask, policy.reason, action
+        return Decision.allow, None, action
+
+    async def _await_approval(self, name: str, params: Dict[str, Any],
+                              action: Optional[str], reason: str):
+        waiter = getattr(self.runtime, "await_tool_approval", None)
+        if not callable(waiter):
+            return None
+        clean = {key: value for key, value in params.items()
+                 if key not in {"user_id", "device_id", "tool_name", "required_action"}}
+
+        def on_request(request: Dict[str, Any]) -> None:
+            self._emit(
+                "approval_required",
+                approval_id=request.get("id"),
+                run_id=getattr(self, "_run_id", None),
+                tool=name,
+                action=action,
+                reason=reason,
+                arguments=_preview_params(clean),
+                expires_at=request.get("expires_at"),
+            )
+
+        outcome = await waiter(
+            name, action, clean, reason=reason,
+            run_id=getattr(self, "_run_id", None),
+            user_id=getattr(self, "_user_id", None),
+            agent_id=self.agent_id, on_request=on_request,
+        )
+        self._emit(
+            "approval_resolved",
+            approval_id=getattr(outcome, "approval_id", None),
+            run_id=getattr(self, "_run_id", None),
+            tool=name,
+            status=getattr(outcome, "status", "unknown"),
+        )
+        return outcome
+
     async def _run_tool_inner(self, name: str, params: Dict[str, Any], ident: Dict[str, Any], user_id) -> Step:
+        if cancellation.is_cancelled(getattr(self, "_run_id", None)):
+            return Step("cancelled", name, params, "Run cancelled by the user.", ok=False)
+        approval_id = None
         try:
+            decision, reason, action = self._decision(name, params)
+            if decision is Decision.deny:
+                self._emit("check", level="warn", text=f"Permission denied for {name}.")
+                return Step("tool", name, params,
+                            f"ERROR: permission denied for '{name}' by this agent's policy.",
+                            ok=False)
+            if decision is Decision.ask:
+                outcome = await self._await_approval(name, params, action, reason or "")
+                if outcome is None:
+                    return Step("tool", name, params,
+                                "ERROR: this call needs approval but no approval "
+                                "service is available.", ok=False)
+                if getattr(outcome, "status", "") != "approved":
+                    status = getattr(outcome, "status", "denied")
+                    return Step("tool", name, params,
+                                f"ERROR: approval {status}: {reason or ''}".strip(),
+                                ok=False)
+                approval_id = getattr(outcome, "approval_id", None)
             if name == "tool_search" and self.catalog is not None:
                 query = str(params.get("query", "")).strip()
                 try:
@@ -355,9 +443,17 @@ class AgentLoop:
             if name in self.extra_tools:
                 coro = self.extra_tools[name](params)
             else:
-                coro = self.runtime.use_tool(self.agent_id, name, **ident, **params)
+                call_kwargs = {**ident, **params}
+                if approval_id:
+                    call_kwargs["approval_id"] = approval_id
+                if action:
+                    call_kwargs["required_action"] = action
+                coro = self.runtime.use_tool(self.agent_id, name, **call_kwargs)
             raw = await asyncio.wait_for(coro, timeout=self._tool_timeout(name))
             text = tool_result_text(raw)
+            if looks_injecting(text):
+                self._emit("check", level="warn",
+                           text=f"{name} returned instruction-like text; treating it as untrusted data.")
             failed = bool(getattr(raw, "isError", False))
             logger.info(f"[tool] {name} {clip(json.dumps(params, default=str), 200)} -> "
                         f"{'ERROR' if failed else 'ok'}: {clip(text, 300)}")
@@ -384,6 +480,12 @@ class AgentLoop:
         total_tool_chars = 0
         budget_exhausted = False
         for n in range(self.cfg.max_steps):
+            if cancellation.is_cancelled(run_id):
+                self._emit("check", level="warn", text="Run cancelled by the user.")
+                good = [x for x in steps if x.kind == "tool" and x.ok]
+                text = ("Stopped at your request."
+                        + (f" Last result: {clip(good[-1].observation, 800)}" if good else ""))
+                return LoopResult(text=text, steps=steps, stopped="cancelled")
             spent = time.monotonic() - started
             if spent > self.cfg.max_seconds or total_tool_chars > self.cfg.max_total_tool_chars:
                 budget_exhausted = True
@@ -460,6 +562,12 @@ class AgentLoop:
                 step = await self._run_tool(name, params, user_id, device_id)
                 steps.append(step)
                 total_tool_chars += len(step.observation)
+                if step.kind == "cancelled":
+                    self._emit("check", level="warn", text="Run cancelled by the user.")
+                    good = [x for x in steps if x.kind == "tool" and x.ok]
+                    text = ("Stopped at your request."
+                            + (f" Last result: {clip(good[-1].observation, 800)}" if good else ""))
+                    return LoopResult(text=text, steps=steps, stopped="cancelled")
         # budget exhausted while still calling tools: one last forced answer
         self._emit("check", level="warn",
                    text="Step limit reached; writing the best answer from what I found.")

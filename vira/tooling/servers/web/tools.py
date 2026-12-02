@@ -35,8 +35,13 @@ class WebSearchTool(BaseTool):
     )
     when_not_to_use = "Do not use for private VIRA data or knowledge-base documents."
     category = "web"
-    tags = ("web", "search", "news", "current-events", "internet")
+    tags = ("web", "search", "news", "current-events", "internet",
+            "price", "shopping", "weather")
     side_effects = "network"
+    capabilities = ("network.fetch",)
+    environment = "network"
+    resource_kind = "url"
+    risk = "low"
     timeout_seconds = 45
     input_model = WebSearchInput
     output_model = TextOutput
@@ -65,6 +70,10 @@ class WebBrowseTool(BaseTool):
     tags = ("web", "browse", "url", "page", "read")
     aliases = ("open", "url", "page", "read", "link")
     side_effects = "network"
+    capabilities = ("network.fetch",)
+    environment = "network"
+    resource_kind = "url"
+    risk = "low"
     timeout_seconds = 45
     input_model = WebBrowseInput
     output_model = TextOutput
@@ -95,6 +104,10 @@ class WebResearchTool(BaseTool):
     category = "web"
     tags = ("web", "research", "sources", "news", "facts")
     side_effects = "network"
+    capabilities = ("network.fetch",)
+    environment = "network"
+    resource_kind = "url"
+    risk = "low"
     timeout_seconds = 90
     input_model = WebResearchInput
     output_model = TextOutput

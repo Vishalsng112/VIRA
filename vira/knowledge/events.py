@@ -7,6 +7,7 @@ scope for now.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
@@ -46,10 +47,13 @@ def record(event: str, item_id: Optional[str] = None, *, actor: Optional[str] = 
         )
     if publish and _event_bus is not None:
         try:
-            from vira.kernel.event_bus import Event
+            from vira.kernel.events import Event
             event_obj = Event(type=event, data={"item_id": item_id, **payload},
                               source=actor or "knowledge")
-            _event_bus.publish(event_obj)
+            result = _event_bus.publish(event_obj)
+            if hasattr(result, "__await__"):
+                loop = asyncio.get_running_loop()
+                loop.create_task(result)
         except Exception:  # pragma: no cover - event publication is best effort
             logger.exception("failed to publish {}", event)
 

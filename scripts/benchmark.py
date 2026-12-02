@@ -228,6 +228,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true",
                         help="Only run deterministic scenarios (no server or model).")
+    parser.add_argument("--native", action="store_true",
+                        help="Run the deterministic native-engine evaluation suite.")
     parser.add_argument("--url", default=os.getenv("VIRA_URL", "http://localhost:8000"))
     parser.add_argument("--username", default=os.getenv("VIRA_USERNAME", ""))
     parser.add_argument("--password", default=os.getenv("VIRA_PASSWORD", ""))
@@ -244,6 +246,19 @@ def main() -> int:
     parser.add_argument("--write", default=None,
                         help="Write the Markdown report to this path.")
     args = parser.parse_args()
+
+    if args.native:
+        from vira.evaluation.harness import run_all
+        report = run_all()
+        suite = next((item for item in report.suites
+                      if item.name == "native_engine"), None)
+        if suite is None:
+            print("native_engine suite is unavailable", file=sys.stderr)
+            return 1
+        for case in suite.cases:
+            print(f"{'PASS' if case.passed else 'FAIL'}  {case.name}  {case.detail}")
+        print(f"\n{suite.passed}/{suite.total} native-engine cases passed")
+        return 0 if suite.ok else 1
 
     offline = run_offline()
     for item in offline:

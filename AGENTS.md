@@ -47,6 +47,17 @@ Do not start P2 while P0 or P1 has an unblocked task. Do not reopen the
 "Deferred research and explicit non-goals" list in `ROADMAP.md` unless the owner
 asks.
 
+## Git and release safety
+
+- **Do not commit, push, create tags or publish releases unless the user
+  explicitly asks for that action in the current request.**
+- "Implement this", "do the recommended work" or "finish the task" is not
+  permission to commit, push, tag or release.
+- Preparing files, running tests, and writing release notes are fine; stop
+  before the git/release action and report what is ready.
+- If the user explicitly asks for a release, follow the release workflow and
+  report the published URL and artifact list.
+
 ## Invariants
 
 - **Qualified tool names only:** `namespace.verb`, for example
@@ -77,8 +88,8 @@ Run from the repository root unless noted.
 | Client analyze/test | `cd client && flutter analyze && flutter test` |
 | Compose validation | `docker compose config >/dev/null` |
 
-Baseline on `main` (2026-12-02, release 0.7.4): `481 passed`. Re-measure before
-relying on this number.
+Baseline on `main` (2026-12-02, all permission levels): `684 passed`. Re-measure
+before relying on this number.
 
 ## Repository map
 

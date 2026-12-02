@@ -73,7 +73,7 @@ def build_schedule_router(user_dep, kernel) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
     def orchestrator():
-        return getattr(kernel, "agent_orchestrator", None)
+        return getattr(kernel, "agent_service", None)
 
     async def _agent_exists(agent_id: str) -> bool:
         orch = orchestrator()

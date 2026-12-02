@@ -9,17 +9,28 @@ from vira.tooling.contract import BaseTool, ToolContext, text_result
 from vira.tooling.registry import ToolRegistry
 from vira.tooling import context as tool_context
 from vira.security.redaction import redact
+from vira.security.policy import (
+    AgentRef,
+    Decision,
+    PolicyRequest,
+    Principal,
+    Resource,
+    ToolRef,
+    build_request,
+    load_policy,
+)
 from vira import security
 
 
 class ToolExecutor:
     """Resolve, authorize, execute, and durably record tool calls."""
 
-    def __init__(self, registry: ToolRegistry, security_manager,
-                 approval_config: Optional[dict] = None):
+    def __init__(self, registry: ToolRegistry,
+                 approval_config: Optional[dict] = None,
+                 policy_config: Optional[dict] = None):
         self._registry = registry
-        self._security = security_manager
         self._approval_config = approval_config or {}
+        self._policy = load_policy(policy_config or {})
 
     @staticmethod
     def _serialize(result):
@@ -67,6 +78,80 @@ class ToolExecutor:
             return type(tool).qualified_name()
         return requested
 
+    def evaluate(self, tool_name: str, action: Optional[str],
+                 arguments: dict, *, caller_user_id: Optional[int] = None,
+                 agent_id: Optional[str] = None,
+                 policy_name: Optional[str] = None,
+                 workspace_root: Optional[str] = None):
+        """Return the policy decision and request for one tool call."""
+        tool = self._registry.get(tool_name)
+        if tool is None:
+            candidates = [
+                candidate for key, candidate in self._registry._tools.items()
+                if getattr(candidate, "name", None) == tool_name
+            ]
+            if len(candidates) == 1:
+                tool = candidates[0]
+        record_name = self._canonical_name(tool_name, tool) if tool else tool_name
+        roles = ()
+        if caller_user_id is not None:
+            user = database.get_user_by_id(int(caller_user_id))
+            if user and user.get("role"):
+                roles = (str(user["role"]),)
+        request = build_request(
+            name=record_name,
+            tool=tool,
+            action=action or "read",
+            arguments=arguments or {},
+            user_id=caller_user_id,
+            roles=roles,
+            agent_id=agent_id,
+            policy=policy_name or self._policy.default_policy,
+            workspace_root=workspace_root or tool_context.workspace.get(),
+            run_id=tool_context.run_id.get(),
+        )
+        server_name = getattr(tool, "server_name", None) if tool is not None else None
+        if server_name:
+            from vira.mcp import policy as mcp_policy
+            from vira.mcp import store as mcp_store
+            record = mcp_store.get_server_by_name(server_name)
+            if record is not None and not mcp_policy.is_allowed(
+                    record, getattr(tool, "name", record_name),
+                    user_id=caller_user_id, roles=roles,
+                    organization_id=tool_context.organization_id.get()):
+                from vira.security.policy import Decision, PolicyDecision
+                return PolicyDecision(
+                    Decision.deny,
+                    f"MCP server policy denies '{record_name}'.",
+                    "mcp/policy",
+                ), request
+        return self._policy.decide(request), request
+
+    def decide_internal(self, capability: str, *, agent_id: Optional[str] = None,
+                        user_id: Optional[int] = None,
+                        policy_name: Optional[str] = None,
+                        resource_kind: str = "tool",
+                        resource_value: Optional[str] = None) -> Decision:
+        roles = ()
+        if user_id is not None:
+            user = database.get_user_by_id(int(user_id))
+            if user and user.get("role"):
+                roles = (str(user["role"]),)
+        request = PolicyRequest(
+            principal=Principal(user_id=user_id, roles=roles),
+            agent=AgentRef(agent_id=agent_id,
+                           policy=policy_name or self._policy.default_policy),
+            tool=ToolRef(
+                name=capability, capabilities=(capability,),
+                actions=("execute",), environment="internal",
+                resource_kind="none", risk="low",
+            ),
+            action="execute",
+            resource=Resource(resource_kind,
+                              resource_value or f"tool:{capability}"),
+        )
+        return self._policy.decide(request)
+
     async def execute(
         self,
         tool_name: str,
@@ -75,6 +160,7 @@ class ToolExecutor:
         correlation_id: Optional[str] = None,
         caller_user_id: Optional[int] = None,
         organization_id: Optional[str] = None,
+        approval_id: Optional[str] = None,
         **kwargs,
     ) -> CallToolResult:
         started = time.perf_counter()
@@ -133,80 +219,76 @@ class ToolExecutor:
                              user_id=caller_user_id)
             return result
 
-        # MCP tools are additionally governed by server allow-list policies.
-        server_name = getattr(tool, "server_name", None)
-        if server_name:
-            from vira.mcp import policy as mcp_policy
-            from vira.mcp import store as mcp_store
-            record = mcp_store.get_server_by_name(server_name)
-            if record is not None:
-                roles = ()
-                if caller_user_id is not None:
-                    user = database.get_user_by_id(int(caller_user_id))
-                    roles = (user.get("role"),) if user and user.get("role") else ()
-                if not mcp_policy.is_allowed(
-                    record, tool.name, user_id=caller_user_id, roles=roles,
-                    organization_id=organization_id,
-                ):
-                    result = text_result(
-                        f"Permission denied: MCP tool '{server_name}.{tool.name}' is not allowed "
-                        "for this caller.",
-                        is_error=True,
-                    )
-                    self._record(record_name, kwargs, result, "denied", False, required_action,
-                                 started, correlation_id=correlation_id, agent_id=agent_id,
-                             user_id=caller_user_id)
-                    return result
-
-        if self._security and not self._security.authorize(f"tool.execute.{record_name}"):
-            result = text_result(
-                f"Permission denied by security manager for '{tool_name}'",
-                is_error=True,
-            )
-            self._record(record_name, kwargs, result, "denied", False, required_action,
-                         started, correlation_id=correlation_id, agent_id=agent_id,
-                             user_id=caller_user_id)
-            return result
         permission_allowed = True
+        clean_args = {
+            key: value for key, value in kwargs.items()
+            if key not in {"user_id", "device_id", "tool_name", "required_action"}
+        }
 
-        # Destructive local actions require a human approval. Approved requests
-        # are single-use and matched on the exact tool/action/arguments tuple.
-        reason = security.approval_reason(
-            record_name, required_action, kwargs, self._approval_config)
-        if reason:
-            approved = security.find_approved(
-                caller_user_id, record_name, required_action,
-                {k: v for k, v in kwargs.items() if k != "user_id"},
-            )
+        # Policy is the single decision point. Approval is only an obligation
+        # attached to an `ask` decision.
+        if approval_id:
+            approved = security.consume(
+                approval_id, caller_user_id, record_name, required_action, clean_args)
             if not approved:
-                request = security.request_approval(
-                    record_name, required_action,
-                    {k: v for k, v in kwargs.items() if k != "user_id"},
-                    user_id=caller_user_id,
-                    agent_id=agent_id,
-                    run_id=tool_context.run_id.get(),
-                    reason=reason,
-                    ttl_minutes=self._approval_config.get("ttl_minutes"),
-                )
                 result = text_result(
-                    f"APPROVAL_REQUIRED: '{tool_name}' needs explicit approval "
-                    f"({reason}). Ask the user to approve it in VIRA, then call "
-                    f"the same tool again. approval_id={request.get('id')}",
+                    "APPROVAL_INVALID: the approval is missing, expired, already "
+                    "used, or does not match this exact call.",
                     is_error=True,
                 )
-                self._record(record_name, kwargs, result, "approval_required", False,
+                self._record(record_name, kwargs, result, "approval_invalid", False,
                              required_action, started, correlation_id=correlation_id,
                              agent_id=agent_id, user_id=caller_user_id)
-                logger.info("Approval required for {} ({}): {}",
-                            tool_name, caller_user_id, request.get("id"))
                 return result
+            logger.info("Consumed approval {} for {}", approval_id, record_name)
+        else:
+            decision, policy_request = self.evaluate(
+                record_name, required_action, clean_args,
+                caller_user_id=caller_user_id, agent_id=agent_id,
+                policy_name=tool_context.policy_name.get(),
+            )
+            if decision.denied:
+                result = text_result(
+                    f"POLICY_DENIED: {decision.reason} ({decision.policy_id})",
+                    is_error=True,
+                )
+                self._record(record_name, kwargs, result, "policy_denied", False,
+                             required_action, started, correlation_id=correlation_id,
+                             agent_id=agent_id, user_id=caller_user_id)
+                return result
+            if decision.needs_approval and self._approval_config.get("enabled", True):
+                approved = security.find_approved(
+                    caller_user_id, record_name, required_action, clean_args)
+                if not approved:
+                    request = security.request_approval(
+                        record_name, required_action, clean_args,
+                        user_id=caller_user_id,
+                        agent_id=agent_id,
+                        run_id=tool_context.run_id.get(),
+                        reason=decision.reason,
+                        ttl_minutes=self._approval_config.get("ttl_minutes"),
+                    )
+                    result = text_result(
+                        f"APPROVAL_REQUIRED: '{tool_name}' needs explicit approval "
+                        f"({decision.reason}). Ask the user to approve it in VIRA, "
+                        f"then call the same tool again. "
+                        f"approval_id={request.get('id')}",
+                        is_error=True,
+                    )
+                    self._record(record_name, kwargs, result, "approval_required", False,
+                                 required_action, started, correlation_id=correlation_id,
+                                 agent_id=agent_id, user_id=caller_user_id)
+                    logger.info("Approval required for {} ({}): {}",
+                                tool_name, caller_user_id, request.get("id"))
+                    return result
 
         try:
-            # Tools that work on agent-scoped resources need the caller identity.
+            # Base tools receive identity through ToolContext, not kwargs.
+            # Duck-typed/plugin tools that explicitly ask for it keep the
+            # legacy injection.
             tool_kwargs = dict(kwargs)
-            if agent_id is not None and (
-                    record_name == "workspace.sandbox"
-                    or getattr(tool, "wants_agent_id", False)):
+            if (agent_id is not None and not isinstance(tool, BaseTool)
+                    and getattr(tool, "wants_agent_id", False)):
                 tool_kwargs["agent_id"] = agent_id
             if isinstance(tool, BaseTool):
                 context = ToolContext(

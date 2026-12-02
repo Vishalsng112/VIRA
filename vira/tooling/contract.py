@@ -112,6 +112,10 @@ class ToolMetadata(StrictModel):
     timeout_seconds: int = 30
     permissions: ToolPermission = Field(default_factory=ToolPermission)
     examples: list[ToolExample] = Field(default_factory=list)
+    capabilities: list[str] = Field(default_factory=list)
+    environment: str = "host"
+    resource_kind: str = "none"
+    risk: str = "low"
 
 
 @dataclass(frozen=True)
@@ -171,6 +175,10 @@ class BaseTool(ABC, Generic[InputT, OutputT]):
     timeout_seconds: ClassVar[int] = 30
     permissions: ClassVar[ToolPermission] = ToolPermission(actions=["read"])
     examples: ClassVar[tuple[ToolExample, ...]] = ()
+    capabilities: ClassVar[tuple[str, ...]] = ()
+    environment: ClassVar[str] = "host"
+    resource_kind: ClassVar[str] = "none"
+    risk: ClassVar[str] = "low"
     input_model: ClassVar[type[BaseModel]]
     output_model: ClassVar[type[BaseModel]]
 
@@ -197,6 +205,10 @@ class BaseTool(ABC, Generic[InputT, OutputT]):
             timeout_seconds=cls.timeout_seconds,
             permissions=cls.permissions,
             examples=list(cls.examples),
+            capabilities=list(cls.capabilities),
+            environment=cls.environment,
+            resource_kind=cls.resource_kind,
+            risk=cls.risk,
         )
 
     @classmethod

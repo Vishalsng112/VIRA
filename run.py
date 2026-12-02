@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import uvicorn
-from vira.kernel import Kernel
+from vira.kernel import KernelHost
 from vira.api.app import create_app
 from vira.auth import auth, database
 from vira.observability import configure_logging
@@ -23,9 +23,10 @@ from vira.security.auth_secret import resolve_auth_secret
 # )
 
 
+configure_logging()
+
 # Initialize database tables before anything else
 database.init_db()
-configure_logging()
 
 
 class SignalAwareServer(uvicorn.Server):
@@ -37,7 +38,7 @@ class SignalAwareServer(uvicorn.Server):
 
 
 async def main():
-    kernel = Kernel(config_path=os.getenv("VIRA_CONFIG", "config.yaml"))
+    kernel = KernelHost(config_path=os.getenv("VIRA_CONFIG", "config.yaml"))
     await kernel.boot()
 
     secret, source = resolve_auth_secret(kernel.config_manager)
@@ -56,11 +57,15 @@ async def main():
 
     app = create_app(kernel)
 
+    access_log = os.getenv("VIRA_ACCESS_LOG", "0").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
     config = uvicorn.Config(
         app=app,
         host=os.getenv("VIRA_HOST", "0.0.0.0"),
         port=int(os.getenv("VIRA_PORT", "8000")),
-        log_level="info",
+        log_level=os.getenv("VIRA_UVICORN_LOG_LEVEL", "info"),
+        access_log=access_log,
         proxy_headers=True,
         forwarded_allow_ips=os.getenv("VIRA_TRUSTED_PROXIES", "127.0.0.1"),
     )

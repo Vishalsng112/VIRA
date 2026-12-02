@@ -4,9 +4,22 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
-from ...contract import BaseTool, StrictModel, ToolContext, ToolError, ToolSideEffects
+from ...contract import (
+    BaseTool,
+    StrictModel,
+    ToolContext,
+    ToolError,
+    ToolPermission,
+    ToolSideEffects,
+)
+
+
+class ExactTextModel(StrictModel):
+    """Input model that preserves whitespace in file content and patches."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
 
 def _root(context: ToolContext) -> Path:
@@ -27,13 +40,13 @@ class ReadFileInput(StrictModel):
     path: str = Field(min_length=1, description="Path relative to the workspace root.")
 
 
-class ReadFileOutput(StrictModel):
+class ReadFileOutput(ExactTextModel):
     path: str
     content: str
     bytes: int
 
 
-class WriteFileInput(StrictModel):
+class WriteFileInput(ExactTextModel):
     path: str = Field(min_length=1)
     content: str
 
@@ -97,6 +110,10 @@ class ReadFileTool(BaseTool):
     category = "workspace"
     tags = ("file", "read", "workspace", "code", "text")
     side_effects = ToolSideEffects.read
+    capabilities = ("filesystem.read",)
+    environment = "host_workspace"
+    resource_kind = "path"
+    risk = "low"
     input_model = ReadFileInput
     output_model = ReadFileOutput
 
@@ -122,11 +139,16 @@ class WriteFileTool(BaseTool):
     title = "Write a workspace file"
     description = "Write a UTF-8 text file inside the configured workspace."
     when_to_use = "Use when creating or replacing a known file with complete content."
-    when_not_to_use = "Do not use for partial edits; read the file and submit the full new content."
+    when_not_to_use = "Do not use for partial edits; use edit_file with old_string/new_string."
     category = "workspace"
     tags = ("file", "write", "workspace", "code", "create")
     aliases = ("save", "notes", "create_file")
     side_effects = ToolSideEffects.write
+    permissions = ToolPermission(actions=["write"])
+    capabilities = ("filesystem.write",)
+    environment = "host_workspace"
+    resource_kind = "path"
+    risk = "medium"
     idempotent = True
     input_model = WriteFileInput
     output_model = WriteFileOutput
@@ -145,6 +167,156 @@ class WriteFileTool(BaseTool):
         )
 
 
+class EditFileInput(ExactTextModel):
+    path: str = Field(min_length=1, description="File to edit, relative to the workspace root.")
+    old_string: str = Field(min_length=1, description="Exact text to replace.")
+    new_string: str = Field(default="", description="Replacement text; may be empty.")
+    replace_all: bool = Field(
+        default=False,
+        description="Replace every occurrence. By default old_string must be unique.",
+    )
+
+
+class EditFileOutput(StrictModel):
+    path: str
+    replacements: int
+    bytes: int
+
+
+class EditFileTool(BaseTool):
+    namespace = "workspace"
+    name = "edit_file"
+    title = "Edit a workspace file"
+    description = (
+        "Replace exact text in an existing file. old_string must match exactly "
+        "once unless replace_all is true."
+    )
+    when_to_use = "Use for a focused change to an existing file after reading it."
+    when_not_to_use = (
+        "Do not use to create a new file, or when rewriting most of the file; "
+        "use write_file instead."
+    )
+    category = "workspace"
+    tags = ("file", "edit", "patch", "replace", "workspace", "code")
+    aliases = ("patch", "replace", "modify_file")
+    side_effects = ToolSideEffects.write
+    permissions = ToolPermission(actions=["write"])
+    capabilities = ("filesystem.write",)
+    environment = "host_workspace"
+    resource_kind = "path"
+    risk = "medium"
+    idempotent = True
+    input_model = EditFileInput
+    output_model = EditFileOutput
+
+    async def run(self, params: EditFileInput, context: ToolContext) -> EditFileOutput:
+        root = _root(context)
+        target = _resolve(root, params.path)
+        if not target.is_file():
+            raise ToolError("not_a_file", f"Not a file: {params.path}")
+        try:
+            content = target.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ToolError("read_failed", str(exc)) from exc
+        count = content.count(params.old_string)
+        if count == 0:
+            raise ToolError(
+                "not_found",
+                "old_string was not found in the file. Read the current file and "
+                "copy the exact text, including whitespace.",
+            )
+        if count > 1 and not params.replace_all:
+            raise ToolError(
+                "not_unique",
+                f"old_string matches {count} times. Add surrounding context to make "
+                "it unique, or set replace_all=true.",
+            )
+        updated = content.replace(params.old_string, params.new_string)
+        try:
+            target.write_text(updated, encoding="utf-8")
+        except OSError as exc:
+            raise ToolError("write_failed", str(exc)) from exc
+        return EditFileOutput(
+            path=str(target.relative_to(root)),
+            replacements=count if params.replace_all else 1,
+            bytes=len(updated.encode("utf-8")),
+        )
+
+
+class GlobMatch(StrictModel):
+    path: str
+    type: str
+    size: int | None = None
+
+
+class GlobInput(StrictModel):
+    pattern: str = Field(min_length=1, max_length=500,
+                         description="Glob such as **/*.py or src/**/*.ts.")
+    path: str = "."
+    hidden: bool = False
+    max_results: int = Field(default=200, ge=1, le=1000)
+
+
+class GlobOutput(StrictModel):
+    matches: list[GlobMatch]
+    truncated: bool = False
+
+
+class GlobTool(BaseTool):
+    namespace = "workspace"
+    name = "glob"
+    title = "Find workspace files by pattern"
+    description = "Match workspace file paths against a glob pattern."
+    when_to_use = "Use to locate files when you know part of the name or extension."
+    when_not_to_use = "Do not use to search file contents; use grep/search_files."
+    category = "workspace"
+    tags = ("file", "glob", "pattern", "extension", "workspace", "code")
+    aliases = ("file_search", "path_pattern")
+    side_effects = ToolSideEffects.read
+    capabilities = ("filesystem.read",)
+    environment = "host_workspace"
+    resource_kind = "path"
+    risk = "low"
+    input_model = GlobInput
+    output_model = GlobOutput
+
+    async def run(self, params: GlobInput, context: ToolContext) -> GlobOutput:
+        root = _root(context)
+        base = _resolve(root, params.path)
+        pattern = params.pattern.strip()
+        if (pattern.startswith(("/", "~")) or ".." in Path(pattern).parts):
+            raise ToolError("path_escape", "Glob patterns must stay inside the workspace.")
+        if not base.is_dir():
+            raise ToolError("not_a_directory", f"Not a directory: {params.path}")
+        matches: list[GlobMatch] = []
+        try:
+            for item in base.glob(pattern):
+                if not params.hidden and any(
+                    part.startswith(".") for part in item.relative_to(base).parts
+                ):
+                    continue
+                try:
+                    resolved = item.resolve()
+                    resolved.relative_to(root)
+                    if not item.is_file():
+                        continue
+                    matches.append(GlobMatch(
+                        path=str(item.relative_to(root)),
+                        type="file",
+                        size=item.stat().st_size,
+                    ))
+                except (OSError, ValueError):
+                    continue
+                if len(matches) >= params.max_results:
+                    break
+        except (OSError, ValueError) as exc:
+            raise ToolError("glob_failed", str(exc)) from exc
+        return GlobOutput(
+            matches=sorted(matches, key=lambda entry: entry.path),
+            truncated=len(matches) >= params.max_results,
+        )
+
+
 class ListDirectoryTool(BaseTool):
     namespace = "workspace"
     name = "list_directory"
@@ -155,6 +327,10 @@ class ListDirectoryTool(BaseTool):
     category = "workspace"
     tags = ("file", "list", "directory", "workspace", "tree")
     side_effects = ToolSideEffects.read
+    capabilities = ("filesystem.read",)
+    environment = "host_workspace"
+    resource_kind = "path"
+    risk = "low"
     input_model = ListDirectoryInput
     output_model = ListDirectoryOutput
 
@@ -193,6 +369,10 @@ class SearchFilesTool(BaseTool):
     tags = ("file", "search", "grep", "workspace", "code")
     aliases = ("todo", "comments", "contains")
     side_effects = ToolSideEffects.read
+    capabilities = ("filesystem.read",)
+    environment = "host_workspace"
+    resource_kind = "path"
+    risk = "low"
     timeout_seconds = 45
     input_model = SearchFilesInput
     output_model = SearchFilesOutput
@@ -241,6 +421,11 @@ class MakeDirectoryTool(BaseTool):
     tags = ("file", "directory", "mkdir", "workspace")
     aliases = ("folder", "create_folder", "mkdir")
     side_effects = ToolSideEffects.write
+    permissions = ToolPermission(actions=["write"])
+    capabilities = ("filesystem.write",)
+    environment = "host_workspace"
+    resource_kind = "path"
+    risk = "medium"
     input_model = MakeDirectoryInput
     output_model = MakeDirectoryOutput
 
@@ -254,4 +439,12 @@ class MakeDirectoryTool(BaseTool):
         return MakeDirectoryOutput(path=str(target.relative_to(root)))
 
 
-TOOLS = [ReadFileTool, WriteFileTool, ListDirectoryTool, SearchFilesTool, MakeDirectoryTool]
+TOOLS = [
+    ReadFileTool,
+    WriteFileTool,
+    EditFileTool,
+    GlobTool,
+    ListDirectoryTool,
+    SearchFilesTool,
+    MakeDirectoryTool,
+]

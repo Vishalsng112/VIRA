@@ -141,14 +141,12 @@ VIRA has three layers, all of which remain in force:
 
    `config.yaml` pins `sandbox` for the Chatbot, so code/build requests use a
    real environment instead of only discussing code.
-3. **Human approval** — sandbox operations are destructive by classification,
-   but the shipped configuration lists `sandbox` in
-   `security.approvals.safe_tools` because the environment is isolated with its
-   own filesystem, namespaces and resource limits. That lets a ChatAgent build
-   and run projects without a prompt for every file or command. Remove it from
-   `safe_tools` to restore per-call approval; `destructive_tools` and
-   `security.approvals.tools.sandbox` can also force approval for selected
-   operations. Shell and host-filesystem tools remain gated either way.
+3. **Human approval** — sandbox operations are isolated with their own
+   filesystem, namespaces and resource limits. The shipped `security.policy`
+   allows sandbox write/execute so a ChatAgent can build and run projects
+   without a prompt for every command. Change the sandbox rules to `ask` to
+   restore per-call approval. Host-workspace writes and sensitive host commands
+   remain gated.
 
 Long builds are bounded by `tool_timeouts` in the ChatAgent config
 (`sandbox: 600` seconds by default in the shipped configuration) and by the

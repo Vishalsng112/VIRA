@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from loguru import logger
 
-from vira.kernel import Event, EventPriority
+from vira.kernel.events import Event, EventPriority
 from vira.sensors.base_sensor import BaseSensor
 
 

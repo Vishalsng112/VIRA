@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vira.kernel.config_manager import ConfigManager
-from vira.kernel.kernel import Kernel
+from vira.platform.config import ConfigManager
+from vira.kernel import KernelHost
 
 
 class KernelPathTests(unittest.TestCase):
@@ -13,15 +13,15 @@ class KernelPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             config = root / "config.yaml"
-            config.write_text("kernel:\n  modules_dir: ./vira/modules/core\n", encoding="utf-8")
+            config.write_text("kernel:\n  plugins_dir: ./vira/plugins\n", encoding="utf-8")
             manager = ConfigManager(str(config))
             asyncio.run(manager.initialize())
             self.assertEqual(manager.base_dir, root)
-            kernel = Kernel(str(config))
+            kernel = KernelHost(str(config))
             kernel.config_manager = manager
             self.assertEqual(
-                Path(kernel._resolve_path("./vira/modules/core")),
-                root / "vira" / "modules" / "core",
+                Path(kernel._resolve_path("./vira/plugins")),
+                root / "vira" / "plugins",
             )
 
 

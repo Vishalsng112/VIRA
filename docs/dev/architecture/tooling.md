@@ -105,7 +105,7 @@ identity explicitly. Tools never read ambient globals.
 |---|---|---|
 | `web` | `web.` | `search`, `browse`, `research` |
 | `runtime` | `runtime.` | `run` |
-| `workspace` | `workspace.` | `read_file`, `write_file`, `list_directory`, `search_files`, `make_directory`, `sandbox` |
+| `workspace` | `workspace.` | `read_file`, `write_file`, `edit_file`, `glob`, `list_directory`, `search_files`, `make_directory`, `sandbox` |
 | `database` | `database.` | `tables`, `schema`, `examples`, `account_summary`, `query` |
 | `vira` | `vira.` | `context`, `insights`, `chat_statistics`, `knowledge_search` |
 

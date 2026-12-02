@@ -5,7 +5,7 @@ from loguru import logger
 from typing import Optional, Any
 
 from vira.sensors.base_sensor import BaseSensor
-from vira.kernel import Event, EventPriority
+from vira.kernel.events import Event, EventPriority
 
 # logger = logging.getLogger(__name__)
 

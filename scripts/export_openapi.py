@@ -31,9 +31,9 @@ def main() -> int:
     os.environ.setdefault("VIRA_CONFIG", str(ROOT / "config.yaml"))
 
     from vira.api.app import create_app  # noqa: PLC0415
-    from vira.kernel import Kernel  # noqa: PLC0415
+    from vira.kernel import KernelHost  # noqa: PLC0415
 
-    app = create_app(Kernel(config_path=os.environ["VIRA_CONFIG"]))
+    app = create_app(KernelHost(config_path=os.environ["VIRA_CONFIG"]))
     schema = app.openapi()
 
     output.parent.mkdir(parents=True, exist_ok=True)

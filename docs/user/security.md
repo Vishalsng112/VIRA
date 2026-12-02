@@ -64,16 +64,31 @@ The engineering threat model is in
 
 Destructive calls do not execute immediately. Shell, filesystem writes, sandbox
 writes/execute/install and any tool configured as destructive create a
-**single-use approval request** and return `APPROVAL_REQUIRED` to the agent.
+**single-use approval request** and the agent waits for the decision.
 
 - The request records the tool, action, redacted arguments, caller, agent, run
   and expiry (30 minutes by default).
-- The dashboard **Security** page shows the pending queue with Approve/Deny
-  buttons; the same actions are available at `/api/v1/approvals`.
-- The next identical call from the same user consumes the approval once.
+- The chat shows an approval card in the activity trace with Approve/Deny
+  buttons; the dashboard **Security** page and `/api/v1/approvals` expose the
+  same queue.
+- The approved call executes exactly once. Denying or timing out returns a
+  normal tool error to the model, which can explain it or choose another path.
+- The tool call waits `security.approvals.wait_seconds` (150 seconds by
+  default) before returning a timeout error. The approval itself remains
+  pending until its TTL, but a timeout does not execute anything.
 - Every decision is written to the audit log.
 - Approvals are enabled by `security.approvals.enabled` in `config.yaml`; the
   tool/operation lists can be extended without changing code.
+
+Agents reference a named policy from `security.policy`:
+
+```yaml
+policy: coder
+```
+
+The policy grants capabilities and its ordered rules decide allow, ask or deny.
+Role grants are the maximum; an agent policy can only narrow them. Approval
+cannot override a deny.
 
 This is a human gate, not a sandbox. It limits accidental or injected destructive
 actions and leaves an audit trail.
@@ -116,11 +131,10 @@ actions and leaves an audit trail.
   user; explicit sandbox IDs owned by another user are rejected. Commands run
   with a cleared environment, read-only system paths, `--cap-drop ALL`, and only
   the workspace and artifacts mounts writable.
-- The shipped `config.yaml` lists `workspace.sandbox` in `security.approvals.safe_tools`,
-  so a ChatAgent can build, write and execute inside its isolated environment
-  without a prompt for every file or command. Remove it from `safe_tools` to
-  restore per-call approval. Read-only inspection operations never need
-  approval, and shell/filesystem tools remain gated regardless.
+- The shipped `security.policy` allows sandbox write/execute by default, so a
+  ChatAgent can build and test inside its isolated environment without a prompt
+  for every command. Host-workspace writes and sensitive host reads still ask.
+  Change the policy rules to tighten or relax this.
 - Plugins run in-process and are treated as trusted local code. Install only
   plugins you trust.
 

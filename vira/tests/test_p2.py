@@ -68,7 +68,7 @@ class SpecialistDefinitionTests(unittest.TestCase):
         self.assertIn("insight_coach", definitions)
         self.assertIn("study_coach", definitions)
         self.assertIn("device_doctor", definitions)
-        self.assertIn("vira.insights", definitions["insight_coach"].tools or [])
+        self.assertIn("vira.insights", definitions["insight_coach"].expose or [])
 
 
 class MemoryRankingTests(unittest.TestCase):
