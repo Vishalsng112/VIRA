@@ -1,7 +1,7 @@
 # Agent roadmap — daily-use agents
 
-Status: active implementation plan
-Last updated: 2026-11-21
+Status: implemented daily-use agent plan
+Last updated: 2026-12-03
 Scope: proactive, recurring agents that make VIRA useful every day.
 
 **Current status:** P0–P5 are implemented and tested. The five daily-use
@@ -18,6 +18,7 @@ Related documents:
 - [Agent design](../architecture/agent-design.md)
 - [Product roadmap](https://github.com/Vishalsng112/VIRA/blob/main/ROADMAP.md)
 - [Server roadmap](server.md)
+- [Component integration](../designs/component-integration.md)
 
 ---
 
@@ -121,7 +122,7 @@ require approval during a proactive run.
 
 - Schedule store and math: `vira/agent/schedules.py`.
 - In-process scheduler: `vira/agent/proactive.py`, owned by
-  `AgentOrchestratorModule`.
+  `AgentService`.
 - Typed proactive runs: `AgentScheduler.run_task()`.
 - Delivery: `vira/notifications.py` plus the `notifications.deliver` worker job.
 - API: `vira/api/routes_schedules.py` (`/api/v1/agent-schedules`,

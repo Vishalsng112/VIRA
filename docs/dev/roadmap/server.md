@@ -13,12 +13,13 @@ agent-ready platform.
 
 Already implemented:
 
-- Kernel with event bus, dispatcher, scheduler, state manager, metrics, security
-- FastAPI API, authenticated dashboard/chat, sessions, users and roles
+- `KernelHost` with supervisor, event plane, policy, desired state and control API
+- SDK component model and public plugin SDK
+- FastAPI route-provider components, authenticated dashboard/chat, sessions, users and roles
 - Multi-device platform: enrollment, credentials, heartbeat, event ingestion,
   idempotency, rate limits, fleet inventory and audit
 - Device event storage with policy classes, retention and outbox
-- ChatAgent tool loop, agents, registry, router, scheduler, lessons and sub-agents
+- ChatAgent native tool loop, supervised agent plane, lessons and sub-agents
 - Local/MCP tools with permissions and audit
 - Memory store, conversations, runs and incognito conversations
 - Device insight aggregation API and ChatAgent `vira.insights` tool
@@ -141,7 +142,7 @@ that data; daily summaries load from rollups; export/delete covers all stores.
 - [x] **Agent scheduler**: daily/weekly reviews, reminders and budgeted
   background reasoning run through `vira/agent/proactive.py`, the schedule API
   and notification delivery. Anomaly checks remain tracked as P2-04 in the
-  [execution roadmap](execution.md).
+  [component integration design](../designs/component-integration.md).
 
 **Exit criteria:** an agent run survives restart; every tool call is attributable
 and auditable; specialist agents answer common insight questions reliably.

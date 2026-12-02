@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vira.agent_orchestration.registry import AgentRegistry
+from vira.tests.support import FakeAgentRegistry
 from vira.auth import auth, database
 from vira.auth.principals import UserPrincipal
 from vira.plugins.manager import PluginManager
@@ -33,7 +33,7 @@ class _EventBus:
 class _Orchestrator:
     def __init__(self):
         self.tool_registry = ToolRegistry()
-        self.registry = AgentRegistry()
+        self.registry = FakeAgentRegistry()
         self.runtime = None
 
 

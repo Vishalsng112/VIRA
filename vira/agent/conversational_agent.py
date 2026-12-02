@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from vira.agent.base import TaskRequest, TaskResult
 from vira.agent.llm_agent import LLMAgent
-from vira.agent_orchestration.registry import AgentCapability
+from vira.agent_orchestration.types import AgentCapability
 
 
 class ConversationalAgent(LLMAgent):

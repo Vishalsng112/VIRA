@@ -10,7 +10,7 @@ from vira.agent import schedules
 from vira.agent.Agents.morning_brief import MorningBriefAgent
 from vira.agent.base import TaskRequest
 from vira.agent.proactive import ProactiveScheduler
-from vira.agent_orchestration.registry import AgentRegistry
+from vira.tests.support import FakeAgentRegistry
 from vira.kernel.agents import AgentScheduler
 from vira.auth import auth, database
 from vira.tooling import ToolPermission, text_result
@@ -197,7 +197,7 @@ class MorningBriefScheduleTests(unittest.IsolatedAsyncioTestCase):
         agent = MorningBriefAgent(runtime, agent_id="morning-brief")
         await agent.initialize()
         await agent.start()
-        registry = AgentRegistry()
+        registry = FakeAgentRegistry()
         await registry.register(agent)
         scheduler = ProactiveScheduler(
             registry, AgentScheduler(max_concurrent=1),

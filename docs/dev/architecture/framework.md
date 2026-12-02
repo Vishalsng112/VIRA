@@ -183,7 +183,7 @@ runtime selector `AdaptiveAgentSystem`). See
 
 ```python
 from vira.agent import BaseAgent
-from vira.agent_orchestration.registry import AgentCapability
+from vira.agent_orchestration.types import AgentCapability
 
 
 class MyAgent(BaseAgent):

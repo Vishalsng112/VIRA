@@ -617,7 +617,7 @@ class AgentService(ServiceComponent):
         }
 
     def _metadata(self, record):
-        from vira.agent_orchestration.registry import AgentMetadata, AgentState
+        from vira.agent_orchestration.types import AgentMetadata, AgentState
         import time
         state = getattr(record.agent, "state", AgentState.INITIALIZED)
         if not isinstance(state, AgentState):
@@ -673,7 +673,7 @@ class AgentService(ServiceComponent):
         return self.plane.set_enabled(agent_id, enabled)
 
     async def find_by_capability(self, capability_name):
-        from vira.agent_orchestration.registry import AgentMetadata
+        from vira.agent_orchestration.types import AgentMetadata
         return [self._metadata(record)
                 for record in self.plane.directory.records()
                 if any(getattr(cap, "name", cap) == capability_name

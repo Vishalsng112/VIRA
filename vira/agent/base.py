@@ -38,7 +38,7 @@ from loguru import logger
 
 from vira.agent import runtime_context
 from vira.agent.toolbox import Toolbox, ToolPolicy
-from vira.agent_orchestration.registry import AgentCapability, AgentState
+from vira.agent_orchestration.types import AgentCapability, AgentState
 from vira.tooling import context as tool_context
 
 

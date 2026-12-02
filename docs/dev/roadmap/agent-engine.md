@@ -25,7 +25,7 @@ Related documents:
 - [Agent architectures](../architecture/agent-architectures.md)
 - [Tooling](../architecture/tooling.md)
 - [Agent roadmap](agents.md)
-- [Execution roadmap](execution.md)
+- [Component integration](../designs/component-integration.md)
 
 ---
 

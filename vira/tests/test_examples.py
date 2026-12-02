@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from vira.agent.definitions import load_definitions
-from vira.agent_orchestration.registry import AgentRegistry
+from vira.tests.support import FakeAgentRegistry
 from vira.auth import database
 from vira.plugins.manager import PluginManager
 from vira.mcp.connection import MCPServerConnection
@@ -34,7 +34,7 @@ class _EventBus:
 class _Orchestrator:
     def __init__(self):
         self.tool_registry = ToolRegistry()
-        self.registry = AgentRegistry()
+        self.registry = FakeAgentRegistry()
         self.runtime = None
 
 

@@ -36,9 +36,9 @@ safety. A separate cron-style worker would duplicate the agent runtime, lose
 tool/permission parity and create a second place to load agents.
 
 **Decision:** Add a `ProactiveScheduler` owned by
-`AgentOrchestratorModule`. It claims due rows from `agent_schedules`
-atomically, resolves agents from the existing `AgentRegistry`, and executes a
-typed `TaskRequest` through `RuntimeScheduler.run_task()`. Every run records a
+`AgentService`. It claims due rows from `agent_schedules`
+atomically, resolves agents through the supervised agent service, and executes a
+typed `TaskRequest` through `AgentScheduler.run_task()`. Every run records a
 durable timeline and an `agent_schedule_runs` row. Notifications go through the
 existing notification queue; in-app is immediate and external delivery uses a
 webhook provider in the worker.
