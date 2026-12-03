@@ -10,7 +10,7 @@ so they survive runtime agent-id changes and remain isolated per user and role.
 from typing import Any, Dict, List, Optional
 
 from vira.agent.loop_result import LoopResult
-from vira.agent.toolcalls import clip
+from vira.agent.tooling.toolcalls import clip
 
 try:
     from loguru import logger

@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from vira.kernel.component import ComponentContext
-from vira.kernel.manifest import Capability, Manifest, RouteContract
+from vira.core.component import ComponentContext
+from vira.core.component_manifest import Capability, Manifest, RouteContract
 from vira.sdk import ServiceComponent
 
 

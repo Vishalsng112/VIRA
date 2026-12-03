@@ -18,7 +18,7 @@ network.
 | **LongMemEval** — Wu et al., 2024/2025 (arXiv:2410.10813) | Long-term memory includes information extraction, multi-session reasoning, temporal reasoning, knowledge updates and abstention. | `memory_retrieval` covers single-session, multi-session, knowledge update, recency, abstention and user feedback. |
 | **RAGAS** — Es et al., 2023 (arXiv:2309.15217) | RAG quality needs context relevance, faithfulness and answer relevance. | `task_completion` checks that RAG questions call `rag_search` and answer from the retrieved note; the RAG service enforces per-user scoping. |
 | **Reflexion** — Shinn et al., 2023 (arXiv:2303.11366) | Learn from failed attempts rather than repeating them. | The loop blocks repeated calls and stores lessons; `failure_recovery` covers error correction, repeated calls, parallel calls and invented tools. |
-| **SWE-bench** — Jimenez et al., 2023 (arXiv:2310.06770) | Task completion is only credible when an executable check passes. | Every case is deterministic and executable; CI runs the full evaluation in `vira/tests/test_phase5.py`. |
+| **SWE-bench** — Jimenez et al., 2023 (arXiv:2310.06770) | Task completion is only credible when an executable check passes. | Every case is deterministic and executable; CI runs the full evaluation in `vira/tests/evaluation/test_phase5.py`. |
 | **WebArena** — Zhou et al., 2023 (arXiv:2307.13854) | Realistic tool environments expose failure modes that toy prompts miss. | Web cases are deterministic scripts that simulate search failure and recovery, rather than depending on network availability. |
 
 ## What this harness does not claim
@@ -39,7 +39,7 @@ network.
 python3 scripts/evaluate.py
 python3 scripts/evaluate.py --json
 python3 scripts/evaluate.py --write
-python3 -m unittest vira.tests.test_phase5 -v
+python3 -m unittest vira.tests.evaluation.test_phase5 -v
 ```
 
 Results are recorded in:

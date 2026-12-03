@@ -1,6 +1,6 @@
 # Database tools (read-only)
 
-VIRA ships a dedicated MCP server at `vira/mcp/servers/database/server.py`. It
+VIRA ships a dedicated MCP server at `vira/tools/mcp/servers/database/server.py`. It
 lets the Chatbot and agents inspect the server database safely, without giving
 them write access.
 
@@ -73,7 +73,7 @@ model never needs to guess or type another user's id.
 ## Testing
 
 ```bash
-python3 -m unittest vira.tests.test_database_query -v
+python3 -m unittest vira.tests.tools.test_database_query -v
 ```
 
 The tests cover schema filtering, write rejection, secret-column rejection,

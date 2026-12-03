@@ -5,7 +5,7 @@
     "area": "documentation",
     "difficulty": "1\u20132 hours",
     "files": [
-      "vira/kernel/events/dispatch.py"
+      "vira/platform/events/dispatch.py"
     ],
     "acceptance": "Every public method and property has a concise docstring; `python3 -m pytest vira/tests -q` still passes.",
     "labels": [
@@ -19,7 +19,7 @@
     "area": "testing",
     "difficulty": "half a day",
     "files": [
-      "vira/kernel/events/dispatch.py"
+      "vira/platform/events/dispatch.py"
     ],
     "acceptance": "Add `vira/tests/test_event_bus.py` covering subscribe, publish, unsubscribe, a wildcard subscriber and a slow subscriber; `python3 -m unittest vira.tests.test_event_bus -v` passes.",
     "labels": [
@@ -33,9 +33,9 @@
     "area": "documentation",
     "difficulty": "1\u20132 hours",
     "files": [
-      "vira/doctor.py",
+      "vira/cli/doctor.py",
       "docs/user/troubleshooting.md",
-      "vira/tests/test_doctor.py"
+      "vira/tests/cli/test_doctor.py"
     ],
     "acceptance": "The JSON keys are documented and a test asserts the report contains ok/counts/checks with name/status/summary.",
     "labels": [
@@ -66,7 +66,7 @@
     "difficulty": "1\u20132 hours",
     "files": [
       "examples/plugins/hello_world/plugin.py",
-      "vira/tests/test_examples.py"
+      "vira/tests/integrations/test_examples.py"
     ],
     "acceptance": "A test calls the plugin route handler or mounted router and asserts the greeting and persisted request count.",
     "labels": [
@@ -113,7 +113,7 @@
     "area": "testing",
     "difficulty": "half a day",
     "files": [
-      "vira/tests/test_phase5.py",
+      "vira/tests/evaluation/test_phase5.py",
       "vira/api/app.py"
     ],
     "acceptance": "A TestClient test resumes a failed run with its original message and asserts a new run is returned without duplicating the user message.",
@@ -129,9 +129,9 @@
     "area": "developer experience",
     "difficulty": "1\u20132 hours",
     "files": [
-      "vira/plugins/api.py"
+      "vira/sdk/plugin_api.py"
     ],
-    "acceptance": "Registration methods have precise type hints and the plugin examples still load and pass `vira.tests.test_examples`.",
+    "acceptance": "Registration methods have precise type hints and the plugin examples still load and pass `vira.tests.integrations.test_examples`.",
     "labels": [
       "good first issue",
       "plugin",

@@ -1,7 +1,7 @@
 """Config-driven selection of knowledge storage adapters.
 
 ``knowledge.backend`` chooses the *record* implementation.  The SQL adapter runs
-on SQLite or PostgreSQL because ``vira.auth.database`` routes connections based
+on SQLite or PostgreSQL because ``vira.identity.auth.database`` routes connections based
 on ``VIRA_DATABASE_URL``; it is not SQLite-specific.  ``knowledge.cache`` chooses
 the read cache.
 

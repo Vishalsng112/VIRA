@@ -1,12 +1,12 @@
 """Public component context and capability resolver."""
-from vira.kernel.capabilities import (
+from vira.core.capabilities import (
     CapabilityBinding,
     CapabilityMissing,
     CapabilityNotDeclared,
     CapabilityResolver,
     ScopedCapabilities,
 )
-from vira.kernel.component import (
+from vira.core.component import (
     AllowAllPolicy,
     ComponentContext,
     EventPort,

@@ -10,9 +10,9 @@ from __future__ import annotations
 import uuid
 from typing import Any, Dict, Optional
 
-from vira.agent.base import TaskRequest, TaskResult
+from vira.agent.agent import TaskRequest, TaskResult
 from vira.agent.llm_agent import LLMAgent
-from vira.agent_orchestration.types import AgentCapability
+from vira.agent.orchestration.types import AgentCapability
 
 
 class ConversationalAgent(LLMAgent):

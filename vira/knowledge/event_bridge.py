@@ -12,7 +12,7 @@ from typing import Any, Optional, Tuple
 
 from loguru import logger
 
-from vira.kernel.events import Event
+from vira.platform.events import Event
 
 from . import events
 

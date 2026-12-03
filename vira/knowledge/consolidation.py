@@ -22,7 +22,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from loguru import logger
 
-from vira.auth import database
+from vira.identity.auth import database
 
 from . import events
 from .store import get_store

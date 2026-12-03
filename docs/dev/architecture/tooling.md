@@ -10,8 +10,9 @@ MCP is an integration boundary, not a code-organization mechanism. VIRA-owned
 tools stay in-process; external, plugin, privileged or separately-versioned
 tools can run as MCP servers.
 
-The legacy `vira.tools` package has been removed. All agents, plugins, generated
-tools, local domain packs and MCP servers use this contract and qualified names.
+The tool framework and domain packs live under `vira/tools/`. All agents,
+plugins, generated tools, local domain packs and MCP servers use this contract
+and qualified names.
 The live authority is `service.tool`; tool providers register through the
 component/manifest contract rather than a global registry.
 
@@ -80,16 +81,21 @@ The MCP `outputSchema` is the generic envelope for that output:
 ## Foundation
 
 ```text
-vira/tooling/
-  contract.py      BaseTool, Pydantic models, ToolEnvelope, ToolContext
-  catalog.py       CatalogEntry, ToolCatalog, retrieval scoring
-  policy.py        per-agent allow/deny/pinned globs
-  registry.py      qualified tool registry
-  service.py       service.tool component (catalog, invoke, audit)
-  toolbox.py       per-agent view, tool_search/tool_describe
-  manifest.py      domain server manifest
-  mcp.py           low-level MCP stdio adapter
-  servers/         domain tool packs
+vira/tools/
+  core/
+    contract.py    BaseTool, Pydantic models, ToolEnvelope, ToolContext
+    catalog.py     CatalogEntry, ToolCatalog, retrieval scoring
+    policy.py      per-agent allow/deny/pinned globs
+    registry.py    qualified tool registry
+    service.py     service.tool component (catalog, invoke, audit)
+    toolbox.py     per-agent view, tool_search/tool_describe
+    manifest.py    domain server manifest
+  packs/           domain tool packs
+  mcp/
+    server.py      low-level MCP stdio server adapter
+    adapter.py     external MCP tool adapter
+    connection.py  MCP connection lifecycle
+    servers/       stdio entrypoints per domain
 ```
 
 ### Abstract tool
@@ -148,13 +154,13 @@ Future domains follow the same rule:
 ### Server command
 
 ```bash
-python -m vira.mcp.servers.web.server
-python -m vira.mcp.servers.workspace.server
-python -m vira.mcp.servers.shell.server
-python -m vira.mcp.servers.sandbox.server
-python -m vira.mcp.servers.knowledge.server
-python -m vira.mcp.servers.database.server
-python -m vira.mcp.servers.vira_core.server
+python -m vira.tools.mcp.servers.web.server
+python -m vira.tools.mcp.servers.workspace.server
+python -m vira.tools.mcp.servers.shell.server
+python -m vira.tools.mcp.servers.sandbox.server
+python -m vira.tools.mcp.servers.knowledge.server
+python -m vira.tools.mcp.servers.database.server
+python -m vira.tools.mcp.servers.vira_core.server
 ```
 
 Each server exposes only its domain tools and its own instructions.
@@ -237,16 +243,16 @@ MCP connections are lazy, bounded and self-healing:
 - a remote tool that returns `is_error` is not retried, because that is an
   application result rather than a transport failure.
 
-Covered by `vira/tests/test_tooling_servers.py::McpRecoveryTests`, including a
+Covered by `vira/tests/tools/test_tooling_servers.py::McpRecoveryTests`, including a
 real stdio server that exits mid-session and a bounded initialization timeout.
 
 ## Adding a domain
 
-1. Add `vira/tooling/servers/<domain>/tools.py`.
+1. Add `vira/tools/packs/<domain>/tools.py`.
 2. Add a `ServerManifest`.
 3. Export `TOOLS` and `MANIFEST`.
-4. Add `vira/mcp/servers/<domain>/server.py`.
-5. Register the domain in `vira/tooling/servers/__init__.py`.
+4. Add `vira/tools/mcp/servers/<domain>/server.py`.
+5. Register the domain in `vira/tools/packs/__init__.py`.
 6. Add contract tests and a real MCP handshake test.
 
 Do not add a new server merely because a tool is new. Add one when security,

@@ -13,7 +13,7 @@ The kernel rewrite itself is already live:
 
 - `KernelHost` owns boot and process lifecycle.
 - `ComponentSupervisor` owns component lifecycle, ordering and drain.
-- `vira.kernel.events` is the only event plane.
+- `vira.platform.events` is the only event plane.
 - Agents run on `AgentPlane` with an indexed directory and epoch-scoped scheduler.
 - Policy, desired state, operation journal and cancellation scopes exist.
 
@@ -28,42 +28,42 @@ The first slice is implemented:
 | Piece | Location | State |
 |---|---|---|
 | Public SDK | `vira/sdk/` | implemented |
-| Manifest v2 types | `vira/kernel/manifest.py`, `vira/sdk/manifest.py` | implemented |
-| Capability resolver + scoped view | `vira/kernel/capabilities.py` | implemented |
-| Capability-aware start order | `vira/kernel/graph.py`, `vira/kernel/supervisor.py` | implemented |
-| Service/tool/route conformance | `vira/tests/test_sdk_conformance.py` | passing |
-| Kernel graph conformance | `vira/kernel/conformance.py` | duplicate capabilities, route collisions and requirement versions |
-| Supervisor epochs/quotas | `vira/kernel/supervisor.py` | per-start epochs and manifest task quotas |
-| First service conversion | `vira/rag/component.py` | implemented and started by `KernelHost`; atomic ingestion and true cosine scoring |
-| Tool plane service | `vira/tooling/service.py` | implemented and started by `KernelHost` |
-| Tool providers | `vira/kernel/integration/tools.py` | started before agents |
-| Tool-plane conformance | `vira/tests/test_sdk_conformance.py` | passing |
-| Tool registry ownership | `vira/tooling/registry.py` | duplicate rejection, owner-scoped removal and explicit replace |
+| Manifest v2 types | `vira/core/component_manifest.py`, `vira/sdk/manifest.py` | implemented |
+| Capability resolver + scoped view | `vira/core/capabilities.py` | implemented |
+| Capability-aware start order | `vira/platform/kernel/graph.py`, `vira/platform/kernel/supervisor.py` | implemented |
+| Service/tool/route conformance | `vira/tests/platform/test_sdk_conformance.py` | passing |
+| Kernel graph conformance | `vira/platform/kernel/conformance.py` | duplicate capabilities, route collisions and requirement versions |
+| Supervisor epochs/quotas | `vira/platform/kernel/supervisor.py` | per-start epochs and manifest task quotas |
+| First service conversion | `vira/knowledge/rag/component.py` | implemented and started by `KernelHost`; atomic ingestion and true cosine scoring |
+| Tool plane service | `vira/tools/core/service.py` | implemented and started by `KernelHost` |
+| Tool providers | `vira/api/kernel_integration/tools.py` | started before agents |
+| Tool-plane conformance | `vira/tests/platform/test_sdk_conformance.py` | passing |
+| Tool registry ownership | `vira/tools/core/registry.py` | duplicate rejection, owner-scoped removal and explicit replace |
 | Tool ports | `vira/sdk/ports/tools.py` | `ToolCatalogPort`, `ToolInvokePort` |
-| Port-only agent toolbox | `vira/agent/toolbox.py` | live catalog-port path |
+| Port-only agent toolbox | `vira/agent/tooling/toolbox.py` | live catalog-port path |
 | Knowledge service | `vira/knowledge/component.py` | implemented; REST routes use scoped service get/list/delete/revisions |
-| Memory service | `vira/memory/component.py` | scoped store/retrieve/summarize/compact, deterministic digest |
-| Insights service | `vira/insights/component.py` | implemented; rollups and long-window event loading |
+| Memory service | `vira/knowledge/memory/component.py` | scoped store/retrieve/summarize/compact, deterministic digest |
+| Insights service | `vira/devices/insights/component.py` | implemented; rollups and long-window event loading |
 | Context-service ports | `vira/sdk/ports/{knowledge,memory,insights}.py` | implemented |
-| Service parity tests | `vira/tests/test_service_phase11.py` | passing |
+| Service parity tests | `vira/tests/platform/test_service_phase11.py` | passing |
 | Agent runtime service | `vira/agent/service.py` | implemented |
 | Legacy orchestrator module | deleted | replaced by `AgentService` |
 | PlaneRegistry | deleted | `AgentService` control methods |
-| Device service | `vira/devices/component.py` | implemented |
-| Ingestion service | `vira/devices/component.py` | implemented |
-| Workflow service | `vira/agent_orchestration/workflow_component.py` | implemented; validated DAG definitions and durable step state |
-| Job service | `vira/jobs/component.py` | durable queue with worker lease enforcement |
-| Sensor components | `vira/kernel/integration/sensors.py` | built-ins use injected ingestion publisher |
-| Device/workflow/job tests | `vira/tests/test_service_phase13.py` | passing |
+| Device service | `vira/devices/core/component.py` | implemented |
+| Ingestion service | `vira/devices/core/component.py` | implemented |
+| Workflow service | `vira/agent/orchestration/workflow_component.py` | implemented; validated DAG definitions and durable step state |
+| Job service | `vira/operations/jobs/component.py` | durable queue with worker lease enforcement |
+| Sensor components | `vira/api/kernel_integration/sensors.py` | built-ins use injected ingestion publisher |
+| Device/workflow/job tests | `vira/tests/platform/test_service_phase13.py` | passing |
 | API route providers | `vira/api/route_provider.py`, `vira/api/route_plane.py` | implemented |
-| Kernel control API | `vira/api/routes_kernel.py` | implemented |
-| Control API tests | `vira/tests/test_kernel_control_api.py` | passing |
-| Core route provider | `vira/api/routes_core.py` | auth, chat, runs, memories and operations |
-| Core request models | `vira/api/core_models.py` | shared by app and providers |
-| Core route helpers | `vira/api/core_helpers.py` | redaction, errors and chat errors |
-| Native health/logger | `vira/kernel/system_services.py` | implemented |
+| Kernel control API | `vira/api/routes/kernel.py` | implemented |
+| Control API tests | `vira/tests/platform/test_kernel_control_api.py` | passing |
+| Core route provider | `vira/api/routes/core.py` | auth, chat, runs, memories and operations |
+| Core request models | `vira/api/models.py` | shared by app and providers |
+| Core route helpers | `vira/api/http_helpers.py` | redaction, errors and chat errors |
+| Native health/logger | `vira/api/system_services.py` | implemented |
 | Plugin SDK | `vira/sdk/plugin.py` | public plugin surface |
-| Plugin manager | `vira/plugins/manager.py` | moved out of platform |
+| Plugin manager | `vira/integrations/plugins/manager.py` | moved out of platform |
 | Plugin trust/quotas | plugin manifest + manager | hash verification and task quota |
 
 The RAG routes still call the existing module functions; route-provider
@@ -175,7 +175,7 @@ At the end of this design:
 - `ViraModule`, `ModuleManager`, `AgentOrchestratorModule`, `AgentRegistry`,
   `EventRouter`, `RuntimeScheduler`, `PlaneRegistry` and the legacy `EventBus`
   compatibility methods are deleted;
-- `vira/kernel/` contains the supervisor, planes and host only.
+- `vira/platform/kernel/` contains the supervisor, planes and host only.
 
 ---
 
@@ -368,21 +368,21 @@ out the component instance.
 
 | Service | Ports | Current code to absorb |
 |---|---|---|
-| `service.auth` | `AuthPort`, `PrincipalPort` | `vira/auth/` |
-| `service.account` | `AccountPort` | `vira/account/` |
-| `service.organization` | `OrganizationPort` | `vira/organizations/` |
-| `service.storage` | `StoragePort` | `vira/storage/`, `vira/workspace/` |
-| `service.device` | `DevicePort`, `IngestionPort`, `ConsentPort` | `vira/devices/` |
-| `service.tool` | `ToolCatalogPort`, `ToolInvokePort` | `vira/tooling/` |
+| `service.auth` | `AuthPort`, `PrincipalPort` | `vira/identity/auth/` |
+| `service.account` | `AccountPort` | `vira/identity/account/` |
+| `service.organization` | `OrganizationPort` | `vira/identity/organizations/` |
+| `service.storage` | `StoragePort` | `vira/execution/storage/`, `vira/execution/workspace/` |
+| `service.device` | `DevicePort`, `IngestionPort`, `ConsentPort` | `vira/devices/core/` |
+| `service.tool` | `ToolCatalogPort`, `ToolInvokePort` | `vira/tools/` |
 | `service.knowledge` | `KnowledgeReadPort`, `KnowledgeWritePort` | `vira/knowledge/` |
-| `service.memory` | `MemoryPort` | `vira/memory/` |
-| `service.rag` | `RagPort` | `vira/rag/` |
-| `service.insights` | `InsightsPort` | `vira/insights/` |
-| `service.llm` | `LLMPort` | `vira/llm/` |
-| `service.workflow` | `WorkflowPort`, `JobPort` | `vira/agent_orchestration/workflow.py`, `vira/jobs/` |
-| `service.agent_runtime` | `AgentRuntimePort` | `vira/agent_runtime/`, `vira/agent/` |
+| `service.memory` | `MemoryPort` | `vira/knowledge/memory/` |
+| `service.rag` | `RagPort` | `vira/knowledge/rag/` |
+| `service.insights` | `InsightsPort` | `vira/devices/insights/` |
+| `service.llm` | `LLMPort` | `vira/integrations/llm/` |
+| `service.workflow` | `WorkflowPort`, `JobPort` | `vira/agent/orchestration/workflow.py`, `vira/operations/jobs/` |
+| `service.agent_runtime` | `AgentRuntimePort` | `vira/agent/runtime/`, `vira/agent/` |
 | `service.api` | `ApiPort` | `vira/api/` |
-| `service.plugin` | `PluginPort` | `vira/plugins/`, `vira/platform/plugins.py` |
+| `service.plugin` | `PluginPort` | `vira/integrations/plugins/`, `vira/platform/plugins.py` |
 
 ### 7.3 Repository adapters
 
@@ -542,9 +542,9 @@ instance. Versioned definitions are independent of Python modules.
 ### 10.4 Deletions
 
 - `vira/modules/core/agent_orchestrator.py`
-- `vira/agent_orchestration/registry.py` (keep only shared enums during migration)
-- `vira/agent_orchestration/router.py`
-- `vira/agent_orchestration/scheduler.py`
+- `vira/agent/orchestration/registry.py` (keep only shared enums during migration)
+- `vira/agent/orchestration/router.py`
+- `vira/agent/orchestration/scheduler.py`
 - `PlaneRegistry`
 - `HostModuleView`
 
@@ -665,7 +665,7 @@ Current implementation: `create_app` uses `kernel.route_plane` when present and
 otherwise calls `build_route_plane` once; there is no second hard-coded router
 list. Error responses use one `{detail, error:{code,message,correlation_id}}`
 contract, and `X-Correlation-ID` is echoed on every response. See
-`vira/tests/test_http_edge.py`.
+`vira/tests/api/test_http_edge.py`.
 
 ### 14.3 Route map
 
@@ -724,7 +724,7 @@ vira/sdk/
   plugin.py          PluginBase
 ```
 
-Plugins must never import `vira.kernel.*` internals or `vira.platform.*`.
+Plugins must never import `vira.platform.kernel.*` internals or `vira.platform.*`.
 
 ### 15.2 Plugin package
 
@@ -782,7 +782,7 @@ without booting the whole server.
 ## 16. Target package layout
 
 ```text
-vira/kernel/
+vira/platform/kernel/
   host.py
   supervisor.py
   component.py
@@ -808,7 +808,7 @@ vira/services/
 vira/domain/            # shared typed models only
 vira/adapters/          # sqlite, postgres, ollama, mcp, sandbox, vector
 vira/api/               # app bootstrap + route providers
-vira/plugins/           # plugin host/loader, not SDK
+vira/integrations/plugins/           # plugin host/loader, not SDK
 ```
 
 Existing domain packages can remain in place during migration and move under
@@ -999,7 +999,7 @@ The final cleanup is implemented:
   `vira/modules/` package are deleted.
 - Health and event logging are native services (`service.health`,
   `service.logger`).
-- The plugin manager moved to `vira/plugins/manager.py`.
+- The plugin manager moved to `vira/integrations/plugins/manager.py`.
 - `vira/sdk` exposes the public plugin surface.
 - Plugin manifests support `trust: sha256:<hex>` and `quotas`; the manager
   verifies entrypoint hashes and enforces `max_tasks`.

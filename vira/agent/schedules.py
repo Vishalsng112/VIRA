@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from vira.auth import database
+from vira.identity.auth import database
 
 SCHEDULE_TYPES = ("daily", "weekly", "interval")
 

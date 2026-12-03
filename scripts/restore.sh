@@ -6,4 +6,4 @@ if [[ $# -ne 1 ]]; then
   exit 2
 fi
 echo "Stop the VIRA API and worker before restoring."
-python -m vira.ops.backup restore "$1"
+python -m vira.operations.ops.backup restore "$1"

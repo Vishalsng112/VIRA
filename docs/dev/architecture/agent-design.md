@@ -5,21 +5,21 @@ layer for most agents and the middle layer for LLM/tool agents.
 
 | Layer | File | Responsibility |
 |---|---|---|
-| `BaseAgent` | `vira/agent/base.py` | lifecycle, task contract, per-task identity, tool/memory/knowledge/progress/response helpers, safe concurrency |
+| `BaseAgent` | `vira/agent/agent.py` | lifecycle, task contract, per-task identity, tool/memory/knowledge/progress/response helpers, safe concurrency |
 | `LLMAgent` | `vira/agent/llm_agent.py` | prompt construction, tool selection, specialist delegation, lesson learning |
 | `NativeLoop` | `vira/agent/native_loop.py` | structured chat loop with native tool calls, parallel safe calls, compaction and guards |
-| `ChatAgent` | `vira/agent/Agents/chat_agent.py` | chat event mapping, conversation history, `agent.response` emission |
+| `ChatAgent` | `vira/agent/builtin/chat_agent.py` | chat event mapping, conversation history, `agent.response` emission |
 
 Supporting pieces:
 
 | Piece | File | What it does |
 |---|---|---|
 | Native loop | `vira/agent/native_loop.py` | Structured messages, native function schemas, parallel read-only calls, step/time budgets, duplicate and unknown-tool guards, context compaction |
-| Provider chat | `vira/llm/{base,ollama,openai,anthropic}.py` | `chat(messages, tools)` returning text **and** structured `tool_calls`; `NativeToolsUnavailable` when a model has no tool support |
+| Provider chat | `vira/integrations/llm/{base,ollama,openai,anthropic}.py` | `chat(messages, tools)` returning text **and** structured `tool_calls`; `NativeToolsUnavailable` when a model has no tool support |
 | Prompt assembly | `vira/agent/prompt.py` | Stable system prompt: environment facts, operating rules, per-server instructions for the selected tools, optional instruction files. Tool schemas are **not** duplicated here |
-| Tool policy + discovery | `vira/agent/toolbox.py` | allow/deny/pinned globs, local **and** qualified MCP tools, catalog selection, correct permission action and side-effect metadata per tool |
+| Tool policy + discovery | `vira/agent/tooling/toolbox.py` | allow/deny/pinned globs, local **and** qualified MCP tools, catalog selection, correct permission action and side-effect metadata per tool |
 | Shared result types | `vira/agent/loop_result.py` | `LoopResult`, `Step` and tool-result text extraction used by the native loop and lesson learning |
-| Sub-agents | `vira/agent/definitions/*.md` | One markdown file per specialist: `mode`, `steps`, `tools`, `permissions`, `hidden`, model and prompt. Delegation runs a fresh context |
+| Sub-agents | `vira/agent/profiles/definitions/*.md` | One markdown file per specialist: `mode`, `steps`, `tools`, `permissions`, `hidden`, model and prompt. Delegation runs a fresh context |
 | Self-improvement | `vira/agent/lessons.py` | Failed/recovered tool calls become per-user `procedure` knowledge in the stable agent-role scope, recalled into the next prompt. No extra LLM call |
 
 ## Why the engine is native
@@ -68,7 +68,7 @@ Guards protect small local models:
 
 ### Provider support
 
-`vira/llm/base.py` provides `chat(messages, tools=...)` and a `ChatResponse`
+`vira/integrations/llm/contracts.py` provides `chat(messages, tools=...)` and a `ChatResponse`
 with `tool_calls`. Ollama, OpenAI and Anthropic implement it natively. A
 provider that cannot accept native tools raises `NativeToolsUnavailable`; the
 run surfaces that error instead of switching to a second protocol.
@@ -183,7 +183,7 @@ You are a careful implementation partner. Read before editing and run tests.
 ```
 
 Discovery order (later overrides earlier): built-in
-`vira/agent/definitions/`, `~/.config/vira/agents/`, the workspace
+`vira/agent/profiles/definitions/`, `~/.config/vira/agents/`, the workspace
 `.vira/agents/`, the current `.vira/agents/`, then configured extra
 directories. Nested paths become IDs (`team/reviewer`). `hidden: true` keeps a
 profile out of the picker, `disabled: true` removes it, and `color` is display
@@ -364,7 +364,7 @@ working context, episodic memory and scoped knowledge.
   [Agent architectures](agent-architectures.md).
 * There is one `BaseAgent` implementation. The old orchestration copy and the
   example/sensor agents were removed; scheduler, router, workflows and plugins
-  all use `vira.agent.base.BaseAgent`.
+  all use `vira.agent.agent.BaseAgent`.
 * `AgentScheduler` owns per-agent serial queues, re-entrant concurrent runs and
   epoch-scoped drain. Every direct `run_task`/`run_agent` task and every
   re-entrant event task is tracked, so cancellation and pending counts cannot
@@ -431,7 +431,7 @@ offers a confirm-to-restore action. Set
 `agent_policy.load_persisted_agents: true` so saved definitions and rollbacks
 are loaded at boot; persisted definitions then take precedence over a
 `config.yaml` agent with the same identity. The feature is isolated in
-`vira/agent/versioning.py` and `vira/api/routes_agent_versions.py`, so it can be
+`vira/agent/versioning.py` and `vira/api/routes/agent_versions.py`, so it can be
 removed by deleting those files, the dashboard panel and the
 `route.agent_versions` route-provider entry.
 

@@ -205,7 +205,7 @@ def safety_check() -> bool:
         sys.path.insert(0, str(root))
     print("\n[4/4] Checking the read-only database boundary")
     try:
-        from vira.tooling.services.database_query import validate_sql
+        from vira.tools.packs.database.backend import validate_sql
     except Exception as exc:  # noqa: BLE001 - demo must explain missing installs
         print(f"  ! Could not import the validator: {exc}")
         print("  ! Run this script from the VIRA repository root.")

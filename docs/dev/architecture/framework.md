@@ -51,7 +51,7 @@ When `python run.py` is executed, the kernel boots in this exact order:
 
 ## Event Standard (Kernel Events)
 
-All events in VIRA share a single structure, defined in `vira/kernel/events/contracts.py`.
+All events in VIRA share a single structure, defined in `vira/platform/events/contracts.py`.
 
 ### Event dataclass
 
@@ -117,7 +117,7 @@ Commands use `kind=EventKind.COMMAND` and are checked against command
 permissions before they are accepted.
 
 Consumers that update durable state should use
-`vira.platform.consumers.handle_idempotently` so a retried event is applied once per
+`vira.operations.consumers.handle_idempotently` so a retried event is applied once per
 consumer. Operational status is available from `/api/v1/system/health`, `/api/v1/system/metrics`,
 `/api/v1/system/sensors`, and `/api/v1/system/events/lag`.
 
@@ -174,7 +174,7 @@ await event_bus.unsubscribe(subscription)
 
 ## Agent Specification
 
-Agents extend `BaseAgent` (`vira/agent/base.py`) and implement **`execute`**. The
+Agents extend `BaseAgent` (`vira/agent/agent.py`) and implement **`execute`**. The
 old `think`/`plan`/`act`/`reflect` pipeline was removed; those names remain only
 as non-required compatibility hooks and must not be used for new agents.
 
@@ -188,7 +188,7 @@ runtime selector `AdaptiveAgentSystem`). See
 
 ```python
 from vira.agent import BaseAgent
-from vira.agent_orchestration.types import AgentCapability
+from vira.agent.orchestration.types import AgentCapability
 
 
 class MyAgent(BaseAgent):
@@ -302,7 +302,7 @@ await self.send_event(
 
 ## Sensor Specification
 
-All sensors extend `BaseSensor` (`vira/sensors/base_sensor.py`).
+All sensors extend `BaseSensor` (`vira/devices/sensors/base_sensor.py`).
 
 ### Required interface
 
@@ -335,7 +335,7 @@ class MySensor(BaseSensor):
 ### Registering a custom sensor
 
 ```python
-from vira.kernel.integration import SensorComponent, sensor_manifest
+from vira.api.kernel_integration import SensorComponent, sensor_manifest
 
 component = SensorComponent(
     sensor_manifest("my_sensor", ["sensor.my_sensor.state"]),
@@ -368,8 +368,8 @@ persistent store and `memory_embeddings` provides optional vector candidates.
 database's importance/recency policy, capped by `max_items` and `max_chars`. It
 never mixes users and returns an empty string for a user with no memories.
 
-The in-process item contract is `MemoryItem` in `vira/memory/base.py`; persistent
-memories are stored and scoped by `vira/auth/database.py` (user, agent,
+The in-process item contract is `MemoryItem` in `vira/knowledge/memory/models.py`; persistent
+memories are stored and scoped by `vira/identity/auth/database.py` (user, agent,
 conversation, type, importance, expiry).
 
 ```python
@@ -395,7 +395,7 @@ class MemoryItem(BaseModel):
 
 ## Workflow Schema
 
-Defined in `vira/agent_orchestration/workflow.py`:
+Defined in `vira/agent/orchestration/workflow.py`:
 
 ```python
 class WorkflowStep(BaseModel):
@@ -433,7 +433,7 @@ await workflow_engine.start(wf.id)
 ### Example workflow
 
 ```python
-from vira.agent_orchestration.workflow import Workflow, WorkflowStep
+from vira.agent.orchestration.workflow import Workflow, WorkflowStep
 
 wf = Workflow(
     id="wf-001",
@@ -464,7 +464,7 @@ kernel:
   name: VIRA
   checkpoint_dir: ./data/checkpoints    # StateManager save location
   logs_dir: ./data/logs
-  plugins_dir: ./vira/plugins           # scanned for plugin classes
+  plugins_dir: ./vira/integrations/plugins           # scanned for plugin classes
 
 auth:
   secret_key: "CHANGE_ME"              # random secret for session tokens
@@ -513,7 +513,7 @@ agents:                                # auto-loaded agents
     subscribed_events: []
 
 mcp_server:
-  command: ["python", "-m", "vira.mcp.servers.web.server"]
+  command: ["python", "-m", "vira.tools.mcp.servers.web.server"]
   permissions: ["read", "write", "execute"]
 ```
 
@@ -521,7 +521,7 @@ mcp_server:
 
 ## LLM Providers
 
-VIRA supports three LLM backends via `vira/llm/`:
+VIRA supports three LLM backends via `vira/integrations/llm/`:
 
 | Provider | Class | Config key | Auth |
 |----------|-------|------------|------|

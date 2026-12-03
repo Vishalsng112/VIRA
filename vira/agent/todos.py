@@ -5,8 +5,8 @@ import json
 from typing import Any, Dict, List
 
 from vira.agent.run_events import emit_run_event
-from vira.auth import database
-from vira.tooling import context as tool_context
+from vira.identity.auth import database
+from vira.tools.core import context as tool_context
 
 MAX_ITEMS = 20
 _STATUSES = {"pending", "in_progress", "done", "cancelled"}

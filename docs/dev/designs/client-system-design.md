@@ -1390,13 +1390,13 @@ Rules: payload delivered to the device is always `{ "t": "sync" }` (plus the col
 
 | WP | Deliverable | Touches |
 |---|---|---|
-| WP-S1 | `family` migration (§6.1), households + roles + permission checks | `auth/migrations.py`, new `vira/family/` |
+| WP-S1 | `family` migration (§6.1), households + roles + permission checks | `auth/migrations.py`, new `vira/identity/family/` |
 | WP-S2 | Token auth: pairing, refresh, scopes, `Authorization: Bearer` dependency, platform role `member` | `auth/`, `api/deps.py`, new `api/routes_pairing.py` |
-| WP-S3 | Sync service (`apply_op`, change log, visibility filter, compaction, `/sync/*`) | new `vira/family/sync.py`, `api/routes_sync.py` |
+| WP-S3 | Sync service (`apply_op`, change log, visibility filter, compaction, `/sync/*`) | new `vira/identity/family/sync.py`, `api/routes_sync.py` |
 | WP-S4 | SSE `sync.changed`, `device.revoked`; long-poll `/sync/wait` | `api/streams.py` |
-| WP-S5 | Notes-search tool for chat grounding with per-user visibility | `vira/tooling/`, `agent/Agents/chat_agent.py` |
-| WP-S6 | Push registration + gateway client; notification policy | new `vira/family/push.py` |
-| WP-S7 | Attachments (v2) | new `vira/family/attachments.py` |
+| WP-S5 | Notes-search tool for chat grounding with per-user visibility | `vira/tools/`, `agent/Agents/chat_agent.py` |
+| WP-S6 | Push registration + gateway client; notification policy | new `vira/identity/family/push.py` |
+| WP-S7 | Attachments (v2) | new `vira/identity/family/attachments.py` |
 | WP-S8 | `GET /client-config`, `PUT push-registration`, `/auth/me` extension | `api/app.py` |
 | WP-S9 | Push gateway service | new repo / directory |
 
@@ -1919,7 +1919,7 @@ LAN uses **HTTPS with a self-signed certificate that the app pins** (fingerprint
 **Module layout**
 
 ```
-vira/family/
+vira/identity/family/
   __init__.py
   models.py          # dataclasses / pydantic models for entities and sync payloads
   store.py           # SQL (repositories) for households, notebooks, notes, items, reminders
@@ -1928,7 +1928,7 @@ vira/family/
   tokens.py          # TokenService (pairing, access/refresh, rotation, reuse detection)
   push.py            # PushService (gateway client, notification fan-out rules)
   attachments.py     # v2
-vira/api/routes_pairing.py   routes_households.py   routes_sync.py   routes_push.py
+vira/api/routes/            # client, organizations and notifications routes
 ```
 
 **`SyncService.push` (core of the system)**
@@ -2111,7 +2111,7 @@ v1 trusts the family server with plaintext (needed for server-side chat groundin
 | Performance | 10 000 notes list/search; cold start; sync 5 000 changes | `flutter drive --profile`, benchmark harness | Meets CNFR-02/03/05 |
 | Manual exploratory | Low-end device, flaky Wi-Fi, airplane-mode toggling, time-zone changes, reboot with scheduled reminders | Checklist | Before each beta |
 
-**Server tests for new modules:** `vira/tests/test_family_*.py` — pairing, tokens, households, sync idempotency and conflicts (including `forget`), visibility, push policy, compaction. Follow the style of `test_multi_device.py`.
+**Server tests for new modules:** `vira/tests/identity/test_family_*.py` — pairing, tokens, households, sync idempotency and conflicts (including `forget`), visibility, push policy, compaction. Follow the style of `vira/tests/devices/test_multi_device.py`.
 
 **CI:** format + analyze + custom lints → unit/widget tests → build Android/Linux/web → nightly sync simulation and integration tests.
 

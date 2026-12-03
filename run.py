@@ -9,10 +9,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import uvicorn
-from vira.kernel import KernelHost
+from vira.api.kernel_host import KernelHost
 from vira.api.app import create_app
-from vira.auth import auth, database
-from vira.observability import configure_logging
+from vira.identity.auth import auth, database
+from vira.platform.observability.logging import configure_logging
 from vira.security.auth_secret import resolve_auth_secret
 
 # logger.remove()  # Remove default handler

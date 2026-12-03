@@ -29,10 +29,10 @@ A user can use multiple devices. An installation can serve multiple users. A dev
 
 | Area | Current implementation observed | Gap to target |
 |---|---|---|
-| Identity | `users` and browser/API sessions live in `vira/auth/database.py`; `Principal` contains a user ID, role, and session ID. | No independent device principal or user–device access model. |
+| Identity | `users` and browser/API sessions live in `vira/identity/auth/database.py`; `Principal` contains a user ID, role, and session ID. | No independent device principal or user–device access model. |
 | User administration | Auth code supports initial admin creation, login/logout, and password recovery. | No admin API for listing, creating, disabling, or deleting users. |
 | Device inventory | No `devices`, `device_credentials`, or user–device relationship table in the current schema. | Cannot reliably identify or revoke individual endpoint devices. |
-| Event metadata | `vira/kernel/events/contracts.py` has a free-form `source` string, event type, event ID, correlation ID, and timestamps. | No server-verified `device_id`, nullable `actor_user_id`, source component ID, device sequence, or device credential boundary. |
+| Event metadata | `vira/platform/events/contracts.py` has a free-form `source` string, event type, event ID, correlation ID, and timestamps. | No server-verified `device_id`, nullable `actor_user_id`, source component ID, device sequence, or device credential boundary. |
 | Event ingress | `/events/publish` accepts a request-supplied `source`; it does not establish device identity. | A client-supplied source label is descriptive metadata, not authentication. |
 | Event streams | `EventStreamManager.broadcast()` fans each event to all currently connected queues. | Authenticated users are not isolated by event ownership or device access. This must be fixed before multi-user deployment. |
 | Sensor runtime | Sensors are instantiated inside the server kernel and publish locally. | Remote endpoint clients need an enrollment, authenticated ingress, heartbeat, and capability contract. |
@@ -547,7 +547,7 @@ vira/
     contract/               # shared schema examples and conformance tests
 ```
 
-This is a target structure, not a requirement to relocate every existing Python module in the first commit. Existing `vira/auth`, `vira/kernel`, and `vira/api` can be adapted incrementally while preserving their public contracts behind application services.
+This is a target structure, not a requirement to relocate every existing Python module in the first commit. Existing `vira/identity/auth`, `vira/platform/kernel`, and `vira/api` can be adapted incrementally while preserving their public contracts behind application services.
 
 ### 9.2 Ingest transaction and idempotency
 

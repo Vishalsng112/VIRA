@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from vira.auth import database
+from vira.identity.auth import database
 from vira.security.redaction import redact
 
 APPROVAL_REQUIRED_PREFIX = "APPROVAL_REQUIRED"

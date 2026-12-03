@@ -21,14 +21,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from vira.kernel.agents import AgentDirectory, AgentRecord  # noqa: E402
-from vira.kernel.events import (  # noqa: E402
+from vira.agent.plane import AgentDirectory, AgentRecord  # noqa: E402
+from vira.platform.events import (  # noqa: E402
     ContractRegistry,
     Event,
     EventBus,
 )
-from vira.kernel.manifest import Manifest  # noqa: E402
-from vira.kernel.policy import AllowAllEventAuthorizer  # noqa: E402
+from vira.core.component_manifest import Manifest  # noqa: E402
+from vira.platform.kernel.policy import AllowAllEventAuthorizer  # noqa: E402
 
 
 async def event_gate(events: int, subscribers: int) -> Dict[str, Any]:

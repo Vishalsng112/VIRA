@@ -83,8 +83,8 @@ agent write ──► draft / verified ──► candidate ──► promoted (g
 | `vira/knowledge/service.py` | merged retrieval over knowledge + documents + memories |
 | `vira/knowledge/events.py` | durable `knowledge.*` event trail (event-bus bridge) |
 | `vira/knowledge/consolidation.py` | promotion policy, consolidation pass and worker adapter |
-| `vira/tooling/servers/knowledge/tools.py` | `knowledge.search` and `knowledge.write` agent tools |
-| `vira/api/routes_knowledge.py` | `/api/v1/knowledge` REST surface and admin/audit routes |
+| `vira/tools/packs/knowledge/tools.py` | `knowledge.search` and `knowledge.write` agent tools |
+| `vira/api/routes/knowledge.py` | `/api/v1/knowledge` REST surface and admin/audit routes |
 
 `knowledge.search` merges durable knowledge, uploaded documents and
 episodic memory; it replaces the former `vira.knowledge_search` and
@@ -97,9 +97,9 @@ the storage accessor used by the service; callers above the service must not
 bypass it.
 
 Storage tables: `knowledge_items`, `knowledge_chunks`, `knowledge_events`
-(migration 15, mirrored in `vira/db/postgres_schema.sql`). Chunks reuse
+(migration 15, mirrored in `vira/identity/auth/postgres_schema.sql`). Chunks reuse
 `rag.service.chunk_text` and the existing embedding provider
-(`vira/memory/embeddings.py`).
+(`vira/knowledge/memory/embeddings.py`).
 
 ## Storage adapters
 
@@ -149,9 +149,9 @@ restore:
 
 ```text
 GET /api/v1/knowledge/admin/embedding-audit
-python -m vira.ops.embedding_backup audit [sqlite-file]
-python -m vira.ops.embedding_backup export index.json.enc --scope all
-python -m vira.ops.embedding_backup import index.json.enc --replace
+python -m vira.operations.ops.embedding_backup audit [sqlite-file]
+python -m vira.operations.ops.embedding_backup export index.json.enc --scope all
+python -m vira.operations.ops.embedding_backup import index.json.enc --replace
 ```
 
 Exports are Fernet-encrypted with the VIRA master key by default. Use
@@ -175,7 +175,7 @@ index is stale or corrupted.
 Adding a NoSQL or vector-native backend means implementing the ports in
 `ports.py` and registering it in `factory.py`. No caller changes. A future
 Postgres/pgvector, Qdrant or Mongo adapter must pass
-`vira/tests/test_knowledge_backends.py`, which runs the same contract against
+`vira/tests/knowledge/test_knowledge_backends.py`, which runs the same contract against
 every backend.
 
 ## Retrieval
@@ -263,9 +263,9 @@ historical events.
 
 ## Testing
 
-* `vira/tests/test_knowledge.py` covers service behaviour: migration, scope
+* `vira/tests/knowledge/test_knowledge.py` covers service behaviour: migration, scope
   isolation, agent-role gating, deduplication, promotion policy, revision
   chains, organization scope, tools and account export/deletion.
-* `vira/tests/test_knowledge_backends.py` is the conformance suite. It runs the
+* `vira/tests/knowledge/test_knowledge_backends.py` is the conformance suite. It runs the
   same contract against the SQL and in-memory adapters and checks the factory,
   capability flags and cache invalidation.

@@ -1,11 +1,11 @@
 """Public plugin SDK surface."""
-from vira.plugins.api import (
+from vira.sdk.plugin_api import (
     DEFAULT_ALLOWED,
     PermissionDenied,
     Plugin,
     PluginContext,
 )
-from vira.plugins.manifest import ManifestError, PluginManifest
+from vira.sdk.plugin_manifest import ManifestError, PluginManifest
 
 __all__ = [
     "DEFAULT_ALLOWED",

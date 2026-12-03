@@ -302,19 +302,19 @@ view. See the [platform matrix](platforms.md#diagnostics).
 
 ```bash
 # approvals, isolation, redaction and audit export
-python3 -m unittest vira.tests.test_security_phase3 -v
+python3 -m unittest vira.tests.security.test_security_phase3 -v
 
 # multi-user / multi-device isolation and stream ACL
-python3 -m unittest vira.tests.test_multi_device -v
+python3 -m unittest vira.tests.devices.test_multi_device -v
 
 # read-only database tool boundary
-python3 -m unittest vira.tests.test_database_query -v
+python3 -m unittest vira.tests.tools.test_database_query -v
 
 # backup/restore drill
 python3 scripts/backup_drill.py --json
 
 # whole suite (recommended before a release)
-python3 -m unittest $(ls vira/tests/test_*.py | sed 's#/#.#g; s#\.py$##')
+python3 -m pytest vira/tests -q
 ```
 
 Security-sensitive deployments should also run their own dependency scanning,

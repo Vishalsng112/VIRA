@@ -18,5 +18,5 @@ curl -s http://localhost:8000/api/v1/plugins \
 Test it:
 
 ```bash
-python3 -m unittest vira.tests.test_examples -v
+python3 -m unittest vira.tests.integrations.test_examples -v
 ```

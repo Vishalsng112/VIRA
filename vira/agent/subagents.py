@@ -18,9 +18,9 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 from loguru import logger
 
 from vira.agent.progress import hub
-from vira.agent_runtime import cancellation, run_store
-from vira.auth import database
-from vira import notifications
+from vira.agent.runtime import cancellation, run_store
+from vira.identity.auth import database
+from vira.integrations import notifications
 
 Runner = Callable[[str], Awaitable[str]]
 ParentEvent = Callable[[Dict[str, Any]], None]

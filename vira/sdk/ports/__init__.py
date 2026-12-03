@@ -1,5 +1,5 @@
 """Stable ports available to SDK components."""
-from vira.kernel.component import EventPort, PolicyPort, StatePort
+from vira.core.component import EventPort, PolicyPort, StatePort
 from .devices import DevicePort, IngestionPort
 from .insights import InsightsPort
 from .jobs import JobPort

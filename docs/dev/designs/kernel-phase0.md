@@ -87,13 +87,13 @@ vira/api/app.py
 vira/modules/core/*
   -> ViraModule, kernel.service_registry, event bus, scheduler
 
-vira/agent_orchestration/*
+vira/agent/orchestration/*
   -> EventBus, AgentRegistry, RuntimeScheduler, AgentRuntime
 
-vira/devices/*
+vira/devices/core/*
   -> event bus, dispatcher, device services
 
-vira/agent_runtime/runtime.py
+vira/agent/runtime/runtime.py
   -> LLMManager, ToolExecutor, ContextManager, MemoryManager
   (no kernel import, but constructed by the orchestrator)
 
@@ -188,12 +188,12 @@ No component receives the kernel object or a service registry.
 ### Public imports after cutover
 
 ```text
-vira.kernel.host.KernelHost
-vira.kernel.component.Component
-vira.kernel.component.ComponentContext
-vira.kernel.manifest.Manifest
-vira.kernel.health.Health
-vira.kernel.events.EventBus
+vira.api.kernel_host.KernelHost
+vira.core.component.Component
+vira.core.component.ComponentContext
+vira.core.component_manifest.Manifest
+vira.platform.kernel.health.Health
+vira.platform.events.EventBus
 ```
 
 Old imports will be removed in Phase 7.

@@ -65,9 +65,9 @@ is the fallback when a manifest does not declare a limit.
 ## Tests
 
 ```bash
-python3 -m pytest vira/tests/test_kernel_conformance.py -q
-python3 -m pytest vira/tests/test_kernel_supervisor.py -q
-python3 -m pytest vira/tests/test_sdk_conformance.py -q
+python3 -m pytest vira/tests/platform/test_kernel_conformance.py -q
+python3 -m pytest vira/tests/platform/test_kernel_supervisor.py -q
+python3 -m pytest vira/tests/platform/test_sdk_conformance.py -q
 ```
 
 ## Next maturity work

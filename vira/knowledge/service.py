@@ -19,9 +19,9 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from loguru import logger
 
-from vira.auth import database
-from vira.memory.embeddings import hybrid_score
-from vira.rag import service as rag_service
+from vira.identity.auth import database
+from vira.knowledge.memory.embeddings import hybrid_score
+from vira.knowledge.rag import service as rag_service
 
 from . import policy
 from .models import KnowledgeItem, KnowledgeKind, KnowledgeStatus

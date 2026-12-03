@@ -14,14 +14,14 @@ legacy kernel remain authoritative until Phase 7.
 
 | File | Responsibility |
 |---|---|
-| `vira/kernel/integration/modules.py` | `ModuleComponent`, `ModuleDependencies` and core module builders |
-| `vira/kernel/integration/sensors.py` | `SensorComponent`, built-in sensor builders and contract registration |
-| `vira/kernel/integration/tools.py` | `ToolProviderComponent` and versioned tool-pack manifests |
-| `vira/kernel/integration/events.py` | `EventBusPort` and `LegacyEventPublisher` |
-| `vira/kernel/integration/context.py` | Narrow component contexts backed by the new event plane |
-| `vira/kernel/supervisor.py` | Runtime `unregister_component` |
-| `vira/kernel/controller.py` | Runtime `register` and `unregister` with journaling |
-| `vira/tests/test_kernel_integration.py` | 12 focused integration tests |
+| `vira/api/kernel_integration/modules.py` | `ModuleComponent`, `ModuleDependencies` and core module builders |
+| `vira/api/kernel_integration/sensors.py` | `SensorComponent`, built-in sensor builders and contract registration |
+| `vira/api/kernel_integration/tools.py` | `ToolProviderComponent` and versioned tool-pack manifests |
+| `vira/api/kernel_integration/events.py` | `EventBusPort` and `LegacyEventPublisher` |
+| `vira/api/kernel_integration/context.py` | Narrow component contexts backed by the new event plane |
+| `vira/platform/kernel/supervisor.py` | Runtime `unregister_component` |
+| `vira/platform/kernel/controller.py` | Runtime `register` and `unregister` with journaling |
+| `vira/tests/platform/test_kernel_integration.py` | 12 focused integration tests |
 
 ## Modules
 
@@ -50,7 +50,7 @@ adapter is removed when Phase 7 deletes the legacy module manager.
 
 ### Direct kernel imports removed
 
-The core modules and sensor modules no longer import the `vira.kernel` package
+The core modules and sensor modules no longer import the `vira.platform.kernel` package
 root. They import the specific `module_manager` or `event_bus` module. No module
 reads kernel globals; dependencies are explicit.
 
@@ -119,7 +119,7 @@ tool-provider registration and removal.
 
 ## Tests
 
-`vira/tests/test_kernel_integration.py` covers:
+`vira/tests/platform/test_kernel_integration.py` covers:
 
 - module dependency injection and lifecycle
 - module restart creating a fresh instance

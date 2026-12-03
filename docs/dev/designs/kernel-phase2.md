@@ -13,11 +13,11 @@ legacy bus.
 
 | File | Responsibility |
 |---|---|
-| `vira/kernel/events/contracts.py` | Versioned `Event`, `EventContract`, `ContractRegistry` |
-| `vira/kernel/events/subscriptions.py` | Copy-on-write subscription table and immutable snapshots |
-| `vira/kernel/events/dispatch.py` | Publish path, bounded queues, workers, drain and unsubscribe |
-| `vira/kernel/events/bus.py` | `EventBus` wrapper for the new plane |
-| `vira/kernel/events/__init__.py` | Public exports |
+| `vira/platform/events/contracts.py` | Versioned `Event`, `EventContract`, `ContractRegistry` |
+| `vira/platform/events/subscriptions.py` | Copy-on-write subscription table and immutable snapshots |
+| `vira/platform/events/dispatch.py` | Publish path, bounded queues, workers, drain and unsubscribe |
+| `vira/platform/events/bus.py` | `EventBus` wrapper for the new plane |
+| `vira/platform/events/__init__.py` | Public exports |
 | `scripts/event_plane_bench.py` | Repeatable event-plane benchmark |
 
 ## Semantics
@@ -58,7 +58,7 @@ is local and synthetic; it is a regression guard, not a production SLA.
 
 ## Tests
 
-`vira/tests/test_kernel_events.py` covers:
+`vira/tests/platform/test_kernel_events.py` covers:
 
 - contract registration, unknown types, versions and required fields
 - duplicate contracts

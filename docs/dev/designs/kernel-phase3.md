@@ -13,10 +13,10 @@ The live kernel still uses its legacy path.
 
 | File | Responsibility |
 |---|---|
-| `vira/kernel/policy.py` | `KernelPolicy` adapter, lifecycle capabilities, event authorizer |
-| `vira/kernel/policy.py` | `AllowAllEventAuthorizer`, `DenyAllEventAuthorizer` for tests |
-| `vira/kernel/events/dispatch.py` | Fail-closed publish/subscribe authorization, `EventDenied` |
-| `vira/kernel/supervisor.py` | Optional lifecycle policy checks on load/start/stop |
+| `vira/platform/kernel/policy.py` | `KernelPolicy` adapter, lifecycle capabilities, event authorizer |
+| `vira/platform/kernel/policy.py` | `AllowAllEventAuthorizer`, `DenyAllEventAuthorizer` for tests |
+| `vira/platform/events/dispatch.py` | Fail-closed publish/subscribe authorization, `EventDenied` |
+| `vira/platform/kernel/supervisor.py` | Optional lifecycle policy checks on load/start/stop |
 | `config.yaml` | `system` role and `kernel` policy |
 
 ## Capabilities
@@ -100,7 +100,7 @@ roles fall back to the default system principal only for internal callers.
 
 ## Tests
 
-`vira/tests/test_kernel_policy.py` covers:
+`vira/tests/platform/test_kernel_policy.py` covers:
 
 - system vs user lifecycle decisions
 - event publish scoped by actor roles

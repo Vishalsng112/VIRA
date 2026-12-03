@@ -13,12 +13,12 @@ yet.
 
 | File | Responsibility |
 |---|---|
-| `vira/kernel/manifest.py` | Frozen `Manifest` and `Requirement`, validation |
-| `vira/kernel/component.py` | `Component` protocol, `ComponentContext`, `Health`, no-op ports |
-| `vira/kernel/lifecycle.py` | `State` enum and legal transitions |
-| `vira/kernel/graph.py` | Dependency resolution, missing dependency and cycle errors |
-| `vira/kernel/component_registry.py` | Component registry and manifest lookup |
-| `vira/kernel/supervisor.py` | Ordered start, drain, stop, health and partial-start rollback |
+| `vira/core/component_manifest.py` | Frozen `Manifest` and `Requirement`, validation |
+| `vira/core/component.py` | `Component` protocol, `ComponentContext`, `Health`, no-op ports |
+| `vira/platform/kernel/lifecycle.py` | `State` enum and legal transitions |
+| `vira/platform/kernel/graph.py` | Dependency resolution, missing dependency and cycle errors |
+| `vira/platform/kernel/component_registry.py` | Component registry and manifest lookup |
+| `vira/platform/kernel/supervisor.py` | Ordered start, drain, stop, health and partial-start rollback |
 
 ## Behavior
 
@@ -58,7 +58,7 @@ It does not expose the kernel, service registry or private executor internals.
 
 ## Tests
 
-`vira/tests/test_kernel_supervisor.py` covers:
+`vira/tests/platform/test_kernel_supervisor.py` covers:
 
 - manifest validation
 - lifecycle transitions

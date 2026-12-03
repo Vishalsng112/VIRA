@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Any, Protocol, runtime_checkable
 
-from vira.kernel.component import Component, ComponentContext, Health
-from vira.kernel.manifest import Manifest
+from vira.core.component import Component, ComponentContext, Health
+from vira.core.component_manifest import Manifest
 
 
 class ServiceComponent:

@@ -2,9 +2,9 @@
 from fastapi import APIRouter
 from pydantic import Field
 
-from vira.agent.definitions import AgentDefinition
-from vira.plugins.api import Plugin
-from vira.tooling import BaseTool, StrictModel, ToolContext, ToolError
+from vira.agent.profiles.loader import AgentDefinition
+from vira.sdk import Plugin
+from vira.tools import BaseTool, StrictModel, ToolContext, ToolError
 
 
 def _items(ctx) -> list:

@@ -16,8 +16,8 @@ from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 
-REMOVED_PATHS = ("vira/tools/", "vira/tools.py")
-REMOVED_SYMBOLS = (re.compile(r"\bvira\.tools\b"),)
+REMOVED_PATHS = ("vira/tools.py",)
+REMOVED_SYMBOLS = ()
 
 # These pages intentionally discuss the removed package as history.
 HISTORICAL_ALLOWLIST = {
@@ -132,7 +132,7 @@ def check_file(path: Path) -> list[str]:
     for line_number, line in enumerate(text.splitlines(), 1):
         if any(marker in line for marker in REMOVED_PATHS):
             failures.append(
-                f"{relative}:{line_number}: references a removed path; use vira/tooling/"
+                f"{relative}:{line_number}: references a removed path; use vira/tools/"
             )
         if any(pattern.search(line) for pattern in REMOVED_SYMBOLS):
             failures.append(

@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from vira.agent.toolcalls import clip
+from vira.agent.tooling.toolcalls import clip
 from vira.security.redaction import redact
 
 SUMMARY_PREFIX = "Summary of earlier work (details preserved where possible):"

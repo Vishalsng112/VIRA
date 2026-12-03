@@ -13,42 +13,42 @@ deletes the old kernel implementation.
 
 | File | Responsibility |
 |---|---|
-| `vira/kernel/host.py` | `KernelHost`: process boot, composition, devices, sensors, plugins and health |
+| `vira/api/kernel_host.py` | `KernelHost`: process boot, composition, devices, sensors, plugins and health |
 | `vira/platform/` | Shared services: config, state, scheduler, metrics, context, modules, plugins, outbox, consumers |
-| `vira/tests/test_kernel_host.py` | Boot, event compatibility and event round-trip tests |
+| `vira/tests/platform/test_kernel_host.py` | Boot, event compatibility and event round-trip tests |
 
 ## Removed
 
 | Removed | Replacement |
 |---|---|
-| `vira/kernel/kernel.py` | `vira/kernel/host.py` |
-| `vira/kernel/event_bus.py` | `vira/kernel/events/` |
-| `vira/kernel/event_dispatcher.py` | `HostDispatcher` in `host.py` |
-| `vira/kernel/event_pipeline.py` | direct event-plane dispatch |
-| `vira/kernel/security_manager.py` | policy engine and event authorizer |
-| `vira/kernel/service_registry.py` | supervisor component registry |
+| `vira/platform/kernel/kernel.py` | `vira/api/kernel_host.py` |
+| `vira/platform/kernel/event_bus.py` | `vira/platform/events/` |
+| `vira/platform/kernel/event_dispatcher.py` | `HostDispatcher` in `host.py` |
+| `vira/platform/kernel/event_pipeline.py` | direct event-plane dispatch |
+| `vira/platform/kernel/security_manager.py` | policy engine and event authorizer |
+| `vira/platform/kernel/service_registry.py` | supervisor component registry |
 
-Reusable process services moved out of `vira/kernel/` into `vira/platform/`:
+Reusable process services moved out of `vira/platform/kernel/` into `vira/platform/`:
 
 ```text
-vira/platform/config.py       ConfigManager
+vira/platform/config/manager.py       ConfigManager
 vira/platform/context.py      ContextManager
-vira/platform/metrics.py      MetricsManager
+vira/platform/observability/metrics.py      MetricsManager
 vira/platform/modules.py      ViraModule, ModuleManager
 vira/platform/plugins.py      PluginManager
 vira/platform/scheduler.py    Scheduler
 vira/platform/state.py        StateManager
-vira/platform/outbox.py       OutboxPublisher
-vira/platform/consumers.py    handle_idempotently
+vira/operations/outbox.py       OutboxPublisher
+vira/operations/consumers.py    handle_idempotently
 ```
 
-`vira/kernel/` now contains the host, supervisor, component contracts, event
+`vira/platform/kernel/` now contains the host, supervisor, component contracts, event
 plane, policy adapter, controller, desired state, agent plane and integration
 adapters.
 
 ## One event plane
 
-`vira.kernel.events` is now the only event implementation:
+`vira.platform.events` is now the only event implementation:
 
 - `Event` includes the full kernel/provenance field set and `dict()` /
   `from_dict()` round-trip.
@@ -82,7 +82,7 @@ old module list/load API over the component registry. The API keeps its existing
 
 - `run.py`, `scripts/export_openapi.py`, the API and tests now import
   `KernelHost`.
-- All `vira.kernel.event_bus` imports use `vira.kernel.events`.
+- All `vira.platform.kernel.event_bus` imports use `vira.platform.events`.
 - `unsubscribe_all` is awaited at async call sites; the plugin cleanup path
   schedules the async removal.
 - `security.default_permissions` was removed from `config.yaml`; policy is the
@@ -91,7 +91,7 @@ old module list/load API over the component registry. The API keeps its existing
 
 ## Tests
 
-`vira/tests/test_kernel_host.py` covers:
+`vira/tests/platform/test_kernel_host.py` covers:
 
 - real host boot with a temporary database and plugin directory
 - core modules started as supervised components

@@ -14,12 +14,12 @@ scheduler, a router component and agents as components. The legacy
 
 | File | Responsibility |
 |---|---|
-| `vira/kernel/agents/directory.py` | Immutable agent snapshots and O(1) event index |
-| `vira/kernel/agents/scheduler.py` | Epoch-scoped runs, bounded queues, retarget, drain |
-| `vira/kernel/agents/router.py` | Router component over the new event plane |
-| `vira/kernel/agents/component.py` | `AgentComponent`, update/retire and health |
-| `vira/kernel/agents/plane.py` | `AgentPlane` facade over the supervisor |
-| `vira/tests/test_kernel_agents.py` | 8 focused tests |
+| `vira/agent/plane/directory.py` | Immutable agent snapshots and O(1) event index |
+| `vira/agent/plane/scheduler.py` | Epoch-scoped runs, bounded queues, retarget, drain |
+| `vira/agent/plane/router.py` | Router component over the new event plane |
+| `vira/agent/plane/component.py` | `AgentComponent`, update/retire and health |
+| `vira/agent/plane/plane.py` | `AgentPlane` facade over the supervisor |
+| `vira/tests/platform/test_kernel_agents.py` | 8 focused tests |
 
 ## Directory
 
@@ -101,7 +101,7 @@ await plane.remove_agent(agent_id)
 
 ## Exit evidence
 
-`vira/tests/test_kernel_agents.py` covers:
+`vira/tests/platform/test_kernel_agents.py` covers:
 
 - O(1) routing with 100 non-matching agents
 - wildcard delivery

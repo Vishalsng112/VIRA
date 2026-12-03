@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from vira.kernel.component import ComponentContext
+from vira.core.component import ComponentContext
 from vira.sdk import Capability, Manifest, ServiceComponent
 
 from . import factory, service

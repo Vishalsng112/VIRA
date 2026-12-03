@@ -10,13 +10,13 @@ first and allows individual runtime components to scale independently later.
 VIRA is an asynchronous Python application composed of:
 
 - FastAPI bootstrap and route-provider components in [`vira/api/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/api/)
-- Kernel host, supervisor, event plane and control plane in [`vira/kernel/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/kernel/)
+- Kernel host, supervisor, event plane and control plane in [`vira/platform/kernel/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/platform/kernel/)
 - Public component and plugin SDK in [`vira/sdk/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/sdk/)
 - Agents and lifecycle contracts in [`vira/agent/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/agent/)
-- Agent routing and scheduling in [`vira/kernel/agents/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/kernel/agents/)
+- Agent routing and scheduling in [`vira/agent/plane/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/agent/plane/)
 - Tool, knowledge, memory and workflow services in their domain packages
-- LLM and tool access through [`vira/agent_runtime/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/agent_runtime/) and `service.tool`
-- Authentication and SQLite access in [`vira/auth/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/auth/)
+- LLM and tool access through [`vira/agent/runtime/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/agent/runtime/) and `service.tool`
+- Authentication and SQLite access in [`vira/identity/auth/`](https://github.com/Vishalsng112/VIRA/tree/main/vira/identity/auth/)
 - SQLite-backed conversations, messages, agent runs, scoped memories, agent
   definitions, tool-call audits, and outbox events
 

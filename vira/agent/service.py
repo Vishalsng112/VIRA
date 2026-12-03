@@ -5,33 +5,33 @@ import os
 import sys
 from pathlib import Path
 from loguru import logger
-from vira.agent_orchestration.mailbox import AgentMailbox
-from vira.agent_orchestration.message_bus import AgentMessageBus
+from vira.agent.orchestration.mailbox import AgentMailbox
+from vira.agent.orchestration.message_bus import AgentMessageBus
 from vira.sdk import Capability, Manifest, ServiceComponent
-from vira.agent_orchestration.workflow import WorkflowEngine
-from vira.kernel.agents import AgentPlane, AgentScheduler
+from vira.agent.orchestration.workflow import WorkflowEngine
+from vira.agent.plane import AgentPlane, AgentScheduler
 from vira.agent.proactive import ProactiveScheduler
 from vira.agent import versioning
 from vira.agent.conversational_agent import ConversationalAgent
-from vira.agent.definitions import (
+from vira.agent.profiles.loader import (
     load_definitions,
     merge_agent_sources,
     profile_expose_config,
     selectable_profiles,
 )
-from vira.agent_runtime.runtime import AgentRuntime
-from vira.memory.manager import MemoryManager
-from vira.llm.manager import LLMManager
-from vira.tooling.executor import ToolExecutor
-from vira.tooling.registry import ToolRegistry
-from vira.mcp.connection import MCPServerConnection
-from vira.tooling import ToolPermission
-from vira.sandbox import SandboxManager
-from vira.sandbox import SandboxPolicy
+from vira.agent.runtime.runtime import AgentRuntime
+from vira.knowledge.memory.manager import MemoryManager
+from vira.integrations.llm.manager import LLMManager
+from vira.tools.core.executor import ToolExecutor
+from vira.tools.core.registry import ToolRegistry
+from vira.tools.mcp.connection import MCPServerConnection
+from vira.tools import ToolPermission
+from vira.execution.sandbox import SandboxManager
+from vira.execution.sandbox import SandboxPolicy
 
 from vira.knowledge.event_bridge import KnowledgeEventBridge
-from vira.auth import database
-from vira.mcp import store as mcp_store
+from vira.identity.auth import database
+from vira.tools.mcp import store as mcp_store
 
 try:
     from mcp import ClientSession
@@ -131,7 +131,7 @@ class AgentService(ServiceComponent):
                 readonly_mounts=sandbox_config.get("readonly_mounts") or [],
                 workspace_root=self._config_manager.get("workspace.root"),
             )
-            from vira.tooling.servers.sandbox.manager import (
+            from vira.tools.packs.sandbox.manager import (
                 configure_sandbox_manager,
             )
             configure_sandbox_manager(sandbox_manager)
@@ -188,7 +188,7 @@ class AgentService(ServiceComponent):
                     command = database_mcp.get("command") or [
                         sys.executable,
                         "-m",
-                        "vira.mcp.servers.database.server",
+                        "vira.tools.mcp.servers.database.server",
                     ]
                     args = list(database_mcp.get("args") or [])
                     if isinstance(command, list):
@@ -235,7 +235,7 @@ class AgentService(ServiceComponent):
             # Enable only generated tools that were explicitly approved and
             # enabled by an administrator. Drafts never execute.
             try:
-                from vira.generated.service import sync_registry
+                from vira.integrations.generated.service import sync_registry
                 generated_tools = sync_registry(self.tool_registry)
                 if generated_tools:
                     logger.info("Enabled generated tools: {}", generated_tools)
@@ -271,7 +271,7 @@ class AgentService(ServiceComponent):
                         if not provider_name:
                             continue
                         # Create provider using factory
-                        from vira.llm.factory import create_provider
+                        from vira.integrations.llm.factory import create_provider
                         provider = create_provider(model_cfg)
                         # Register provider with the models it supports (list or single)
                         # Actually, we want to map the logical model name (e.g., "gpt-4") to the provider.
@@ -300,7 +300,7 @@ class AgentService(ServiceComponent):
 
             # Create the supervised agent plane.
             if self._supervisor is None:
-                from vira.kernel.supervisor import ComponentSupervisor
+                from vira.platform.kernel.supervisor import ComponentSupervisor
                 self._supervisor = ComponentSupervisor()
             self.plane = AgentPlane(
                 self._supervisor,
@@ -692,7 +692,7 @@ class AgentService(ServiceComponent):
         }
 
     def _metadata(self, record):
-        from vira.agent_orchestration.types import AgentMetadata, AgentState
+        from vira.agent.orchestration.types import AgentMetadata, AgentState
         import time
         state = getattr(record.agent, "state", AgentState.INITIALIZED)
         if not isinstance(state, AgentState):
@@ -748,7 +748,7 @@ class AgentService(ServiceComponent):
         return self.plane.set_enabled(agent_id, enabled)
 
     async def find_by_capability(self, capability_name):
-        from vira.agent_orchestration.types import AgentMetadata
+        from vira.agent.orchestration.types import AgentMetadata
         return [self._metadata(record)
                 for record in self.plane.directory.records()
                 if any(getattr(cap, "name", cap) == capability_name

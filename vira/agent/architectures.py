@@ -49,7 +49,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from loguru import logger
 
-from vira.agent.base import TaskRequest, TaskResult
+from vira.agent.agent import TaskRequest, TaskResult
 from vira.agent.llm_agent import LLMAgent
 
 

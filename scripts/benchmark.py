@@ -7,7 +7,7 @@ Two complementary modes:
   scenarios for device questions, database questions, RAG, web failure
   recovery, repeated calls, parallel calls and unknown tools. This is the
   baseline recorded in ``docs/dev/benchmarks/tool-use.md`` and it also runs in
-  CI through ``vira/tests/test_benchmark.py``.
+  CI through ``vira/tests/agent/test_benchmark.py``.
 * **Live (``--url`` + credentials).** Sends representative questions to a
   running VIRA server and records which tools the agent actually called and
   whether the answer arrived. Use this to measure the 9/10 first-run target on
@@ -217,7 +217,7 @@ def render_markdown(offline: List[Any], live: List[Dict[str, Any]],
         "",
         "```bash",
         "python3 scripts/benchmark.py --offline",
-        "python3 -m unittest vira.tests.test_benchmark -v",
+        "python3 -m unittest vira.tests.agent.test_benchmark -v",
         "```",
         "",
     ]

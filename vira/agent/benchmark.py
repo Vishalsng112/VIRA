@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
 from vira.agent.native_loop import NativeLoop, NativeLoopConfig
-from vira.llm.base import ChatResponse, ToolCall
+from vira.integrations.llm.contracts import ChatResponse, ToolCall
 
 
 def _spec(name: str, description: str, props: Optional[Dict[str, Any]] = None,

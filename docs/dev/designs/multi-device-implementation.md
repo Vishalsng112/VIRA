@@ -28,7 +28,7 @@ the same allow-list, deduplication and retention.
 
 FR-ID-01..07, FR-DEV-01..08, FR-EVT-01..08 and 10, FR-APP-01..03, NFR-SEC-01/02/04,
 NFR-REL-01, NFR-OBS-01, NFR-COMP-01 map to the tests in
-`vira/tests/test_multi_device.py` (46 tests).
+`vira/tests/devices/test_multi_device.py` (46 tests).
 
 ## Not implemented / known limits
 
@@ -44,6 +44,6 @@ NFR-REL-01, NFR-OBS-01, NFR-COMP-01 map to the tests in
 ## Operating notes
 
 * After upgrading, existing users are kept (all are `admin`); each gets a `public_id`. Run once; migrations are idempotent.
-* Create users: `POST /api/v1/admin/users`. Enrol a laptop: `python -m vira.clients.endpoint_agent enroll --server http://HOST:8000 --username alice`, or use the Flutter companion in `client/` (VIRA Link) on Android, iOS, web, Linux or Windows.
+* Create users: `POST /api/v1/admin/users`. Enrol a laptop: `python -m vira.devices.clients.endpoint_agent enroll --server http://HOST:8000 --username alice`, or use the Flutter companion in `client/` (VIRA Link) on Android, iOS, web, Linux or Windows.
 * Set `auth.secret_key` and serve behind TLS before exposing remote devices.
-* Run tests: `python -m unittest vira.tests.test_multi_device -v`.
+* Run tests: `python -m unittest vira.tests.devices.test_multi_device -v`.

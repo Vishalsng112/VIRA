@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from vira.kernel.events import ContractRegistry, Event, EventBus, EventContract  # noqa: E402
-from vira.kernel.policy import AllowAllEventAuthorizer  # noqa: E402
+from vira.platform.events import ContractRegistry, Event, EventBus, EventContract  # noqa: E402
+from vira.platform.kernel.policy import AllowAllEventAuthorizer  # noqa: E402
 
 
 async def bench(events: int, subscribers: int) -> Dict[str, Any]:

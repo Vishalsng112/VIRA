@@ -10,11 +10,12 @@ from loguru import logger
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from vira.auth import database
+from vira.identity.auth import database
 from vira.api.deps import build_auth_dependencies, install_error_handling
 from vira.api.streams import stream_manager
-from vira.kernel import Event, KernelHost
-from vira.ratelimit import RateLimitMiddleware
+from vira.platform.kernel import Event
+from vira.api.kernel_host import KernelHost
+from vira.platform.ratelimit import RateLimitMiddleware
 from vira.security.auth_secret import is_weak_secret
 from vira.security.http import OriginProtectionMiddleware, SecurityHeadersMiddleware
 
@@ -156,6 +157,6 @@ def create_app(kernel: KernelHost) -> FastAPI:
     plugin_manager = getattr(kernel, "plugin_manager", None)
     for plugin_id, plugin_router in (plugin_manager.collect_routers() if plugin_manager else []):
         app.include_router(plugin_router, prefix=f"/api/v1/ext/{plugin_id}")
-    from .routes_kernel import build_kernel_router
+    from vira.api.routes.kernel import build_kernel_router
     app.include_router(build_kernel_router(kernel, auth_deps["require_admin"]))
     return app

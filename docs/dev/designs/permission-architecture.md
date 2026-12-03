@@ -327,7 +327,7 @@ that replaces it**; no compatibility shims remain.
 - Roles grant capabilities; agent policies are subsets.
 - Add `policy:` to agent config and markdown profiles.
 - Delete:
-  - `vira/tooling/policy.py` `ToolPolicy` authorization (`allow`/`deny`);
+  - `vira/tools/core/policy.py` `ToolPolicy` authorization (`allow`/`deny`);
   - `AgentDefinition.permissions` and inline markdown `permissions`;
   - `agent.tools.allow/deny` as authorization.
 - Keep `expose`/pinned as visibility only.

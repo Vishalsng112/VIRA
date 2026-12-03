@@ -8,8 +8,8 @@ from datetime import date
 
 from fastapi import APIRouter
 
-from vira.plugins.api import Plugin
-from vira.tooling import BaseTool, StrictModel, ToolContext
+from vira.sdk import Plugin
+from vira.tools import BaseTool, StrictModel, ToolContext
 
 
 def _today() -> str:

@@ -15,7 +15,7 @@ kernel:
   name: VIRA
   checkpoint_dir: ./data/checkpoints
   logs_dir: ./data/logs
-  plugins_dir: ./vira/plugins
+  plugins_dir: ./vira/integrations/plugins
 
 # ---------------------------------------------------------------------------
 # Authentication and sessions
@@ -37,7 +37,7 @@ auth:
 #
 # The server never assumes that the address used to open the dashboard is
 # reachable from another device. Providers resolve the address used by pairing
-# QR codes and clients. Add new providers in vira/access/providers.py.
+# QR codes and clients. Add new providers in vira/devices/access/providers.py.
 #
 # provider:
 #   cloudflare -> Cloudflare named tunnel (falls back to LAN with a warning)
@@ -582,9 +582,9 @@ knowledge:
 # Local and MCP tools
 # ---------------------------------------------------------------------------
 mcp_server:
-  # Built-in web tools are registered in-process from vira.tooling.servers.web.
+  # Built-in web tools are registered in-process from vira.tools.packs.web.
   # Set command to connect an external MCP server instead of the built-in pack.
-  # command: ["python", "-m", "vira.mcp.servers.web.server"]
+  # command: ["python", "-m", "vira.tools.mcp.servers.web.server"]
   permissions: ["read", "write", "execute"]
 
 database_mcp:
@@ -593,7 +593,7 @@ database_mcp:
   # single-user MCP deployment that sets VIRA_CALLER_USER_ID in the server env.
   enabled: false
   # Omit command to use the running Python interpreter.
-  # command: ["python", "-m", "vira.mcp.servers.database.server"]
+  # command: ["python", "-m", "vira.tools.mcp.servers.database.server"]
   permissions: ["read", "execute"]
 
 # ---------------------------------------------------------------------------
@@ -638,7 +638,7 @@ llm:
 # ---------------------------------------------------------------------------
 agents:
   - name: Chatbot
-    module: vira.agent.Agents.chat_agent
+    module: vira.agent.builtin.chat_agent
     class: ChatAgent
     agent_id: chatbot
     enabled: true
@@ -691,7 +691,7 @@ agents:
 
   # Deterministic background steward. Schedule it, or run it by agent_id.
   - name: Curator
-    module: vira.agent.Agents.curator_agent
+    module: vira.agent.builtin.curator_agent
     class: CuratorAgent
     agent_id: curator
     enabled: true

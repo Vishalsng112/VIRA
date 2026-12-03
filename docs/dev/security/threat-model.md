@@ -87,7 +87,7 @@ limit the blast radius; they do not make the model trustworthy.
 **Verify**
 
 ```bash
-python3 -m unittest vira.tests.test_security_phase3 vira.tests.test_database_query -v
+python3 -m unittest vira.tests.security.test_security_phase3 vira.tests.tools.test_database_query -v
 ```
 
 ### 2. Cross-user data access
@@ -112,7 +112,7 @@ memories (`user_id IS NULL`) are visible to all active users by design.
 **Verify**
 
 ```bash
-python3 -m unittest vira.tests.test_security_phase3 vira.tests.test_multi_device -v
+python3 -m unittest vira.tests.security.test_security_phase3 vira.tests.devices.test_multi_device -v
 ```
 
 ### 3. Device credential leakage
@@ -135,7 +135,7 @@ is revoked. Use TLS and device disk protection.
 **Verify**
 
 ```bash
-python3 -m unittest vira.tests.test_multi_device -v
+python3 -m unittest vira.tests.devices.test_multi_device -v
 python3 -m vira doctor
 ```
 
@@ -163,7 +163,7 @@ model's hidden intent.
 **Verify**
 
 ```bash
-python3 -m unittest vira.tests.test_security_phase3.ApprovalTests -v
+python3 -m unittest vira.tests.security.test_security_phase3.ApprovalTests -v
 ```
 
 ### 4b. Generated tools and agents
@@ -207,7 +207,7 @@ still act within them. Install only code you trust.
 **Verify**
 
 ```bash
-python3 -m unittest vira.tests.test_p4 -v
+python3 -m unittest vira.tests.integrations.test_p4 -v
 ```
 
 ### 6. Backup and key loss
@@ -233,7 +233,7 @@ key **separately** from the database.
 
 ```bash
 python3 scripts/backup_drill.py --json
-python3 -m unittest vira.tests.test_backup_drill -v
+python3 -m unittest vira.tests.operations.test_backup_drill -v
 ```
 
 ### 7. Audit tampering and data leakage in exports
@@ -257,7 +257,7 @@ deployments.
 **Verify**
 
 ```bash
-python3 -m unittest vira.tests.test_security_phase3.AuditExportApiTests -v
+python3 -m unittest vira.tests.security.test_security_phase3.AuditExportApiTests -v
 ```
 
 ### 8. Container escape and host sensing
@@ -282,7 +282,7 @@ Phone/desktop signals come from VIRA Link, not from the server container.
 
 ```bash
 docker compose config | grep -E 'privileged|cap_drop|read_only|no-new-privileges|docker.sock'
-python3 -m unittest vira.tests.test_sandbox -v
+python3 -m unittest vira.tests.execution.test_sandbox -v
 ```
 
 ## Disclosure

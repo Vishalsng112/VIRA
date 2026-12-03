@@ -84,7 +84,7 @@ def _profiles() -> List[str]:
 
 def collect() -> Dict[str, Any]:
     # Import lazily so --help stays cheap.
-    from vira.kernel.host import KernelHost
+    from vira.api.kernel_host import KernelHost
 
     host = KernelHost()
     host._register_core_modules()
@@ -355,12 +355,12 @@ python3 scripts/framework_map.py --check    # CI: fail when stale
 |---|---|---|
 | Clients | Browser UI, Flutter device app, external MCP/HTTP clients | `vira/web/static/`, `client/` |
 | HTTP edge | Versioned API, HTML pages, liveness, chat run polling/streams | `vira/api/` |
-| Kernel control | Supervisor, event bus, policy, scheduler, state, metrics | `vira/kernel/` |
-| Services | Tool, memory, knowledge, RAG, insights, workflow, jobs, agent runtime | `vira/*/component.py`, `vira/tooling/service.py` |
-| Tool providers | `web`, `workspace`, `runtime`, `database`, `vira` tool packs | `vira/tooling/servers/` |
-| Agent plane | Agent directory, router, scheduler and per-agent components | `vira/kernel/agents/` |
-| Agent runtime | LLM calls, tool execution, memory, history, cancellation | `vira/agent_runtime/` |
-| State | SQLite, workspaces, checkpoints, external LLM providers | `vira/auth/database.py`, `data/` |
+| Kernel control | Supervisor, event bus, policy, scheduler, state, metrics | `vira/platform/kernel/` |
+| Services | Tool, memory, knowledge, RAG, insights, workflow, jobs, agent runtime | `vira/*/component.py`, `vira/tools/core/service.py` |
+| Tool providers | `web`, `workspace`, `runtime`, `database`, `vira` tool packs | `vira/tools/packs/` |
+| Agent plane | Agent directory, router, scheduler and per-agent components | `vira/agent/plane/` |
+| Agent runtime | LLM calls, tool execution, memory, history, cancellation | `vira/agent/runtime/` |
+| State | SQLite, workspaces, checkpoints, external LLM providers | `vira/identity/auth/database.py`, `data/` |
 
 The supervisor is the only owner of lifecycle. Chat, schedules, plugins and the
 API all reach agents through the same plane; nothing bypasses it.

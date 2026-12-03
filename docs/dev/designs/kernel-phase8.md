@@ -13,12 +13,12 @@ per-component quotas, bounded stops, audit review and a CI performance gate.
 
 | File | Responsibility |
 |---|---|
-| `vira/kernel/scope.py` | Parent/child cancellation tree and task quotas |
-| `vira/kernel/supervisor.py` | Per-component scopes cancelled on stop/rollback |
-| `vira/kernel/controller.py` | `audit`, `review` and `recover_interrupted` |
+| `vira/platform/kernel/scope.py` | Parent/child cancellation tree and task quotas |
+| `vira/platform/kernel/supervisor.py` | Per-component scopes cancelled on stop/rollback |
+| `vira/platform/kernel/controller.py` | `audit`, `review` and `recover_interrupted` |
 | `scripts/kernel_perf_gate.py` | Event, index, routing-swap and boot budgets |
-| `vira/tests/test_kernel_hardening.py` | Cancellation, quota, queue, slow-subscriber and audit tests |
-| `vira/tests/test_kernel_perf_gate.py` | Deterministic smoke test for the gate |
+| `vira/tests/platform/test_kernel_hardening.py` | Cancellation, quota, queue, slow-subscriber and audit tests |
+| `vira/tests/platform/test_kernel_perf_gate.py` | Deterministic smoke test for the gate |
 | `.github/workflows/tests.yml` | Runs the performance gate in CI |
 
 ## Cancellation trees
@@ -41,7 +41,7 @@ await ctx.scope.cancel(timeout=5)
 
 ## Failure injection
 
-`vira/tests/test_kernel_hardening.py` covers:
+`vira/tests/platform/test_kernel_hardening.py` covers:
 
 - cancellation cascading through three scope levels
 - quota rejection

@@ -185,7 +185,7 @@ Built-in specialist definitions now include:
 
 ```bash
 python3 scripts/evaluate.py --write
-python3 -m unittest vira.tests.test_phase5 -v
+python3 -m unittest vira.tests.evaluation.test_phase5 -v
 ```
 
 The report includes tool-selection top-1/top-3, task completion, memory

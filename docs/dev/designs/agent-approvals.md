@@ -46,7 +46,7 @@ When the model requests `workspace.write_file` for `src/app.py`, the run must:
 - `find_approved()` — consumes one matching approved request;
 - `agent_approvals` in SQLite and PostgreSQL.
 
-`vira/tooling/executor.py` checks `approval_reason()` and returns
+`vira/tools/core/executor.py` checks `approval_reason()` and returns
 `APPROVAL_REQUIRED: ...` as a tool result when no approved request exists.
 
 The gaps are:
@@ -174,7 +174,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_runs_approval ON agent_runs(approval_id);
 
 The `agent_approvals` row is the source of truth; `approval_id` is a pointer for
 the run API and the UI. PostgreSQL gets the same columns in
-`vira/db/postgres_schema.sql`, plus idempotent `ALTER TABLE ... ADD COLUMN IF NOT
+`vira/identity/auth/postgres_schema.sql`, plus idempotent `ALTER TABLE ... ADD COLUMN IF NOT
 EXISTS` for existing installations.
 
 No new approval table is needed.
@@ -448,16 +448,16 @@ global policy.
 
 | Area | File |
 |---|---|
-| Decision model | `vira/agent/definitions.py`, `vira/agent/llm_agent.py` |
+| Decision model | `vira/agent/profiles/loader.py`, `vira/agent/llm_agent.py` |
 | Loops | `vira/agent/native_loop.py`, `vira/agent/loop.py` |
-| Runtime | `vira/agent_runtime/runtime.py` |
-| Executor | `vira/tooling/executor.py` |
+| Runtime | `vira/agent/runtime/runtime.py` |
+| Executor | `vira/tools/core/executor.py` |
 | Approvals | `vira/security/approvals.py` |
-| Runs/schema | `vira/auth/database.py`, `vira/auth/migrations.py`, `vira/db/postgres_schema.sql` |
-| API | `vira/api/routes_approvals.py` (if a run filter is needed), `vira/api/app.py` |
+| Runs/schema | `vira/identity/auth/database.py`, `vira/identity/auth/migrations.py`, `vira/identity/auth/postgres_schema.sql` |
+| API | `vira/api/routes/approvals.py` (if a run filter is needed), `vira/api/app.py` |
 | UI | `vira/web/frontend/src/pages/ChatPage.tsx`, `vira/web/static/style.css` |
 | Config/docs | `config.yaml`, `docs/reference/configuration.md`, `docs/user/security.md` |
-| Tests | `vira/tests/test_agent_approvals.py`, extend loop/chat tests |
+| Tests | `vira/tests/agent/test_agent_approvals.py`, extend loop/chat tests |
 
 ## 17. Out of scope
 

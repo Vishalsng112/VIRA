@@ -7,13 +7,13 @@ backend. Both backends must expose the same tables and columns.
 
 ## One schema path
 
-- `vira/auth/schema.py` owns the **SQLite baseline**: users, sessions, audit,
+- `vira/identity/auth/schema.py` owns the **SQLite baseline**: users, sessions, audit,
   conversations, messages, runs, definitions and outbox tables.
-- `vira/auth/migrations.py` owns every later change. The baseline itself is
+- `vira/identity/auth/migrations.py` owns every later change. The baseline itself is
   migration `000`; later tables and columns are numbered migrations.
 - `database.init_db()` no longer creates tables directly. It prepares legacy
   session state, applies migrations and seeds event schemas.
-- `vira/db/postgres_schema.sql` is the complete PostgreSQL schema. Idempotent
+- `vira/identity/auth/postgres_schema.sql` is the complete PostgreSQL schema. Idempotent
   `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statements bring existing
   PostgreSQL installs forward.
 - Domain stores do not own DDL. Household and notebook tables are migration
@@ -21,16 +21,16 @@ backend. Both backends must expose the same tables and columns.
 
 ## Adding a schema change
 
-1. Add a numbered migration in `vira/auth/migrations.py`.
-2. Update `vira/db/postgres_schema.sql` with the column/table and an idempotent
+1. Add a numbered migration in `vira/identity/auth/migrations.py`.
+2. Update `vira/identity/auth/postgres_schema.sql` with the column/table and an idempotent
    `ALTER` when needed.
-3. Do **not** edit `vira/auth/schema.py` for new features; it is the frozen
+3. Do **not** edit `vira/identity/auth/schema.py` for new features; it is the frozen
    baseline.
 4. Run the storage tests. They fail when SQLite, the upgraded path or
    PostgreSQL columns drift.
 
 ```bash
-python3 -m pytest vira/tests/test_storage_migrations.py -q
+python3 -m pytest vira/tests/identity/test_storage_migrations.py -q
 ```
 
 ## Version and verification

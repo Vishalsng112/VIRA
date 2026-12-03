@@ -30,7 +30,7 @@
         {
           "name": "device_battery",
           "passed": true,
-          "detail": "expected vira.context; got vira.context, database.account_summary, vira.insights",
+          "detail": "expected vira.context; got vira.context, database.account_summary, vira.devices.insights",
           "metrics": {
             "top1": true,
             "top3": true
@@ -39,7 +39,7 @@
         {
           "name": "device_health",
           "passed": true,
-          "detail": "expected vira.context; got vira.context, vira.insights, database.account_summary",
+          "detail": "expected vira.context; got vira.context, vira.devices.insights, database.account_summary",
           "metrics": {
             "top1": true,
             "top3": true
@@ -48,7 +48,7 @@
         {
           "name": "device_list",
           "passed": true,
-          "detail": "expected vira.context; got vira.context, vira.insights, database.schema",
+          "detail": "expected vira.context; got vira.context, vira.devices.insights, database.schema",
           "metrics": {
             "top1": true,
             "top3": true
@@ -57,7 +57,7 @@
         {
           "name": "device_consent",
           "passed": true,
-          "detail": "expected vira.context; got vira.context, database.account_summary, vira.insights",
+          "detail": "expected vira.context; got vira.context, database.account_summary, vira.devices.insights",
           "metrics": {
             "top1": true,
             "top3": true
@@ -75,7 +75,7 @@
         {
           "name": "screen_time",
           "passed": true,
-          "detail": "expected vira.insights; got vira.insights, runtime.run",
+          "detail": "expected vira.devices.insights; got vira.devices.insights, runtime.run",
           "metrics": {
             "top1": true,
             "top3": true
@@ -84,7 +84,7 @@
         {
           "name": "social_time",
           "passed": true,
-          "detail": "expected vira.insights; got vira.insights, runtime.run, workspace.glob",
+          "detail": "expected vira.devices.insights; got vira.devices.insights, runtime.run, workspace.glob",
           "metrics": {
             "top1": true,
             "top3": true
@@ -93,7 +93,7 @@
         {
           "name": "focus_summary",
           "passed": true,
-          "detail": "expected vira.insights; got vira.insights, workspace.glob, database.account_summary",
+          "detail": "expected vira.devices.insights; got vira.devices.insights, workspace.glob, database.account_summary",
           "metrics": {
             "top1": true,
             "top3": true
@@ -111,7 +111,7 @@
         {
           "name": "table_columns",
           "passed": true,
-          "detail": "expected database.schema; got database.schema, vira.context, vira.insights",
+          "detail": "expected database.schema; got database.schema, vira.context, vira.devices.insights",
           "metrics": {
             "top1": true,
             "top3": true
@@ -138,7 +138,7 @@
         {
           "name": "account_summary",
           "passed": true,
-          "detail": "expected database.account_summary; got database.account_summary, vira.insights, vira.context",
+          "detail": "expected database.account_summary; got database.account_summary, vira.devices.insights, vira.context",
           "metrics": {
             "top1": true,
             "top3": true
@@ -210,7 +210,7 @@
         {
           "name": "run_tests",
           "passed": true,
-          "detail": "expected workspace.sandbox; got workspace.sandbox, runtime.run, vira.insights",
+          "detail": "expected workspace.sandbox; got workspace.sandbox, runtime.run, vira.devices.insights",
           "metrics": {
             "top1": true,
             "top3": true
@@ -228,7 +228,7 @@
         {
           "name": "install_package",
           "passed": true,
-          "detail": "expected workspace.sandbox; got workspace.sandbox, vira.insights, runtime.run",
+          "detail": "expected workspace.sandbox; got workspace.sandbox, vira.devices.insights, runtime.run",
           "metrics": {
             "top1": true,
             "top3": true
@@ -246,7 +246,7 @@
         {
           "name": "disk_usage",
           "passed": true,
-          "detail": "expected runtime.run; got runtime.run, vira.insights, database.account_summary",
+          "detail": "expected runtime.run; got runtime.run, vira.devices.insights, database.account_summary",
           "metrics": {
             "top1": true,
             "top3": true
@@ -309,7 +309,7 @@
         {
           "name": "research_topic",
           "passed": true,
-          "detail": "expected web.research; got web.research, vira.insights, vira.rag_search",
+          "detail": "expected web.research; got web.research, vira.devices.insights, vira.rag_search",
           "metrics": {
             "top1": true,
             "top3": true
@@ -432,7 +432,7 @@
           "metrics": {
             "category": "device",
             "tool_calls": [
-              "vira.insights"
+              "vira.devices.insights"
             ],
             "steps": 1
           }
@@ -564,8 +564,8 @@
           "metrics": {
             "category": "robustness",
             "tool_calls": [
-              "vira.insights",
-              "vira.insights"
+              "vira.devices.insights",
+              "vira.devices.insights"
             ],
             "steps": 3
           }
@@ -577,8 +577,8 @@
           "metrics": {
             "category": "robustness",
             "tool_calls": [
-              "vira.insights",
-              "vira.insights"
+              "vira.devices.insights",
+              "vira.devices.insights"
             ],
             "steps": 2
           }
@@ -590,7 +590,7 @@
           "metrics": {
             "category": "robustness",
             "tool_calls": [
-              "vira.insights"
+              "vira.devices.insights"
             ],
             "steps": 2
           }

@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional, Tuple
 
-from vira.auth import database
+from vira.identity.auth import database
 
 KNOWLEDGE_WRITTEN = "knowledge.written"
 KNOWLEDGE_SUPERSEDED = "knowledge.superseded"

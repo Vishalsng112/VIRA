@@ -38,10 +38,10 @@ This manual is for people who **build, extend or operate VIRA from source**.
 | Path | Purpose |
 |---|---|
 | `vira/` | Python kernel, agents, tools, sensors, API, storage |
-| `vira/kernel/` | Event bus, dispatcher, scheduler, state, config, security |
+| `vira/platform/kernel/` | Event bus, dispatcher, scheduler, state, config, security |
 | `vira/api/` | FastAPI application and route modules |
 | `vira/agent/` | Agent loop, tool-call parsing, lessons, sub-agent definitions |
-| `vira/plugins/` | Plugin discovery and SDK runtime |
+| `vira/integrations/plugins/` | Plugin discovery and SDK runtime |
 | `client/` | Flutter VIRA Link application |
 | `scripts/` | Installers, backup and restore helpers |
 | `docs/` | This documentation site |

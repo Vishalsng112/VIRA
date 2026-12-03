@@ -10,7 +10,7 @@ import math
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from vira.memory.embeddings import tokens
+from vira.knowledge.memory.embeddings import tokens
 
 from .policy import READ_SCOPE_WEIGHT, SCOPE_PRECEDENCE
 

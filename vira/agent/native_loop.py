@@ -8,7 +8,7 @@ tool calls as JSON prose, and independent read-only calls can run concurrently.
 Small local models still get guard rails: duplicate-call detection, errors fed
 back as tool results, a hard step budget, a forced final answer, and context
 compaction for 8k windows. If the provider or model cannot accept native tools,
-:class:`~vira.llm.base.NativeToolsUnavailable` is raised for the caller to
+:class:`~vira.integrations.llm.contracts.NativeToolsUnavailable` is raised for the caller to
 surface.
 """
 from __future__ import annotations
@@ -36,16 +36,16 @@ from vira.agent.compaction import (
     summarize,
     total_chars,
 )
-from vira.agent.toolcalls import clip, split_reasoning
+from vira.agent.tooling.toolcalls import clip, split_reasoning
 from vira.agent.untrusted import looks_injecting, wrap
 from vira.agent.verification import (
     evaluate as evaluate_verification,
     evidence_for,
     is_mutation,
 )
-from vira.llm.base import ChatResponse, NativeToolsUnavailable, ToolCall
-from vira.tooling import context as tool_context
-from vira.agent_runtime import cancellation
+from vira.integrations.llm.contracts import ChatResponse, NativeToolsUnavailable, ToolCall
+from vira.tools.core import context as tool_context
+from vira.agent.runtime import cancellation
 
 ExtraTool = Callable[[Dict[str, Any]], Awaitable[str]]
 ProgressCallback = Callable[[Dict[str, Any]], None]

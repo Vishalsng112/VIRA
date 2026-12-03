@@ -95,7 +95,7 @@ The API process is stateless apart from the shared database. Run one or more
 workers:
 
 ```bash
-python -m vira.worker --interval 5
+python -m vira.operations.worker --interval 5
 ```
 
 Durable jobs are claimed atomically, so multiple workers can run safely.

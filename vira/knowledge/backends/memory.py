@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from vira.memory.embeddings import cosine_any, get_embedding_provider
-from vira.rag.service import chunk_text
+from vira.knowledge.memory.embeddings import cosine_any, get_embedding_provider
+from vira.knowledge.rag.service import chunk_text
 
 from .. import ranking
 from ..cache import InProcessTtlCache

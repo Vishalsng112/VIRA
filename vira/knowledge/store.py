@@ -18,9 +18,9 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from vira.auth import database
-from vira.memory.embeddings import cosine_any, get_embedding_provider
-from vira.rag.service import chunk_text
+from vira.identity.auth import database
+from vira.knowledge.memory.embeddings import cosine_any, get_embedding_provider
+from vira.knowledge.rag.service import chunk_text
 
 from . import events, ranking
 from .cache import NullCache

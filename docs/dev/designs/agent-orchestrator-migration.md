@@ -74,7 +74,7 @@ router and every agent component.
 
 ## Tests
 
-`vira/tests/test_kernel_host.py` now covers the live path:
+`vira/tests/platform/test_kernel_host.py` now covers the live path:
 
 - host boot creates the supervised plane and router;
 - the orchestrator's `registry` and `runtime_scheduler` are the plane's;

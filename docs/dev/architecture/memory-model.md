@@ -21,7 +21,7 @@ system knows.
 `MemoryManager` requires a user id; system facts belong in knowledge, not in
 `memories.user_id IS NULL`.
 
-Supported memory kinds are defined in `vira/memory/types.py`:
+Supported memory kinds are defined in `vira/core/memory_types.py`:
 
 `long_term`, `short_term`, `preference`, `fact`, `episode`, `lesson`, `task`,
 `summary`, `system`.

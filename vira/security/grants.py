@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 from typing import Any, Dict, Iterable, List, Optional
 
-from vira.auth import database
+from vira.identity.auth import database
 
 TEMPORAL_SCOPES = ("call", "run", "conversation", "project", "persistent")
 

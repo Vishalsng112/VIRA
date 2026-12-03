@@ -4,7 +4,7 @@ from __future__ import annotations
 _NAMES = {
     "ConfigManager": ".config",
     "ContextManager": ".context",
-    "MetricsManager": ".metrics",
+    "MetricsManager": ".observability.metrics",
     "OutboxPublisher": ".outbox",
     "Scheduler": ".scheduler",
     "StateManager": ".state",

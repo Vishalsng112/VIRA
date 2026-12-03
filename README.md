@@ -189,7 +189,7 @@ start VIRA with:
 VIRA_DATABASE_URL=postgresql://vira:password@localhost/vira python run.py
 ```
 
-The schema is applied automatically (`vira/db/postgres_schema.sql`). Validate
+The schema is applied automatically (`vira/identity/auth/postgres_schema.sql`). Validate
 the deployment against a real PostgreSQL instance before production use.
 
 ### Background worker
@@ -197,8 +197,8 @@ the deployment against a real PostgreSQL instance before production use.
 Retention, insight rollups and database backups run in a separate durable worker:
 
 ```bash
-python -m vira.worker --once      # one batch
-python -m vira.worker             # keep running
+python -m vira.operations.worker --once      # one batch
+python -m vira.operations.worker             # keep running
 ```
 
 Jobs are stored in the database and survive restarts.
@@ -353,17 +353,36 @@ Everything is exposed through the authenticated API and dashboard.
 ## Project layout
 
 ```text
-vira/kernel/                host, supervisor, event plane, policy, control plane
+vira/platform/kernel/       supervisor, event plane, policy and control plane
+vira/platform/ports/        stable platform contract re-exports
+vira/platform/ratelimit.py  HTTP rate limiting
+vira/api/kernel_host.py     process composition root and kernel boot
 vira/sdk/                   component, capability and plugin SDK
-vira/sensors/               system, hardware, process, network, workspace, activity
 vira/agent/                 BaseAgent, native loop, definitions and agent service
-vira/agent_orchestration/   workflow engine and durable workflow store
-vira/llm/                   Ollama, OpenAI and Anthropic adapters
-vira/memory/                conversations, scoped memory, context assembly
-vira/tooling/               tool contract, service, catalog, policies and domain packs
-vira/mcp/servers/           deployable domain MCP servers
+vira/agent/orchestration/   workflow engine and durable workflow store
+vira/integrations/llm/      Ollama, OpenAI and Anthropic adapters
+vira/integrations/plugins/  plugin host, loader and SDK runtime
+vira/integrations/generated/ approval-gated generated tools/agents
+vira/integrations/updates/  update checks and release metadata
+vira/operations/            durable jobs, backups, alerts and the background worker
+vira/knowledge/             scoped knowledge store, ranking and consolidation
+vira/knowledge/memory/      conversations, scoped memory, context assembly
+vira/knowledge/rag/         uploaded documents, chunking and retrieval
+vira/execution/             sandboxes, durable workspaces and object storage
+vira/tools/               tool contract, service, catalog, policies and domain packs
+vira/tools/mcp/servers/           deployable domain MCP servers
 vira/api/                   app bootstrap and route-provider components
-vira/auth/  vira/devices/   users, sessions, credentials, access grants
+vira/api/routes/            HTTP route modules grouped by domain
+vira/cli/                   doctor, setup check and config migration commands
+vira/identity/              auth, organizations and family households
+vira/security/secrets.py     encryption at rest and secret helpers
+vira/api/account_data.py    per-user export and deletion
+vira/devices/core/          device registration, credentials, consent and ingestion
+vira/devices/sensors/       system, hardware, process, network and activity sensors
+vira/devices/push/          Firebase Cloud Messaging delivery
+vira/devices/clients/       reference endpoint client
+vira/devices/access/        LAN, Tailscale and Cloudflare access providers
+vira/devices/insights/      device insight generation
 vira/web/static/            dashboard and chat pages
 client/                     VIRA Link device companion (Flutter)
 config.yaml                 runtime configuration

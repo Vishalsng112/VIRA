@@ -1,5 +1,5 @@
 """Public manifest types for components, tools and route providers."""
-from vira.kernel.manifest import (
+from vira.core.component_manifest import (
     Capability,
     Manifest,
     ManifestError,

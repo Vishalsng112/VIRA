@@ -1,13 +1,20 @@
-"""Device domain: registration, credentials, access grants, event ingestion."""
-from .policy import EventPolicy
-from .service import DeviceService
-from .ingestion import EventIngestionService
-from .local_device import LocalDeviceManager, LocalDeviceDispatcher
+"""Device domain: registration, credentials, access grants and event ingestion.
+
+The concrete device core lives in :mod:`vira.devices.core`; sensors, push,
+clients, access providers and insights are sibling subpackages.
+"""
+from .core import (
+    DeviceService,
+    EventIngestionService,
+    EventPolicy,
+    LocalDeviceDispatcher,
+    LocalDeviceManager,
+)
 
 __all__ = [
-    "EventPolicy",
     "DeviceService",
     "EventIngestionService",
-    "LocalDeviceManager",
+    "EventPolicy",
     "LocalDeviceDispatcher",
+    "LocalDeviceManager",
 ]

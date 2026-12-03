@@ -7,7 +7,7 @@ from typing import Any, Dict
 from loguru import logger
 
 from vira.agent.progress import hub
-from vira.agent_runtime import run_store
+from vira.agent.runtime import run_store
 
 
 def emit_run_event(run_id: str, event_type: str, payload: Dict[str, Any]) -> None:

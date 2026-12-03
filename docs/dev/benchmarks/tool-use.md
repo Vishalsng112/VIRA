@@ -37,5 +37,5 @@ local model, with device, database and RAG questions answered from tools.
 
 ```bash
 python3 scripts/benchmark.py --offline
-python3 -m unittest vira.tests.test_benchmark -v
+python3 -m unittest vira.tests.agent.test_benchmark -v
 ```

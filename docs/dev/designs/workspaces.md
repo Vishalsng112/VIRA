@@ -13,7 +13,7 @@ workspace (shared directory, user-visible)
 
 ## Resolution
 
-`vira/workspace/service.py`:
+`vira/execution/workspace/service.py`:
 
 * plain name `my-project` → `workspace.root/my-project`
 * absolute path or `~/...` → used as-is when `workspace.allow_user_paths: true`

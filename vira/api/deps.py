@@ -6,9 +6,9 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from vira import errors
-from vira.auth import auth, database
-from vira.auth.principals import DevicePrincipal, UserPrincipal
+from vira.core import errors
+from vira.identity.auth import auth, database
+from vira.identity.ports import DevicePrincipal, UserPrincipal
 
 
 def correlation_id_of(request: Request) -> str:

@@ -12,5 +12,5 @@ Enable it through `plugins.directories` and reload plugins. State lives in the
 VIRA database under the plugin namespace.
 
 ```bash
-python3 -m unittest vira.tests.test_examples -v
+python3 -m unittest vira.tests.integrations.test_examples -v
 ```

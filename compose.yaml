@@ -55,7 +55,7 @@ services:
     image: vira:latest
     container_name: vira-worker
     restart: unless-stopped
-    command: ["python", "-m", "vira.worker"]
+    command: ["python", "-m", "vira.operations.worker"]
     environment:
       VIRA_CONFIG: /app/config.yaml
       VIRA_OLLAMA_URL: ${VIRA_OLLAMA_URL:-http://ollama:11434}

@@ -21,12 +21,12 @@ from typing import Any, Dict, List, Optional
 
 from loguru import logger
 
-from vira.agent.base import BaseAgent, TaskRequest, TaskResult
+from vira.agent.agent import BaseAgent, TaskRequest, TaskResult
 from vira.agent.context_assembler import (
     ContextAssembler,
     ContextAssemblyConfig,
 )
-from vira.agent.definitions import (
+from vira.agent.profiles.loader import (
     AgentDefinition,
     definitions_version,
     load_definitions,
@@ -45,9 +45,9 @@ from vira.agent.subagents import (
     parent_events_for,
 )
 from vira.agent.todos import make_todo_tool, todo_spec
-from vira.agent.toolcalls import clip
-from vira.agent.toolbox import ToolPolicy, Toolbox
-from vira.tooling.catalog import ToolCatalog
+from vira.agent.tooling.toolcalls import clip
+from vira.agent.tooling.toolbox import ToolPolicy, Toolbox
+from vira.tools.core.catalog import ToolCatalog
 
 DELEGATE = "delegate"
 SUBAGENT = "subagent"

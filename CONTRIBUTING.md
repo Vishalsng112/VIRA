@@ -72,16 +72,23 @@ enforces consent, access, retention and approval.
 | Path | What lives there |
 |---|---|
 | `vira/api/` | app bootstrap, route-provider components and routes |
-| `vira/kernel/` | host, supervisor, event plane, policy and control plane |
+| `vira/cli/` | doctor, setup check and config migration commands |
+| `vira/platform/kernel/` | supervisor, event plane, policy and control plane |
 | `vira/sdk/` | component, capability and plugin SDK |
 | `vira/agent/` | agent loop, definitions, lessons, examples and agent service |
-| `vira/agent_runtime/`, `vira/agent_orchestration/` | runtime, runs and workflows |
-| `vira/memory/`, `vira/rag/`, `vira/insights/` | memory ranking, RAG, device insights |
-| `vira/tooling/` | Pydantic-first tool contract, service, catalog, policies and domain packs |
-| `vira/mcp/servers/` | stdio entrypoints for the `web`, `runtime`, `workspace`, `database` and `vira` domains |
+| `vira/agent/runtime/`, `vira/agent/orchestration/` | runtime, runs and workflows |
+| `vira/knowledge/` | scoped knowledge store, ranking and consolidation |
+| `vira/knowledge/memory/`, `vira/knowledge/rag/` | memory ranking and RAG |
+| `vira/devices/` | device core, sensors, push, clients, access and insights |
+| `vira/execution/` | sandboxes, durable workspaces and object storage |
+| `vira/identity/` | auth, organizations and family households |
+| `vira/tools/` | Pydantic-first tool contract, service, catalog, policies and domain packs |
+| `vira/tools/mcp/servers/` | stdio entrypoints for the `web`, `runtime`, `workspace`, `database` and `vira` domains |
 | `vira/security/` | approvals and redaction |
-| `vira/generated/` | approval-gated generated tools/agents |
+| `vira/integrations/` | LLM adapters, plugins, generated extensions, notifications and updates |
+| `vira/operations/` | durable jobs, backups, alerts, scaling and the background worker |
 | `vira/evaluation/` | deterministic platform evaluation |
+| `vira/tests/` | pytest suite mirrored by target area with shared `support.py` |
 | `vira/web/static/` | dashboard, chat, auth UI |
 | `client/` | VIRA Link (Flutter) |
 | `vira/web/frontend/` | VIRA Console source (Vite + Preact) |
@@ -107,7 +114,7 @@ A reliable pattern:
 Example focused run:
 
 ```bash
-python3 -m unittest vira.tests.test_security_phase3 -v
+python3 -m unittest vira.tests.security.test_security_phase3 -v
 cd client && flutter test
 ```
 
@@ -117,7 +124,7 @@ cd client && flutter test
 
 | What | Command |
 |---|---|
-| Full server suite | `python3 -m unittest $(ls vira/tests/test_*.py \| sed 's#/#.#g; s#\\.py$##')` |
+| Full server suite | `python3 -m pytest vira/tests -q` |
 | Tool-use benchmark | `python3 scripts/benchmark.py --offline` |
 | Agent platform evaluation | `python3 scripts/evaluate.py` |
 | Doctor | `python3 -m vira doctor --no-docker` |
@@ -149,7 +156,7 @@ Three complete plugin/MCP examples are maintained and tested:
 Run them with:
 
 ```bash
-python3 -m unittest vira.tests.test_examples -v
+python3 -m unittest vira.tests.integrations.test_examples -v
 ```
 
 Plugin SDK: [docs/dev/plugin-sdk.md](docs/dev/plugin-sdk.md).
@@ -171,7 +178,7 @@ You are VIRA's reading coach. Use reading_list before answering and never invent
 entries.
 ```
 
-Drop the file in `vira/agent/definitions/` or a plugin-provided definition.
+Drop the file in `vira/agent/profiles/definitions/` or a plugin-provided definition.
 Runtime agents subclass `BaseAgent` and implement `think`, `plan`, `act` and
 `reflect`; see [docs/dev/agent-platform.md](docs/dev/agent-platform.md).
 
@@ -179,7 +186,7 @@ Runtime agents subclass `BaseAgent` and implement `think`, `plan`, `act` and
 
 ## Adding a sensor
 
-1. Add `vira/sensors/my_sensor.py`, subclassing `BaseSensor`.
+1. Add `vira/devices/sensors/my_sensor.py`, subclassing `BaseSensor`.
 2. Publish through the validated dispatcher, not the event bus.
 3. Use a `domain.entity.action` event name.
 4. Add a factory registration and a `config.yaml` entry.

@@ -12,10 +12,10 @@ from .architectures import (
     TaskProfile,
     recommend_architecture,
 )
-from .base import BaseAgent, TaskRequest, TaskResult
+from vira.agent.agent import BaseAgent, TaskRequest, TaskResult
 from .conversational_agent import ConversationalAgent
 from .llm_agent import LLMAgent
-from .toolbox import ToolPolicy, Toolbox
+from vira.agent.tooling.toolbox import ToolPolicy, Toolbox
 
 __all__ = [
     "AdaptiveAgentSystem",

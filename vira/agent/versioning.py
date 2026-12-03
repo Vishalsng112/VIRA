@@ -22,7 +22,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from vira.auth import database
+from vira.identity.auth import database
 
 #: Fields persisted for one definition revision.  Keep this small and stable:
 #: it is both the snapshot payload and the checksum input.

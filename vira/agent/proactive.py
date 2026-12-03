@@ -15,10 +15,10 @@ from typing import Any, Dict, List, Optional
 from loguru import logger
 
 from vira.agent import schedules
-from vira.agent.base import TaskRequest
-from vira.agent_runtime import run_store
-from vira.auth import database
-from vira.notifications import create as create_notification
+from vira.agent.agent import TaskRequest
+from vira.agent.runtime import run_store
+from vira.identity.auth import database
+from vira.integrations.notifications import create as create_notification
 
 
 def _now_iso() -> str:

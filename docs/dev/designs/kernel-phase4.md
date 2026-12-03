@@ -14,10 +14,10 @@ The live kernel still uses its legacy path; nothing in this phase is wired into
 
 | File | Responsibility |
 |---|---|
-| `vira/kernel/state.py` | `DesiredState`, `DesiredComponent`, atomic JSON store, `Operation`, `OperationJournal` |
-| `vira/kernel/controller.py` | `KernelController`: plan, apply, rollback, reconcile, health |
-| `vira/kernel/supervisor.py` | Per-component start/stop/restart with dependency checks |
-| `vira/tests/test_kernel_controller.py` | Desired state, journal, plan/apply/rollback/reconcile and health tests |
+| `vira/platform/kernel/state.py` | `DesiredState`, `DesiredComponent`, atomic JSON store, `Operation`, `OperationJournal` |
+| `vira/platform/kernel/controller.py` | `KernelController`: plan, apply, rollback, reconcile, health |
+| `vira/platform/kernel/supervisor.py` | Per-component start/stop/restart with dependency checks |
+| `vira/tests/platform/test_kernel_controller.py` | Desired state, journal, plan/apply/rollback/reconcile and health tests |
 
 ## Desired state
 
@@ -115,7 +115,7 @@ failed           components reporting failed health
 
 ## Tests
 
-`vira/tests/test_kernel_controller.py` covers:
+`vira/tests/platform/test_kernel_controller.py` covers:
 
 - desired-state round trip, version increments and removal
 - corrupt state file

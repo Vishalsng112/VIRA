@@ -16,7 +16,7 @@ component model, but storage still had two schema paths: baseline DDL in
 every later component build on an unstable contract.
 
 **Decision:** Mature components in dependency order, starting with **State &
-Storage**. Keep the SQLite baseline in `vira/auth/schema.py` and apply it as
+Storage**. Keep the SQLite baseline in `vira/identity/auth/schema.py` and apply it as
 migration 000. All new tables and columns are numbered migrations. PostgreSQL
 keeps one complete schema script with idempotent `ALTER` statements for
 upgrades, and a parity test compares every table/column against SQLite. Fresh
@@ -109,7 +109,7 @@ and history. Read-only tools were rejected because the executor always checked
 the `execute` action, MCP tools were only half-wired, and per-conversation
 history lived in a class-level dict shared by every instance.
 
-**Decision:** Make `vira/agent/base.py` the only `BaseAgent` (lifecycle, task
+**Decision:** Make `vira/agent/agent.py` the only `BaseAgent` (lifecycle, task
 contract, per-task identity, helpers, tool policy) and add
 `vira/agent/llm_agent.py` for LLM/tool agents. `ChatAgent` becomes a thin
 subclass handling only chat events, history and responses. Tool permission

@@ -37,7 +37,7 @@ my-plugin/
 ## Lifecycle
 
 ```python
-from vira.plugins.api import Plugin
+from vira.sdk import Plugin
 
 class WeatherPlugin(Plugin):
     async def setup(self, ctx):
@@ -82,7 +82,7 @@ Server policy lives in `plugins.allowed_permissions`,
 
 ```python
 from pydantic import Field
-from vira.tooling import BaseTool, StrictModel, ToolContext
+from vira.tools import BaseTool, StrictModel, ToolContext
 
 class ForecastInput(StrictModel):
     city: str = Field(min_length=1)
@@ -110,7 +110,7 @@ class ForecastTool(BaseTool):
 It appears in the catalog, `tool_search` and agent prompts on the next request.
 
 The tool and agent snippets on this page are executable: they are loaded by
-`vira/tests/test_examples.py::ExamplePluginTests::test_documented_plugin_sdk_example_is_executable`.
+`vira/tests/integrations/test_examples.py::ExamplePluginTests::test_documented_plugin_sdk_example_is_executable`.
 
 ## HTTP routes
 
@@ -154,7 +154,7 @@ sensors. The server-local device identity is applied automatically.
 
 ## Agents
 
-Runtime agents must subclass `vira.agent.base.BaseAgent`:
+Runtime agents must subclass `vira.agent.agent.BaseAgent`:
 
 ```python
 agent_id = await ctx.register_agent(MyAgent(ctx.runtime))
@@ -163,7 +163,7 @@ agent_id = await ctx.register_agent(MyAgent(ctx.runtime))
 Prompt-defined specialists are simpler and safer:
 
 ```python
-from vira.agent.definitions import AgentDefinition
+from vira.agent.profiles.loader import AgentDefinition
 
 ctx.register_agent_definition(AgentDefinition(
     name="weather_brief",
@@ -255,12 +255,12 @@ plugins:
 ```
 
 `VIRA_PLUGIN_PATH` adds colon-separated directories. Packages can also expose a
-`vira.plugins` entry point.
+`vira.integrations.plugins` entry point.
 
 ## Reference plugins and MCP example
 
 The repository maintains three complete plugin examples and one MCP server
-example, all covered by `vira/tests/test_examples.py`:
+example, all covered by `vira/tests/integrations/test_examples.py`:
 
 | Example | Demonstrates |
 |---|---|
@@ -272,7 +272,7 @@ example, all covered by `vira/tests/test_examples.py`:
 Run them with:
 
 ```bash
-python3 -m unittest vira.tests.test_examples -v
+python3 -m unittest vira.tests.integrations.test_examples -v
 ```
 
 ## Versioning and compatibility

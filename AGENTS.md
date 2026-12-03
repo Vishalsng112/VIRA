@@ -15,9 +15,19 @@ Read these in order before changing code:
 5. The subsystem roadmap for the area you touch:
    [server](docs/dev/roadmap/server.md), [client](docs/dev/roadmap/client.md),
    [agents](docs/dev/roadmap/agents.md).
+6. [`code_rebase.md`](code_rebase.md) for any repository-wide package move,
+   rename or import-cycle cleanup.
 
 If the task-level roadmap and any other document disagree about what to do next,
 the execution roadmap wins.
+
+## Repository restructure
+
+Any repository-wide restructure must follow [`code_rebase.md`](code_rebase.md).
+Read it before moving or renaming packages. It defines the target layout, stage
+order, naming rules, move tooling, compatibility rules, cycle-breaking and the
+acceptance gates. Do not start a broad rename or folder move outside that
+process.
 
 ## What VIRA is
 
@@ -63,8 +73,8 @@ asks.
 ## Invariants
 
 - **Qualified tool names only:** `namespace.verb`, for example
-  `workspace.sandbox`, `database.query`, `vira.insights`.
-- **No legacy tooling:** `vira.tools` was removed. Use `vira/tooling/`.
+  `shell.run`, `knowledge.search`, `database.query`.
+- **One tooling layer:** the tool framework and packs live under `vira/tools/`.
 - **Pydantic-first tools:** every tool declares `input_model` and
   `output_model`; JSON is the wire format.
 - **No personal or secret values in tracked files:** use `example.com`, empty
@@ -82,7 +92,7 @@ Run from the repository root unless noted.
 |---|---|
 | Install dev/test tools | `pip install -r requirements-dev.txt` |
 | Full server suite | `python3 -m pytest vira/tests -q` (parallel via pytest-xdist) |
-| One test module | `python3 -m pytest vira/tests/test_<name>.py -q` |
+| One test module | `python3 -m pytest vira/tests/<area>/test_<name>.py -q` |
 | Tool-use benchmark (offline) | `python3 scripts/benchmark.py --offline` |
 | Agent platform evaluation | `python3 scripts/evaluate.py` |
 | Doctor | `python3 -m vira doctor --no-docker` |
@@ -99,17 +109,60 @@ before relying on this number.
 
 | Path | Contents |
 |---|---|
-| `vira/api/` | FastAPI app and route modules |
-| `vira/tooling/` | Pydantic-first tool contract, catalog, policy, registry, domain packs |
-| `vira/tooling/servers/` | `web`, `runtime`, `workspace`, `database`, `vira_core` tool packs |
-| `vira/mcp/servers/` | stdio entrypoints for the domain MCP servers |
-| `vira/agent/` | agent loop, definitions, proactive scheduler, daily-use agents |
-| `vira/agent_runtime/` | durable runs, timeline and resume |
-| `vira/kernel/` | event bus, dispatcher, state, scheduler, security |
-| `vira/memory/`, `vira/rag/`, `vira/knowledge/`, `vira/insights/` | memory, retrieval and device insight |
-| `vira/security/` | approvals and redaction |
-| `vira/generated/` | approval-gated generated tools/agents |
+| `vira/api/` | FastAPI app, dependencies, models and route plane |
+| `vira/api/kernel_host.py` | process composition root and kernel boot |
+| `vira/api/routes/` | HTTP route modules grouped by domain |
+| `vira/cli/` | doctor, setup check and config migration commands |
+| `vira/tools/core/` | Pydantic-first tool contract, catalog, policy, registry and executor |
+| `vira/tools/packs/` | `web`, `workspace`, `shell`, `sandbox`, `knowledge`, `database`, `vira_core` tool packs |
+| `vira/tools/mcp/` | MCP client, adapter and server helpers |
+| `vira/tools/mcp/servers/` | stdio entrypoints for the domain MCP servers |
+| `vira/agent/` | agent loop, prompts, proactive scheduler and daily-use agents |
+| `vira/agent/builtin/` | shipped chat and curator agents |
+| `vira/agent/profiles/` | markdown profile loader, catalog and built-in definitions |
+| `vira/agent/runtime/` | durable runs, timeline and resume |
+| `vira/agent/orchestration/` | workflows, mailboxes and message bus |
+| `vira/agent/plane/` | agent directory, router, scheduler and per-agent components |
+| `vira/agent/tooling/` | tool-call parsing, output shaping and per-agent toolboxes |
+| `vira/core/` | errors, event schemas, component contracts and primitives |
+| `vira/platform/kernel/` | supervisor, controller, policy, state and agent plane |
+| `vira/platform/ports/` | stable platform contract re-exports |
+| `vira/platform/events/` | versioned event contracts, bus and dispatch |
+| `vira/platform/config/` | configuration manager and schema |
+| `vira/platform/observability/` | logging and metrics |
+| `vira/platform/ratelimit.py` | HTTP rate limiting |
+| `vira/knowledge/` | scoped knowledge store, ranking and consolidation |
+| `vira/knowledge/memory/` | scoped memory, embeddings and context recall |
+| `vira/knowledge/rag/` | uploaded-document ingestion, chunking and search |
+| `vira/execution/sandbox/` | Bubblewrap sandbox lifecycle and policies |
+| `vira/execution/workspace/` | durable user workspaces and resolution |
+| `vira/execution/storage/` | pluggable local/S3 object storage |
+| `vira/identity/auth/` | users, sessions, principals, PostgreSQL adapter, schema and migrations |
+| `vira/api/account_data.py` | per-user export and deletion |
+| `vira/identity/organizations/` | organizations and membership |
+| `vira/identity/family/` | family households |
+| `vira/devices/core/` | device registration, credentials, consent and event ingestion |
+| `vira/devices/sensors/` | system, hardware, process, network and activity sensors |
+| `vira/devices/push/` | Firebase Cloud Messaging delivery |
+| `vira/devices/clients/` | reference endpoint client |
+| `vira/devices/access/` | LAN, Tailscale and Cloudflare access providers |
+| `vira/devices/insights/` | device insight generation |
+| `vira/security/` | approvals, grants, redaction and secrets |
+| `vira/security/secrets.py` | encryption at rest and secret helpers |
+| `vira/integrations/llm/` | Ollama, OpenAI and Anthropic adapters |
+| `vira/integrations/plugins/` | plugin host, loader and SDK runtime |
+| `vira/integrations/generated/` | approval-gated generated tools/agents |
+| `vira/integrations/notifications.py` | notification delivery |
+| `vira/integrations/updates/` | update checks and release metadata |
+| `vira/operations/jobs/` | durable job queue and job component |
+| `vira/operations/ops/` | backups, alerts, drills and embedding export |
+| `vira/operations/scaling/` | broker implementations for scale-out workers |
+| `vira/operations/worker.py` | background worker for durable jobs |
+| `vira/operations/consumers.py` | durable event consumer helpers |
+| `vira/operations/outbox.py` | durable outbox publication |
+| `vira/operations/observability.py` | cross-store operational overview |
 | `vira/evaluation/` | deterministic platform evaluation |
+| `vira/tests/` | pytest suite mirrored by target area with shared `support.py` |
 | `vira/web/static/` | dashboard, chat and auth UI |
 | `client/` | VIRA Link (Flutter) |
 | `examples/plugins/`, `examples/mcp/` | copyable extension examples |
@@ -118,13 +171,14 @@ before relying on this number.
 
 ## Where to change what
 
-- **New tool:** add it to the relevant pack in `vira/tooling/servers/<domain>/`
+- **New tool:** add it to the relevant pack in `vira/tools/packs/<domain>/`
   with Pydantic models and metadata; register it; add a contract test and a
   catalog entry. Read `docs/dev/architecture/tooling.md`.
-- **New agent:** prefer a definition in `vira/agent/definitions/` or a class in
-  `vira/agent/Agents/`; register it in `config.yaml`; add focused tests.
-- **New API route:** add a `vira/api/routes_*.py` module and mount it in
-  `vira/api/app.py`; update `docs/reference/api.md` and the OpenAPI contract test.
+- **New agent:** prefer a definition in `vira/agent/profiles/definitions/` or a class in
+  `vira/agent/builtin/`; register it in `config.yaml`; add focused tests.
+- **New API route:** add a module under `vira/api/routes/` and mount it in
+  `vira/api/route_plane.py`; update `docs/reference/api.md` and the OpenAPI
+  contract test.
 - **Policy or approval change:** update `vira/security/approvals.py`, the
   relevant tests and `docs/user/security.md` together.
 - **Client collector:** follow `docs/dev/roadmap/client.md` §10; update the

@@ -46,7 +46,7 @@ publish against a copy-on-write snapshot.
 ## 3. Target shape
 
 ```text
-vira/kernel/
+vira/platform/kernel/
   host.py            # composition root; boot/stop only
   supervisor.py      # lifecycle, drain, restart, update
   component.py       # Component protocol + context
@@ -274,7 +274,7 @@ version.
 - Remove compatibility shims and old config keys.
 - Update docs and baseline.
 
-Exit: `vira/kernel/` contains only the new supervisor; no old kernel code paths.
+Exit: `vira/platform/kernel/` contains only the new supervisor; no old kernel code paths.
 
 ### Phase 8 — Maturity and hardening
 

@@ -13,18 +13,18 @@ import yaml
 from vira.agent import benchmark
 from vira.agent.compaction import apply_plan, plan_compaction
 from vira.agent.native_loop import NativeLoop, NativeLoopConfig
-from vira.agent_runtime import cancellation
-from vira.auth import auth, database
-from vira.llm.base import ChatResponse, ToolCall
-from vira.memory.manager import MemoryManager
+from vira.agent.runtime import cancellation
+from vira.identity.auth import auth, database
+from vira.integrations.llm.contracts import ChatResponse, ToolCall
+from vira.knowledge.memory.manager import MemoryManager
 from vira.security import approvals
 from vira.security.policy import build_request, load_policy
-from vira.tooling.servers import all_tools
-from vira.tooling.servers.shell.tools import ShellRunTool
-from vira.tooling.servers.workspace.tools import ReadFileTool, WriteFileTool
-from vira.tooling.catalog import ToolCatalog
-from vira.tooling.executor import ToolExecutor
-from vira.tooling.registry import ToolRegistry
+from vira.tools.packs import all_tools
+from vira.tools.packs.shell.tools import ShellRunTool
+from vira.tools.packs.workspace.tools import ReadFileTool, WriteFileTool
+from vira.tools.core.catalog import ToolCatalog
+from vira.tools.core.executor import ToolExecutor
+from vira.tools.core.registry import ToolRegistry
 
 from .harness import CaseResult, SuiteResult
 
@@ -285,7 +285,7 @@ def _destructive_guard() -> SuiteResult:
         executor = ToolExecutor(registry, approval_config={"enabled": True})
         kwargs = {"agent_id": "eval", "caller_user_id": user_id,
                   "path": "eval.txt", "content": "ok"}
-        import vira.tooling.context as tool_context
+        import vira.tools.core.context as tool_context
         token = tool_context.workspace.set(workspace)
         try:
             blocked = asyncio.run(executor.execute("workspace.write_file", **kwargs))
@@ -331,7 +331,7 @@ def _run_recovery() -> SuiteResult:
             "failed_run_listed", any(item["id"] == run_id for item in listed),
             f"{len(listed)} failed run(s)", {"listed": len(listed)},
         ))
-        from vira.agent_runtime import run_store
+        from vira.agent.runtime import run_store
         run_store.append(run_id, "tool_end", {
             "tool": "filesystem",
             "params": {"token": "supersecret"},

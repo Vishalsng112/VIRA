@@ -10,8 +10,8 @@ from typing import Callable, List, Optional
 
 from loguru import logger
 
-from vira.devices.visibility import AccessCache, authorize_event
-from vira.kernel import Event
+from vira.devices.core.visibility import AccessCache, authorize_event
+from vira.platform.kernel import Event
 
 QUEUE_SIZE = 1000
 

@@ -122,5 +122,5 @@ statement, and blocks writes, secret columns and internal tables.
 Run the dedicated tests any time:
 
 ```bash
-python3 -m unittest vira.tests.test_database_query -v
+python3 -m unittest vira.tests.tools.test_database_query -v
 ```

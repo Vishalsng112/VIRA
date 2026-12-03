@@ -173,7 +173,7 @@ This phase makes the first 15 minutes reliable.
   - Chatbot agent enabled;
   - database writability;
   - required master key.
-  Implemented as `python -m vira doctor` (`vira/doctor.py`) with a `--json`
+  Implemented as `python -m vira doctor` (`vira/cli/doctor.py`) with a `--json`
   mode and a fix for every warning or failure.
 - [x] Add first-run model guidance:
   - recommended local model tiers by RAM/GPU;
@@ -193,7 +193,7 @@ This phase makes the first 15 minutes reliable.
   - web/tool failure recovery;
   - repeated-call and malformed-JSON handling.
   Deterministic scenarios run in CI (`vira/agent/benchmark.py`,
-  `vira/tests/test_benchmark.py`); `scripts/benchmark.py` adds live runs against
+  `vira/tests/agent/test_benchmark.py`); `scripts/benchmark.py` adds live runs against
   a real model.
 - [x] Add clear recovery UI when the model fails:
   - retry;
@@ -250,7 +250,7 @@ They must be demonstrable, not asserted. This phase turns controls into evidence
   `/api/v1/admin/approvals`.
 - [x] Add tests for cross-user isolation across chat, memory, RAG, devices,
   insights, workflows and database tools.
-  `vira/tests/test_security_phase3.py` covers every listed surface.
+  `vira/tests/security/test_security_phase3.py` covers every listed surface.
 - [x] Add secret scanning and dependency vulnerability checks to CI.
   `.github/workflows/security.yml` runs gitleaks and pip-audit on push, pull
   request and a weekly schedule; `.gitleaks.toml` allowlists intentional
@@ -278,12 +278,12 @@ They must be demonstrable, not asserted. This phase turns controls into evidence
 - [x] CI catches secrets and known vulnerable dependencies.
   gitleaks plus pip-audit in `.github/workflows/security.yml`.
 - [x] Cross-user isolation tests pass.
-  `python3 -m unittest vira.tests.test_security_phase3 -v`.
+  `python3 -m unittest vira.tests.security.test_security_phase3 -v`.
 - [x] Backup/restore is exercised and documented.
   Drill passed; evidence in
   [backup and restore drill](docs/dev/runbooks/backup-restore.md).
 - [x] Destructive tools require explicit approval.
-  Covered by `ApprovalTests` in `vira/tests/test_security_phase3.py`.
+  Covered by `ApprovalTests` in `vira/tests/security/test_security_phase3.py`.
 
 ---
 
@@ -382,7 +382,7 @@ earns the right to talk about generated tools and deeper autonomy.
 
 - [x] A generated tool or agent cannot execute without explicit approval.
   Drafts are never registered; enabled tools/agents re-check status on invocation.
-  Covered by `vira/tests/test_phase5.py`.
+  Covered by `vira/tests/evaluation/test_phase5.py`.
 - [x] Evaluation results are recorded and comparable across releases.
   `docs/dev/evaluations/agent-platform.md` and `.json` include revision, version,
   per-case results and repeat stability.
@@ -415,7 +415,7 @@ this only works after the core story and first-run experience are solid.
   and a dedicated issue template.
 - [x] Add three complete plugin/MCP examples with tests.
   `hello_world`, `reading_list`, `focus_budget` and an MCP `notes_server`, all
-  exercised by `vira/tests/test_examples.py`.
+  exercised by `vira/tests/integrations/test_examples.py`.
 - [x] Publish a contributor guide that explains the architecture in plain language.
   `CONTRIBUTING.md` now includes a plain-language architecture model, repository
   map, 15-minute first change, testing commands and extension examples.
@@ -511,7 +511,7 @@ updated when the repository changes.
   assets, plus checksums.
 - The default Compose deployment runs as non-root with `no-new-privileges`; it does
   not use `privileged` and does not mount the Docker socket.
-- A Bubblewrap sandbox exists (`vira/sandbox`) with CPU, memory, process and
+- A Bubblewrap sandbox exists (`vira/execution/sandbox`) with CPU, memory, process and
   timeout limits. It is not a VM boundary.
 - VIRA Link ships for Android, iOS (unsigned), web/PWA, Linux, Windows and macOS
   (unsigned Apple Silicon). Intel Macs use the web/PWA client.
