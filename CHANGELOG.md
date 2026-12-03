@@ -19,6 +19,11 @@ All notable changes to VIRA are documented here. The format follows
 
 ### Added
 
+- Durable agent-to-agent mailbox with targeted, fan-out and broadcast
+  messaging, per-recipient delivery state, acknowledgements, request/reply and
+  a cross-process pending-delivery poller. Messages are stored in
+  `agent_messages` / `agent_message_deliveries`; see
+  `docs/dev/architecture/agent-messaging.md`.
 - A single `security.policy` decision point for tool calls. Rules match
   capability, action, environment, resource and command class, with ordered
   last-match-wins evaluation. Tool metadata now declares capabilities,

@@ -19,6 +19,7 @@ file's inline comments.
 | `security` | Default tool permissions |
 | `rate_limits` | Enablement and per-route limits |
 | `jobs` | Worker interval, rollup and retention windows, backup count |
+| `agent_mailbox` | Durable agent-message retention and cross-process poll interval |
 | `agent_scheduler` | Proactive schedule tick, concurrency, locks, timeout and quiet-hours defaults |
 | `notifications` | In-app notification delivery and optional webhook provider |
 | `metrics` | Enablement and retention |
@@ -69,6 +70,14 @@ It validates config coherence before the server reaches the browser:
 
 Warnings do not block startup, but each one prints a concrete fix. Unknown keys
 are worth removing: a misspelled section is silently ignored at runtime.
+
+## Agent mailbox
+
+```yaml
+agent_mailbox:
+  retention_days: 7          # delivered/acked message retention
+  poll_interval_seconds: 1   # cross-process pending-delivery poll
+```
 
 ## Proactive agents and notifications
 

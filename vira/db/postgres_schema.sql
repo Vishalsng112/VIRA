@@ -510,6 +510,43 @@ CREATE TABLE IF NOT EXISTS agent_run_events (
     UNIQUE(run_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_run_events_run ON agent_run_events(run_id, seq);
+CREATE TABLE IF NOT EXISTS agent_messages (
+    message_id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    data TEXT NOT NULL DEFAULT 'null',
+    sender_agent_id TEXT,
+    correlation_id TEXT,
+    reply_to TEXT,
+    target_agent_ids TEXT NOT NULL DEFAULT '[]',
+    broadcast INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    expires_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_messages_created
+    ON agent_messages(created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_messages_correlation
+    ON agent_messages(correlation_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_messages_reply
+    ON agent_messages(reply_to, created_at);
+CREATE TABLE IF NOT EXISTS agent_message_deliveries (
+    delivery_id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES agent_messages(message_id) ON DELETE CASCADE,
+    recipient_agent_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'delivered', 'acked', 'failed', 'expired')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    delivered_at TEXT,
+    acked_at TEXT,
+    UNIQUE(message_id, recipient_agent_id)
+);
+CREATE INDEX IF NOT EXISTS idx_agent_deliveries_recipient
+    ON agent_message_deliveries(recipient_agent_id, status, created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_deliveries_message
+    ON agent_message_deliveries(message_id);
+CREATE INDEX IF NOT EXISTS idx_agent_deliveries_status
+    ON agent_message_deliveries(status, created_at);
 CREATE TABLE IF NOT EXISTS agent_approvals (
     id TEXT PRIMARY KEY,
     run_id TEXT,

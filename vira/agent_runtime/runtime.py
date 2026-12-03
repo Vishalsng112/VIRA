@@ -43,12 +43,14 @@ class AgentRuntime:
                  llm_manager: LLMManager,
                  tool_executor: ToolExecutor,
                  context_manager: ContextManager,
-                 agent_message_bus=None):
+                 agent_message_bus=None,
+                 agent_mailbox=None):
         self._memory = memory_manager
         self._llm = llm_manager
         self._tools = tool_executor
         self._context_manager = context_manager
         self._agent_message_bus = agent_message_bus
+        self.agent_mailbox = agent_mailbox
 
     @property
     def tool_executor(self):
@@ -285,8 +287,24 @@ class AgentRuntime:
         event_type: str,
         data: Any,
         target_agent_ids: Optional[List[str]] = None,
-        exclude_sender: bool = True
-    ):
+        exclude_sender: bool = True,
+        *,
+        correlation_id: Optional[str] = None,
+        reply_to: Optional[str] = None,
+        expires_in_seconds: Optional[float] = None,
+    ) -> Optional[str]:
+        if self.agent_mailbox is not None:
+            message = await self.agent_mailbox.send(
+                sender_agent_id=sender_agent_id,
+                event_type=event_type,
+                data=data,
+                target_agent_ids=target_agent_ids,
+                exclude_sender=exclude_sender,
+                correlation_id=correlation_id,
+                reply_to=reply_to,
+                expires_in_seconds=expires_in_seconds,
+            )
+            return message.message_id
         if self._agent_message_bus is None:
             raise RuntimeError("Agent message bus not available")
         msg = AgentMessage(
@@ -294,6 +312,41 @@ class AgentRuntime:
             data=data,
             sender_agent_id=sender_agent_id,
             target_agent_ids=target_agent_ids,
-            exclude_sender=exclude_sender
+            exclude_sender=exclude_sender,
+            correlation_id=correlation_id,
+            reply_to=reply_to,
         )
         await self._agent_message_bus.publish(msg)
+        return msg.message_id
+
+    async def request_agent_message(
+        self,
+        sender_agent_id: str,
+        event_type: str,
+        data: Any,
+        target_agent_ids: Optional[List[str]] = None,
+        *,
+        timeout: float = 30.0,
+        correlation_id: Optional[str] = None,
+    ) -> Optional[AgentMessage]:
+        if self.agent_mailbox is None:
+            raise RuntimeError("Durable agent mailbox not available")
+        return await self.agent_mailbox.request(
+            sender_agent_id=sender_agent_id,
+            event_type=event_type,
+            data=data,
+            target_agent_ids=target_agent_ids,
+            correlation_id=correlation_id,
+            timeout=timeout,
+        )
+
+    def agent_inbox(self, agent_id: str, *, status: Optional[str] = None,
+                    limit: int = 100) -> List[AgentMessage]:
+        if self.agent_mailbox is None:
+            return []
+        return self.agent_mailbox.inbox(agent_id, status=status, limit=limit)
+
+    def ack_agent_message(self, message_id: str, agent_id: str) -> bool:
+        if self.agent_mailbox is None:
+            return False
+        return self.agent_mailbox.ack(message_id, agent_id)

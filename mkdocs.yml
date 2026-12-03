@@ -75,6 +75,7 @@ nav:
           - System design: dev/architecture/system-design.md
           - State and storage: dev/architecture/storage.md
           - Agent design: dev/architecture/agent-design.md
+          - Agent messaging: dev/architecture/agent-messaging.md
           - Agent architectures: dev/architecture/agent-architectures.md
           - Tooling and MCP servers: dev/architecture/tooling.md
           - Tool search: dev/architecture/tool-search.md

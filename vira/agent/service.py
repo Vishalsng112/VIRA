@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 from loguru import logger
+from vira.agent_orchestration.mailbox import AgentMailbox
 from vira.agent_orchestration.message_bus import AgentMessageBus
 from vira.sdk import Capability, Manifest, ServiceComponent
 from vira.agent_orchestration.workflow import WorkflowEngine
@@ -242,7 +243,14 @@ class AgentService(ServiceComponent):
             logger.info("Tool registry ready: {} tools", len(self.tool_registry.list()))
             logger.debug("Final tool registry: {}", self.tool_registry.list())
 
-            self.agent_message_bus = AgentMessageBus()  # Create the agent message bus
+            self.agent_message_bus = AgentMessageBus()
+            mailbox_config = self._config_manager.get("agent_mailbox", {}) or {}
+            self.agent_mailbox = AgentMailbox(
+                self.agent_message_bus,
+                retention_days=int(mailbox_config.get("retention_days", 7)),
+                poll_interval=float(mailbox_config.get(
+                    "poll_interval_seconds", 1.0)),
+            )
 
             try:
                 # Create core services
@@ -283,7 +291,8 @@ class AgentService(ServiceComponent):
                 llm_manager=llm_manager,   # already set
                 tool_executor=self.tool_executor,
                 context_manager=self._context_manager,
-                agent_message_bus=self.agent_message_bus
+                agent_message_bus=self.agent_message_bus,
+                agent_mailbox=self.agent_mailbox,
             )
 
             # Create the supervised agent plane.
@@ -293,9 +302,17 @@ class AgentService(ServiceComponent):
             self.plane = AgentPlane(
                 self._supervisor,
                 self._event_bus,
-                scheduler=AgentScheduler(max_concurrent=10),
+                scheduler=AgentScheduler(max_concurrent=10,
+                                         mailbox=self.agent_mailbox),
                 agent_message_bus=self.agent_message_bus,
             )
+            self.agent_mailbox.set_target_resolver(
+                lambda event_type: self.plane.directory.snapshot.for_event(
+                    event_type))
+            self.agent_mailbox.set_local_agents(
+                lambda: [record.agent_id for record in
+                         self.plane.directory.records() if record.enabled])
+            await self.agent_mailbox.start()
             self.registry = self
             self.runtime_scheduler = self.plane.scheduler
             self.router = self.plane.router
@@ -583,6 +600,10 @@ class AgentService(ServiceComponent):
 
     async def stop(self):
         self._running = False
+
+        mailbox = getattr(self, "agent_mailbox", None)
+        if mailbox is not None:
+            await mailbox.stop()
 
         if self.proactive_scheduler:
             await self.proactive_scheduler.stop()

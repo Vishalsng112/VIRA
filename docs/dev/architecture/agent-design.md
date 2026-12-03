@@ -294,7 +294,11 @@ notification. Depth defaults to 1, so children cannot fan out further.
 | `knowledge_search` / `knowledge_write` | Scoped knowledge base |
 | `emit_progress` | Streaming + durable run timeline |
 | `respond` | Emit the agent's response event to the requesting user |
-| `send_event` | Message another agent |
+| `send_event` / `request_event` | Send a durable message or wait for a reply |
+| `agent_inbox` / `ack_message` | Inspect and acknowledge durable messages |
+
+See [Agent messaging](agent-messaging.md) for targeting, broadcast,
+request/reply and delivery guarantees.
 
 ## Rules
 

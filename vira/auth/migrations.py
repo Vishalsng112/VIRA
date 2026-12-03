@@ -1219,6 +1219,53 @@ def _m026_family_household(conn: sqlite3.Connection) -> None:
             )
 
 
+def _m027_agent_mailbox(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS agent_messages (
+            message_id TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            data TEXT NOT NULL DEFAULT 'null',
+            sender_agent_id TEXT,
+            correlation_id TEXT,
+            reply_to TEXT,
+            target_agent_ids TEXT NOT NULL DEFAULT '[]',
+            broadcast INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            expires_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_agent_messages_created
+            ON agent_messages(created_at);
+        CREATE INDEX IF NOT EXISTS idx_agent_messages_correlation
+            ON agent_messages(correlation_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_agent_messages_reply
+            ON agent_messages(reply_to, created_at);
+
+        CREATE TABLE IF NOT EXISTS agent_message_deliveries (
+            delivery_id TEXT PRIMARY KEY,
+            message_id TEXT NOT NULL REFERENCES agent_messages(message_id) ON DELETE CASCADE,
+            recipient_agent_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'delivered', 'acked', 'failed', 'expired')),
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            created_at TEXT NOT NULL,
+            delivered_at TEXT,
+            acked_at TEXT,
+            UNIQUE(message_id, recipient_agent_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_agent_deliveries_recipient
+            ON agent_message_deliveries(recipient_agent_id, status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_agent_deliveries_message
+            ON agent_message_deliveries(message_id);
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_agent_deliveries_status "
+        "ON agent_message_deliveries(status, created_at)"
+    )
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (0, "baseline_schema", _m000_baseline),
     (1, "users_public_id_and_status", _m001_users),
@@ -1247,6 +1294,7 @@ MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (24, "prompt_versions", _m024_prompt_versions),
     (25, "run_cancel_requests", _m025_run_cancel_requests),
     (26, "family_household", _m026_family_household),
+    (27, "agent_mailbox", _m027_agent_mailbox),
 ]
 
 

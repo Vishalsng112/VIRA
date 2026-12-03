@@ -487,15 +487,49 @@ class BaseAgent:
             self.agent_id, item_id, content, **kwargs)
 
     async def send_event(self, event_type: str, data: Any,
-                         target_agent_ids: Optional[List[str]] = None) -> None:
+                         target_agent_ids: Optional[List[str]] = None, *,
+                         correlation_id: Optional[str] = None,
+                         reply_to: Optional[str] = None,
+                         expires_in_seconds: Optional[float] = None
+                         ) -> Optional[str]:
         if self.runtime is None:
             raise RuntimeError("Runtime not set")
-        await self.runtime.send_agent_message(
+        return await self.runtime.send_agent_message(
             sender_agent_id=self.agent_id,
             event_type=event_type,
             data=data,
             target_agent_ids=target_agent_ids,
+            correlation_id=correlation_id,
+            reply_to=reply_to,
+            expires_in_seconds=expires_in_seconds,
         )
+
+    async def request_event(self, event_type: str, data: Any,
+                            target_agent_ids: Optional[List[str]] = None, *,
+                            timeout: float = 30.0,
+                            correlation_id: Optional[str] = None):
+        if self.runtime is None:
+            raise RuntimeError("Runtime not set")
+        return await self.runtime.request_agent_message(
+            sender_agent_id=self.agent_id,
+            event_type=event_type,
+            data=data,
+            target_agent_ids=target_agent_ids,
+            timeout=timeout,
+            correlation_id=correlation_id,
+        )
+
+    def agent_inbox(self, *, status: Optional[str] = None,
+                    limit: int = 100):
+        if self.runtime is None:
+            return []
+        return self.runtime.agent_inbox(
+            self.agent_id, status=status, limit=limit)
+
+    def ack_message(self, message_id: str) -> bool:
+        if self.runtime is None:
+            return False
+        return self.runtime.ack_agent_message(message_id, self.agent_id)
 
     def set_capabilities(self, capabilities: List[AgentCapability]) -> None:
         self._capabilities = list(capabilities)

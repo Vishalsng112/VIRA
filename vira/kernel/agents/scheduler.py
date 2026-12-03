@@ -34,9 +34,11 @@ class AgentScheduler:
     """
 
     def __init__(self, max_concurrent: int = 10,
-                 max_queue_per_agent: int = 1000) -> None:
+                 max_queue_per_agent: int = 1000,
+                 mailbox=None) -> None:
         self._max_concurrent = max(1, int(max_concurrent))
         self._max_queue = max(1, int(max_queue_per_agent))
+        self._mailbox = mailbox
         self._semaphore = asyncio.Semaphore(self._max_concurrent)
         self._queues: Dict[str, Deque[Tuple[AgentRecord, Any]]] = {}
         self._workers: Dict[str, asyncio.Task] = {}
@@ -142,14 +144,19 @@ class AgentScheduler:
         self._runs[run_id] = run
         try:
             await self._semaphore.acquire()
+            message_id = getattr(event, "message_id", None)
             try:
                 await record.agent.handle(event)
                 self._completed += 1
+                if self._mailbox is not None and message_id:
+                    self._mailbox.ack(message_id, record.agent_id)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 self._failed += 1
                 logger.error("agent {} run failed: {}", record.agent_id, exc)
+                if self._mailbox is not None and message_id:
+                    self._mailbox.fail(message_id, record.agent_id, str(exc))
             finally:
                 self._semaphore.release()
         finally:

@@ -91,7 +91,7 @@ class _Runtime:
         return []
 
     async def send_agent_message(self, sender_agent_id, event_type, data,
-                                 target_agent_ids=None, exclude_sender=True):
+                                 target_agent_ids=None, exclude_sender=True, **kwargs):
         self.messages.append((sender_agent_id, event_type, data))
 
 

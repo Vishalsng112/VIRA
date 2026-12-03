@@ -14,7 +14,8 @@ TOP_LEVEL_KEYS = {
     "kernel", "auth", "access", "api", "metrics",
     "devices", "sensors", "plugins", "security", "rate_limits", "sandbox",
     "workspace", "tools", "knowledge", "mcp_server", "database_mcp", "llm",
-    "agents", "agent_policy", "agent_scheduler", "notifications", "jobs",
+    "agents", "agent_policy", "agent_scheduler", "agent_mailbox",
+    "notifications", "jobs",
 }
 
 # Values are the allowed keys of a mapping, or the item keys for a list of
@@ -86,6 +87,7 @@ SECTION_KEYS: dict[str, Any] = {
     },
     "agents": {"name", "module", "class", "agent_id", "enabled", "config"},
     "agent_policy": {"load_persisted_agents", "allowed_modules", "default_agent"},
+    "agent_mailbox": {"retention_days", "poll_interval_seconds"},
     "agent_scheduler": {
         "enabled", "tick_seconds", "max_concurrent", "max_runs_per_tick",
         "lock_seconds", "run_timeout_seconds", "notify_on_error",
