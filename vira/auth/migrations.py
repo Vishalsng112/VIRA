@@ -11,6 +11,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Callable, List, Set, Tuple
 
+from vira.auth.schema import BASELINE_SCHEMA
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -29,6 +31,13 @@ def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
 def _add_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) -> None:
     if _table_exists(conn, table) and column not in _columns(conn, table):
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
+# --------------------------------------------------------------------------- #
+# 000 - canonical baseline (users, conversations, runs, messages, audit)
+# --------------------------------------------------------------------------- #
+def _m000_baseline(conn: sqlite3.Connection) -> None:
+    conn.executescript(BASELINE_SCHEMA)
 
 
 # --------------------------------------------------------------------------- #
@@ -1084,7 +1093,134 @@ def _m023_run_todos_and_questions(conn: sqlite3.Connection) -> None:
     )
 
 
+def _m024_prompt_versions(conn: sqlite3.Connection) -> None:
+    """Immutable agent definition snapshots for prompt history and rollback."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS prompt_versions (
+            agent_id TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            version TEXT NOT NULL,
+            checksum TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'save',
+            created_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (agent_id, revision)
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_prompt_versions_agent "
+        "ON prompt_versions(agent_id, revision DESC)"
+    )
+
+
+def _m025_run_cancel_requests(conn: sqlite3.Connection) -> None:
+    """Durable run cancellation that any worker process can observe."""
+    _add_column(conn, "agent_runs", "cancel_requested_at", "TEXT")
+    _add_column(conn, "incognito_runs", "cancel_requested_at", "TEXT")
+
+
+def _m026_family_household(conn: sqlite3.Connection) -> None:
+    """Household, notebook and shared-list tables previously owned by the store."""
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS households (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS household_members (
+            household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK(role IN ('admin','adult','child','guest')),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY(household_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS notebooks (
+            id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
+            owner_user_id INTEGER NOT NULL REFERENCES users(id), title TEXT NOT NULL,
+            visibility TEXT NOT NULL DEFAULT 'household',
+            version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL, deleted_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS family_notes (
+            id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
+            notebook_id TEXT NOT NULL REFERENCES notebooks(id),
+            author_user_id INTEGER NOT NULL REFERENCES users(id),
+            kind TEXT NOT NULL DEFAULT 'note',
+            title TEXT NOT NULL, body_md TEXT NOT NULL DEFAULT '',
+            pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL, updated_by INTEGER NOT NULL,
+            deleted_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS checklist_items (
+            id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
+            note_id TEXT NOT NULL REFERENCES family_notes(id), text TEXT NOT NULL,
+            done INTEGER NOT NULL DEFAULT 0, position TEXT NOT NULL DEFAULT 'a0',
+            assignee_user_id INTEGER, version INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL, updated_by INTEGER NOT NULL, deleted_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS reminders (
+            id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
+            created_by_user_id INTEGER NOT NULL, assignee_user_id INTEGER,
+            title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', due_at TEXT NOT NULL,
+            timezone TEXT NOT NULL DEFAULT 'UTC', rrule TEXT, urgent INTEGER NOT NULL DEFAULT 0,
+            note_id TEXT, item_id TEXT, status TEXT NOT NULL DEFAULT 'active',
+            version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL,
+            updated_by INTEGER NOT NULL, deleted_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS sync_op_receipts (
+            household_id TEXT NOT NULL, user_id INTEGER NOT NULL, op_id TEXT NOT NULL,
+            status TEXT NOT NULL, version INTEGER, result_json TEXT NOT NULL,
+            created_at TEXT NOT NULL, PRIMARY KEY (household_id, user_id, op_id)
+        );
+        CREATE TABLE IF NOT EXISTS family_changes (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, household_id TEXT NOT NULL,
+            entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, op TEXT NOT NULL,
+            version INTEGER NOT NULL, data TEXT, changed_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS family_changes_household_seq
+            ON family_changes(household_id, seq);
+        """
+    )
+    for name, ddl in (
+        ("notebook_id", "TEXT"),
+        ("author_user_id", "INTEGER"),
+        ("kind", "TEXT NOT NULL DEFAULT 'note'"),
+    ):
+        _add_column(conn, "family_notes", name, ddl)
+    legacy = conn.execute(
+        "SELECT id, household_id FROM family_notes WHERE notebook_id IS NULL"
+    ).fetchall()
+    for row in legacy:
+        notebook = conn.execute(
+            "SELECT id FROM notebooks WHERE household_id=? LIMIT 1",
+            (row["household_id"],),
+        ).fetchone()
+        if not notebook:
+            owner = conn.execute(
+                "SELECT user_id FROM household_members WHERE household_id=? LIMIT 1",
+                (row["household_id"],),
+            ).fetchone()
+            if owner:
+                notebook_id = str(uuid.uuid4())
+                now = _utc_now()
+                conn.execute(
+                    "INSERT INTO notebooks VALUES (?, ?, ?, ?, 'household', 1, ?, ?, NULL)",
+                    (notebook_id, row["household_id"], owner["user_id"],
+                     "Family", now, now),
+                )
+                notebook = {"id": notebook_id}
+        if notebook:
+            conn.execute(
+                "UPDATE family_notes SET notebook_id=?, "
+                "author_user_id=COALESCE(author_user_id, updated_by) WHERE id=?",
+                (notebook["id"], row["id"]),
+            )
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
+    (0, "baseline_schema", _m000_baseline),
     (1, "users_public_id_and_status", _m001_users),
     (2, "devices_credentials_access_events", _m002_devices),
     (3, "provenance_columns", _m003_provenance_columns),
@@ -1108,11 +1244,19 @@ MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (21, "run_approval_link", _m021_run_approval_link),
     (22, "subagent_runs", _m022_subagent_runs),
     (23, "run_todos_and_questions", _m023_run_todos_and_questions),
+    (24, "prompt_versions", _m024_prompt_versions),
+    (25, "run_cancel_requests", _m025_run_cancel_requests),
+    (26, "family_household", _m026_family_household),
 ]
 
 
-def apply_migrations(conn: sqlite3.Connection) -> List[int]:
-    """Apply pending migrations in order; return the versions applied."""
+def apply_migrations(conn: sqlite3.Connection,
+                     through: int | None = None) -> List[int]:
+    """Apply pending migrations in order; return the versions applied.
+
+    ``through`` is used by schema tests to build an older database and then
+    prove that upgrading it matches a fresh install.
+    """
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -1125,6 +1269,8 @@ def apply_migrations(conn: sqlite3.Connection) -> List[int]:
     done = {row[0] for row in conn.execute("SELECT version FROM schema_migrations")}
     applied: List[int] = []
     for version, name, fn in MIGRATIONS:
+        if through is not None and version > through:
+            break
         if version in done:
             continue
         fn(conn)

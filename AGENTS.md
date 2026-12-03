@@ -91,7 +91,7 @@ Run from the repository root unless noted.
 | Client analyze/test | `cd client && flutter analyze && flutter test` |
 | Compose validation | `docker compose config >/dev/null` |
 
-Baseline on `main` (2026-12-02, all permission levels): `685 passed`. Re-measure
+Baseline on `main` (2026-12-03, all permission levels): `751 passed`. Re-measure
 before relying on this number.
 
 ## Repository map

@@ -33,8 +33,12 @@ def refresh_daily(days: int = 3) -> int:
         grouped[(item["device_id"], day)].append(item)
 
     now = datetime.now(timezone.utc).isoformat()
+    cutoff_day = (datetime.now(timezone.utc) - timedelta(days=days)).date().isoformat()
     written = 0
     with database.transaction() as conn:
+        # Remove rows in the refreshed window first: a deleted/retained-out
+        # event must not leave a stale materialised rollup behind.
+        conn.execute("DELETE FROM insight_daily WHERE day >= ?", (cutoff_day,))
         for (device_id, day), events in grouped.items():
             summary = aggregate_events(events, 1)
             totals = summary["totals"]

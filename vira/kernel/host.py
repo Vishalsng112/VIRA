@@ -466,6 +466,7 @@ class KernelHost:
         return {
             "kernel_state": self._state,
             "running": self._running,
+            "schema_version": database.schema_version(),
             "services": sorted(self.supervisor.states()),
             "modules": modules,
             "scheduled_tasks": self.scheduler.list_tasks() if self.scheduler else [],

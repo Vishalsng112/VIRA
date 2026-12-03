@@ -1,20 +1,12 @@
 # vira/memory/manager.py
 from typing import List, Dict, Any, Optional
-from .base import MemoryItem, MemoryStore
+from .base import MemoryItem
 from vira.auth import database
 from .ranking import rank_memories
 from . import vector_store
 
+
 class MemoryManager:
-    def __init__(self):
-        self._stores: Dict[str, MemoryStore] = {}
-        self._default_store = None
-
-    def register_store(self, name: str, store: MemoryStore, is_default: bool = False):
-        self._stores[name] = store
-        if is_default:
-            self._default_store = store
-
     async def store(self, content: str, store_name: Optional[str] = None, **kwargs) -> str:
         user_id = kwargs.pop("user_id", None)
         memory_id = database.store_memory(user_id=user_id, content=content, **kwargs)
@@ -78,8 +70,39 @@ class MemoryManager:
             for item in candidates
         ]
 
-    async def summarize(self, store_name: Optional[str] = None, max_items: int = 20) -> str:
-        return ""
+    async def summarize(
+        self,
+        store_name: Optional[str] = None,
+        max_items: int = 20,
+        *,
+        user_id: Optional[int] = None,
+        agent_id: Optional[str] = None,
+        conversation_id: Optional[str] = None,
+        memory_type: Optional[str] = None,
+        max_chars: int = 240,
+    ) -> str:
+        """Return a deterministic, scoped memory digest for prompt injection."""
+        if user_id is None:
+            raise ValueError("user_id is required for scoped memory")
+        items = database.search_memories(
+            user_id=user_id,
+            query=None,
+            limit=max(1, min(int(max_items or 20), 100)),
+            agent_id=agent_id,
+            conversation_id=conversation_id,
+            memory_type=memory_type,
+        )
+        lines: List[str] = []
+        for item in items:
+            content = " ".join(str(item.get("content") or "").split())
+            if not content:
+                continue
+            if len(content) > max_chars:
+                content = content[:max_chars].rstrip() + "…"
+            kind = str(item.get("memory_type") or "memory")
+            created = str(item.get("created_at") or "")[:10]
+            lines.append(f"- [{kind}{' ' + created if created else ''}] {content}")
+        return "\n".join(lines)
 
     async def delete(self, memory_id: str, user_id: Optional[int] = None) -> bool:
         return database.delete_memory(memory_id, user_id)

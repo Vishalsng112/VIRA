@@ -117,6 +117,73 @@ def profile_expose_config(definition: AgentDefinition) -> Dict[str, Any]:
     return {"tools": {"expose": [str(name) for name in definition.expose]}}
 
 
+def agent_spec_from_record(record: Dict[str, Any]) -> Dict[str, Any]:
+    """Convert a persisted ``agent_definitions`` row into a loader spec."""
+    return {
+        "name": str(record.get("name") or record.get("agent_id") or ""),
+        "module": str(record.get("module") or ""),
+        "class": str(record.get("class_name") or ""),
+        "agent_id": str(record.get("agent_id") or ""),
+        "version": str(record.get("version") or "1.0.0"),
+        "description": str(record.get("description") or ""),
+        "enabled": bool(record.get("enabled", True)),
+        "config": dict(record.get("config") or {}),
+    }
+
+
+def _spec_identity(spec: Dict[str, Any]) -> tuple:
+    return (
+        str(spec.get("name") or ""),
+        str(spec.get("module") or ""),
+        str(spec.get("class_name") or spec.get("class") or ""),
+    )
+
+
+def merge_agent_sources(configured: Iterable[Dict[str, Any]],
+                        persisted: Iterable[Dict[str, Any]], *,
+                        load_persisted: bool) -> List[Dict[str, Any]]:
+    """Combine ``config.yaml`` agents with persisted definitions.
+
+    ``load_persisted=False`` keeps configuration authoritative.  When enabled,
+    a persisted definition replaces a configured agent with the same
+    ``agent_id`` or the same ``(name, module, class)`` identity.  Disabled
+    persisted definitions stay disabled instead of falling back to config.
+    """
+    configs = [dict(item) for item in (configured or [])]
+    if not load_persisted:
+        return configs
+
+    rows = sorted((dict(row) for row in (persisted or [])),
+                  key=lambda row: str(row.get("updated_at") or ""),
+                  reverse=True)
+    override_ids = {str(row.get("agent_id") or "") for row in rows}
+    override_ids.discard("")
+    override_identities = {
+        _spec_identity(agent_spec_from_record(row)) for row in rows}
+
+    merged = [
+        item for item in configs
+        if str(item.get("agent_id") or "") not in override_ids
+        and _spec_identity(item) not in override_identities
+    ]
+
+    seen_ids: set = set()
+    seen_identities: set = set()
+    for row in rows:
+        if not row.get("enabled", True):
+            continue
+        spec = agent_spec_from_record(row)
+        agent_id = str(spec.get("agent_id") or "")
+        identity = _spec_identity(spec)
+        if identity in seen_identities or (agent_id and agent_id in seen_ids):
+            continue
+        if agent_id:
+            seen_ids.add(agent_id)
+        seen_identities.add(identity)
+        merged.append(spec)
+    return merged
+
+
 def selectable_profiles(
         definitions: Dict[str, AgentDefinition]) -> Dict[str, AgentDefinition]:
     """Definitions that may appear as primary chat profiles."""

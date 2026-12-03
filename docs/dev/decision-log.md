@@ -6,6 +6,30 @@ the **Decision proposal** issue template.
 
 Status values: **Proposed**, **Accepted**, **Superseded**, **Rejected**.
 
+## 2026-12-03 — Mature components bottom-up, State & Storage first
+
+**Status:** Accepted
+
+**Context:** The kernel, services, agent plane and runtime are now on the
+component model, but storage still had two schema paths: baseline DDL in
+`init_db` plus numbered migrations, and a separate PostgreSQL schema. This made
+every later component build on an unstable contract.
+
+**Decision:** Mature components in dependency order, starting with **State &
+Storage**. Keep the SQLite baseline in `vira/auth/schema.py` and apply it as
+migration 000. All new tables and columns are numbered migrations. PostgreSQL
+keeps one complete schema script with idempotent `ALTER` statements for
+upgrades, and a parity test compares every table/column against SQLite. Fresh
+and upgraded SQLite databases must produce the same schema. Domain-owned SQLite
+DDL (households and notebooks) moves into migration 026.
+
+**Consequences:** storage changes have one review path and one test gate. New
+components can rely on schema version 26 via `/api/v1/system/health` and on
+backup drills refusing a mismatched restore. The next components are the kernel
+control plane, tool plane, core services, agent plane, HTTP edge and clients.
+Adding a table or column now requires a migration, a PostgreSQL schema update
+and a parity test in the same change.
+
 ## 2026-11-21 — Live stream plus relay for agent notifications
 
 **Status:** Accepted

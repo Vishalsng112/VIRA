@@ -15,6 +15,7 @@ def build_route_plane(kernel: Any, auth_deps=None) -> List[Any]:
     from vira.api.routes_access import build_access_router
     from vira.api.routes_account import build_account_router
     from vira.api.routes_admin import build_admin_router
+    from vira.api.routes_agent_versions import build_agent_version_router
     from vira.api.routes_approvals import build_approval_router
     from vira.api.routes_architectures import build_architecture_router
     from vira.api.routes_client import build_client_router
@@ -45,6 +46,8 @@ def build_route_plane(kernel: Any, auth_deps=None) -> List[Any]:
     specs = [
         ("route.core", "/",
          lambda: build_core_router(kernel, deps, stream_manager), "public"),
+        ("route.agent_versions", "/api/v1/agents",
+         lambda: build_agent_version_router(kernel, require_admin), "admin"),
         ("route.devices", "/api/v1/devices",
          lambda: build_device_router(kernel, deps, stream_manager), "user"),
         ("route.access", "/api/v1/access",

@@ -62,6 +62,7 @@ class ComponentContext:
     logger: logging.Logger = field(default_factory=lambda: logging.getLogger("vira.component"))
     scope: Any = None
     services: Any = None
+    epoch: int = 0
 
     def event_bus(self) -> EventPort:
         return self.events

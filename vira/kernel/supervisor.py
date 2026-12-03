@@ -10,6 +10,7 @@ from loguru import logger
 from .capabilities import CapabilityResolver
 from .component import Component, ComponentContext, Health, default_context
 from .component_registry import ComponentRegistry
+from .conformance import assert_conformant
 from .graph import resolve_order, reverse_order
 from .lifecycle import InvalidTransition, State, transition
 from .scope import CancellationScope
@@ -54,6 +55,7 @@ class ComponentSupervisor:
         self._start_order: List[str] = []
         self._started: List[str] = []
         self._scopes: Dict[str, CancellationScope] = {}
+        self._epochs: Dict[str, int] = {}
 
     # ------------------------------------------------------------- registry
     def register(self, component: Component) -> str:
@@ -84,11 +86,21 @@ class ComponentSupervisor:
         }
 
     def _new_scope(self, component_id: str) -> CancellationScope:
+        manifest = self.registry.manifest(component_id)
+        declared = manifest.quotas.max_tasks if manifest is not None else 0
+        limit = declared or self._max_tasks_per_component
         scope = CancellationScope(
-            f"component:{component_id}",
-            max_tasks=self._max_tasks_per_component)
+            f"component:{component_id}", max_tasks=limit)
         self._scopes[component_id] = scope
         return scope
+
+    def _next_epoch(self, component_id: str) -> int:
+        epoch = self._epochs.get(component_id, 0) + 1
+        self._epochs[component_id] = epoch
+        return epoch
+
+    def epoch(self, component_id: str) -> int:
+        return self._epochs.get(component_id, 0)
 
     def scope(self, component_id: str) -> Optional[CancellationScope]:
         return self._scopes.get(component_id)
@@ -106,6 +118,8 @@ class ComponentSupervisor:
             manifest = self.registry.manifest(component_id)
             ctx = replace(
                 ctx, services=self.capabilities.for_component(manifest))
+        if getattr(ctx, "epoch", None) in (None, 0):
+            ctx = replace(ctx, epoch=self.epoch(component_id))
         return ctx
 
     # ---------------------------------------------------------------- start
@@ -116,8 +130,9 @@ class ComponentSupervisor:
         }
         if running and not allow_running:
             raise SupervisorError("some components are already running")
-        order = resolve_order(
-            self.registry.manifests(), self._capability_owners())
+        manifests = self.registry.manifests()
+        order = resolve_order(manifests, self._capability_owners())
+        assert_conformant(manifests)
         self._start_order = order
         self._started = []
         for component_id in list(order):
@@ -127,6 +142,7 @@ class ComponentSupervisor:
             if component is None:
                 raise SupervisorError(f"component '{component_id}' disappeared")
             self._new_scope(component_id)
+            self._next_epoch(component_id)
             try:
                 if self._policy is not None:
                     self._policy.require_component(
@@ -189,6 +205,7 @@ class ComponentSupervisor:
             raise SupervisorError(f"unknown component '{component_id}'")
         if self.state(component_id) == State.running:
             return
+        assert_conformant(self.registry.manifests())
         owners = self._capability_owners()
         for requirement in manifest.requires:
             target = requirement.id
@@ -208,6 +225,7 @@ class ComponentSupervisor:
             self._policy.require_component(
                 "start", component_id, self._principal)
         self._new_scope(component_id)
+        self._next_epoch(component_id)
         try:
             await component.validate()
             self._set_state(component_id, State.validated)
@@ -311,12 +329,14 @@ class ComponentSupervisor:
                 health: Health = component.health()
                 result[component_id] = {
                     "state": self.state(component_id).value,
+                    "epoch": self.epoch(component_id),
                     "health": health.state,
                     "detail": health.detail,
                 }
             except Exception as exc:
                 result[component_id] = {
                     "state": self.state(component_id).value,
+                    "epoch": self.epoch(component_id),
                     "health": "unknown",
                     "detail": str(exc),
                 }

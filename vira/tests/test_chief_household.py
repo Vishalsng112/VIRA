@@ -180,7 +180,6 @@ class HouseholdTests(unittest.IsolatedAsyncioTestCase):
         auth.create_admin("root", "rootpass1")
         self.other_id = database.create_user("other", "x", "y", role="user")
         self.outside_id = database.create_user("outside", "x", "y", role="user")
-        family_store.ensure_schema()
         self.household_id = family_store.ensure_household(1)["id"]
         family_store.add_member(1, self.household_id, self.other_id, "adult")
         family_store.push(1, self.household_id, [

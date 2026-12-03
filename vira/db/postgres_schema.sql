@@ -74,6 +74,19 @@ CREATE TABLE IF NOT EXISTS agent_definitions (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS prompt_versions (
+    agent_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    version TEXT NOT NULL,
+    checksum TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'save',
+    created_by_user_id INTEGER,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (agent_id, revision)
+);
+CREATE INDEX IF NOT EXISTS idx_prompt_versions_agent
+    ON prompt_versions(agent_id, revision DESC);
 CREATE TABLE IF NOT EXISTS tool_calls (
     id TEXT PRIMARY KEY,
     tool_name TEXT NOT NULL,
@@ -900,3 +913,5 @@ CREATE INDEX IF NOT EXISTS idx_agent_schedule_runs_user
 
 -- Structured schedule input (migration 18)
 ALTER TABLE agent_schedules ADD COLUMN IF NOT EXISTS input TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE incognito_runs ADD COLUMN IF NOT EXISTS cancel_requested_at TEXT;
+ALTER TABLE agent_runs ADD COLUMN IF NOT EXISTS cancel_requested_at TEXT;

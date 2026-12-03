@@ -8,9 +8,14 @@ from .contract import BaseTool, ToolEnvelope, ToolPermission
 from .mcp_tool import MCPToolAdapter
 
 
+class DuplicateTool(ValueError):
+    """A qualified tool name is already owned by another registration."""
+
+
 class ToolRegistry:
     def __init__(self, tools=None) -> None:
         self._tools: Dict[str, Any] = {}
+        self._owners: Dict[str, str] = {}
         self._unqualified: Dict[str, List[str]] = {}
         self._connections: Dict[str, Any] = {}
         self.version = 0
@@ -29,27 +34,36 @@ class ToolRegistry:
             return tool()
         return tool
 
-    def register(self, tool: Any, qualified_name: Optional[str] = None) -> None:
+    def register(self, tool: Any, qualified_name: Optional[str] = None, *,
+                 replace: bool = False, owner: str = "") -> None:
         instance = self._instantiate(tool)
         key = qualified_name or self._qualified_name(instance)
         if not key:
             raise ValueError("tool must expose a name or be registered with qualified_name")
         previous = self._tools.get(key)
+        if previous is not None and not replace:
+            raise DuplicateTool(
+                f"tool {key!r} is already registered"
+                + (f" by {self._owners.get(key)!r}" if self._owners.get(key) else ""))
         if previous is not None:
             names = self._unqualified.get(getattr(previous, "name", ""), [])
             if key in names:
                 names.remove(key)
         self._tools[key] = instance
+        self._owners[key] = owner or self._owners.get(key, "")
         local = getattr(instance, "name", key.split(".")[-1])
         self._unqualified.setdefault(local, [])
         if key not in self._unqualified[local]:
             self._unqualified[local].append(key)
         self.version += 1
 
-    def unregister(self, name: str) -> bool:
+    def unregister(self, name: str, *, owner: str = "") -> bool:
+        if owner and self._owners.get(name) not in ("", owner):
+            return False
         tool = self._tools.pop(name, None)
         if tool is None:
             return False
+        self._owners.pop(name, None)
         local = getattr(tool, "name", name.split(".")[-1])
         names = self._unqualified.get(local, [])
         if name in names:
@@ -62,13 +76,13 @@ class ToolRegistry:
     def remove_by_plugin(self, plugin_id: str) -> int:
         names = [k for k, v in self._tools.items() if getattr(v, "plugin_id", None) == plugin_id]
         for name in names:
-            self.unregister(name)
+            self.unregister(name, owner=plugin_id)
         return len(names)
 
     def remove_by_provider(self, provider: str) -> int:
         names = [k for k, v in self._tools.items() if getattr(v, "server_name", None) == provider]
         for name in names:
-            self.unregister(name)
+            self.unregister(name, owner=provider)
         self._connections.pop(provider, None)
         return len(names)
 
@@ -149,7 +163,8 @@ class ToolRegistry:
                 connection=connection,
             )
             qualified = f"{connection.name}.{tool.name}"
-            self.register(adapter, qualified_name=qualified)
+            self.register(adapter, qualified_name=qualified,
+                          replace=True, owner=connection.name)
             registered.append(qualified)
         return registered
 

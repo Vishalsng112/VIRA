@@ -148,7 +148,7 @@ class JobServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(service.enqueue("test.job", {}, dedupe_key="once"))
         claimed = service.claim("worker", limit=1)
         self.assertEqual(len(claimed), 1)
-        service.complete(job_id)
+        service.complete(job_id, "worker")
         self.assertEqual(service.stats()["done"], 1)
 
 

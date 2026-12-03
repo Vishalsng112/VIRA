@@ -15,6 +15,18 @@ tools, local domain packs and MCP servers use this contract and qualified names.
 The live authority is `service.tool`; tool providers register through the
 component/manifest contract rather than a global registry.
 
+## Registry integrity
+
+Qualified names are unique. `ToolRegistry.register()` raises `DuplicateTool`
+unless the caller explicitly passes `replace=True` (used by MCP reconnects and
+other deliberate refreshes). Every registration records an owner string, and
+owner-scoped removal cannot remove another provider's tool. Domain providers
+register with their component id, MCP adapters with the connection name, plugins
+with the plugin id and generated tools with `generated`.
+
+This keeps provider teardown and reconnect from silently shadowing or deleting
+another component's tools.
+
 ## Pydantic or JSON?
 
 **Use Pydantic as the source of truth.** JSON is the wire format, not the

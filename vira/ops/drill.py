@@ -43,6 +43,16 @@ def _table_counts(conn: sqlite3.Connection) -> Dict[str, int]:
     return counts
 
 
+def _schema_version(conn: sqlite3.Connection) -> int:
+    try:
+        row = conn.execute(
+            "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
+        ).fetchone()
+        return int(row[0] if row else 0)
+    except sqlite3.Error:
+        return 0
+
+
 def _backup_age_minutes(directory: Path) -> Optional[float]:
     existing = backup_ops.list_backups(str(directory))
     if not existing:
@@ -77,12 +87,14 @@ def run_drill(backup_dir: Optional[str] = None,
         try:
             integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
             counts = _table_counts(conn)
+            restored_version = _schema_version(conn)
         finally:
             conn.close()
     restore_seconds = round(time.perf_counter() - restore_started, 3)
 
     with sqlite3.connect(str(database.DB_PATH)) as live:
         live_counts = _table_counts(live)
+        live_version = _schema_version(live)
     missing = [table for table in live_counts if table not in counts]
     mismatched = [
         table for table in live_counts
@@ -91,7 +103,8 @@ def run_drill(backup_dir: Optional[str] = None,
     # A live server may accept writes between the backup and this read, so row
     # mismatches are reported but do not fail the drill. Missing tables and a
     # failed integrity check are hard failures.
-    ok = integrity == "ok" and not missing
+    schema_match = restored_version == live_version
+    ok = integrity == "ok" and not missing and schema_match
 
     return {
         "ok": ok,
@@ -100,6 +113,9 @@ def run_drill(backup_dir: Optional[str] = None,
         "backup_seconds": backup_seconds,
         "restore_seconds": restore_seconds,
         "integrity": integrity,
+        "schema_version": live_version,
+        "restored_schema_version": restored_version,
+        "schema_match": schema_match,
         "tables": len(counts),
         "rows": sum(max(0, value) for value in counts.values()),
         "previous_backup_age_minutes": previous_age,
@@ -128,6 +144,9 @@ def render_markdown(report: Dict[str, Any]) -> str:
         f"- Source: `{report.get('source')}`",
         f"- Backup: `{report.get('backup')}`",
         f"- Integrity check: `{report.get('integrity')}`",
+        f"- Schema version: live `{report.get('schema_version')}`, restored "
+        f"`{report.get('restored_schema_version')}` "
+        f"({'match' if report.get('schema_match') else 'MISMATCH'})",
         f"- Tables/rows restored: {report.get('tables')} / {report.get('rows')}",
         f"- Missing tables: {report.get('missing_tables') or 'none'}",
         f"- Row-count mismatches: {report.get('row_mismatch_tables') or 'none'}",

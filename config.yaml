@@ -613,6 +613,10 @@ agents:
       # household_id: "..."       # default: the user's first household
 
 agent_policy:
+  # When true, durable definitions from the API/dashboard are loaded at boot and
+  # take precedence over a config.yaml agent with the same agent_id or
+  # (name, module, class) identity. Disabled persisted definitions stay disabled.
+  # When false, config.yaml is authoritative and persisted edits do not survive restart.
   load_persisted_agents: false
   # Primary chat profile used when a request names no agent. A markdown profile
   # can be selected here by name; "chatbot" is the built-in assistant.

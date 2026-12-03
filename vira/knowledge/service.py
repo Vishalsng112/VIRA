@@ -150,30 +150,85 @@ async def list_items(
     agent_role: Optional[str] = None,
     conversation_id: Optional[str] = None,
     organization_id: Optional[str] = None,
+    scope: Optional[str] = None,
     limit: int = 200,
     authorize=None,
 ) -> List[Dict[str, Any]]:
     """List knowledge items visible to a caller, filtered by scope authority."""
     scopes = list(scopes or ["personal", "agent", "global"])
     allowed = policy.filter_authorized(policy.validate_scopes(scopes), authorize)
-    if not allowed:
+    if not allowed or (scope and scope not in allowed):
         return []
     limit = max(1, min(int(limit), 500))
     items = get_store().list_items(
         user_id=user_id, organization_id=organization_id, limit=limit)
     result = []
     for item in items:
-        scope = item.get("scope")
-        if scope not in allowed:
+        item_scope = item.get("scope")
+        if item_scope not in allowed:
             continue
-        if scope == "personal" and str(item.get("user_id")) != str(user_id):
+        if scope and item_scope != scope:
             continue
-        if scope == "agent" and item.get("agent_role") != agent_role:
+        if item_scope == "personal" and str(item.get("user_id")) != str(user_id):
             continue
-        if scope == "org" and item.get("organization_id") != organization_id:
+        if (item_scope == "agent" and agent_role is not None
+                and item.get("agent_role") != agent_role):
+            continue
+        if item_scope == "org" and item.get("organization_id") != organization_id:
             continue
         result.append(item)
     return result[:limit]
+
+
+def _visible(item: Dict[str, Any], user_id: Optional[int],
+             organization_id: Optional[str]) -> bool:
+    if item.get("scope") == "global":
+        return True
+    if user_id is not None and str(item.get("user_id")) == str(user_id):
+        return True
+    return bool(organization_id
+                and item.get("organization_id") == organization_id)
+
+
+async def get_item(
+    item_id: str,
+    *,
+    user_id: Optional[int],
+    organization_id: Optional[str] = None,
+    authorize=None,
+) -> Optional[Dict[str, Any]]:
+    """Return one item through the same visibility policy as search/list."""
+    item = get_store().get(item_id)
+    if item is None or not _visible(item, user_id, organization_id):
+        return None
+    if authorize is not None and not authorize(
+            policy.read_action(item.get("scope") or "personal")):
+        return None
+    return item
+
+
+async def delete_item(
+    item_id: str,
+    *,
+    user_id: Optional[int],
+    organization_id: Optional[str] = None,
+    admin: bool = False,
+    authorize=None,
+) -> bool:
+    """Delete an item through the service, preserving ownership checks."""
+    if admin:
+        item = get_store().get(item_id)
+        if item is None:
+            return False
+        return get_store().delete(item_id, user_id=None)
+    item = await get_item(
+        item_id, user_id=user_id, organization_id=organization_id,
+        authorize=authorize)
+    if item is None:
+        return False
+    if str(item.get("user_id")) != str(user_id):
+        return False
+    return get_store().delete(item_id, user_id=user_id)
 
 
 async def correct(
@@ -323,7 +378,16 @@ async def promote(item_id: str, *, target_scope: str = "global",
                                actor=actor, organization_id=organization_id)
 
 
-def revisions(item_id: str) -> List[Dict[str, Any]]:
+def revisions(item_id: str, *, user_id: Optional[int] = None,
+              organization_id: Optional[str] = None,
+              authorize=None) -> List[Dict[str, Any]]:
+    if user_id is not None:
+        item = get_store().get(item_id)
+        if item is None or not _visible(item, user_id, organization_id):
+            return []
+        if authorize is not None and not authorize(
+                policy.read_action(item.get("scope") or "personal")):
+            return []
     return get_store().revisions(item_id)
 
 

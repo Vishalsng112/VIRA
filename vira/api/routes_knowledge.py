@@ -78,9 +78,9 @@ def build_knowledge_router(user_dep) -> APIRouter:
         org_service.require_member(organization_id, user.user_id)
         if scope and scope not in policy.ALL_SCOPES:
             raise errors.ValidationFailed("unknown scope")
-        return {"items": service.get_store().list_items(
+        return {"items": await service.list_items(
             user_id=user.user_id, organization_id=organization_id,
-            scope=scope, limit=limit)}
+            scopes=list(policy.ALL_SCOPES), scope=scope, limit=limit)}
 
     @router.get("/search")
     async def search(
@@ -117,12 +117,10 @@ def build_knowledge_router(user_dep) -> APIRouter:
         user: UserPrincipal = Depends(user_dep),
     ):
         org_service.require_member(organization_id, user.user_id)
-        item = service.get_store().get(item_id)
+        item = await service.get_item(
+            item_id, user_id=user.user_id,
+            organization_id=organization_id)
         if item is None:
-            raise errors.NotFound("Knowledge item not found")
-        owned = item.get("user_id") == user.user_id
-        in_org = bool(organization_id and item.get("organization_id") == organization_id)
-        if item.get("scope") != "global" and not (owned or in_org):
             raise errors.NotFound("Knowledge item not found")
         return item
 
@@ -131,7 +129,7 @@ def build_knowledge_router(user_dep) -> APIRouter:
         item_id: str,
         user: UserPrincipal = Depends(user_dep),
     ):
-        chain = service.revisions(item_id)
+        chain = service.revisions(item_id, user_id=user.user_id)
         if not chain:
             raise errors.NotFound("Knowledge item not found")
         return {"revisions": chain}
@@ -182,13 +180,10 @@ def build_knowledge_router(user_dep) -> APIRouter:
         item_id: str,
         user: UserPrincipal = Depends(user_dep),
     ):
-        item = service.get_store().get(item_id)
-        if item is None:
+        deleted = await service.delete_item(
+            item_id, user_id=user.user_id, admin=user.is_admin)
+        if not deleted:
             raise errors.NotFound("Knowledge item not found")
-        owned = item.get("user_id") == user.user_id
-        if not owned and not user.is_admin:
-            raise errors.NotFound("Knowledge item not found")
-        service.get_store().delete(item_id)
         return Response(status_code=204)
 
     return router

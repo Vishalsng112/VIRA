@@ -139,10 +139,12 @@ class Worker:
                 if handler is None:
                     raise RuntimeError(f"unknown job kind: {job['kind']}")
                 result = handler(job.get("payload") or {})
-                jobs.complete(job["id"])
+                if not jobs.complete(job["id"], self.worker_id):
+                    logger.warning("job {} lease was lost before completion", job["id"])
+                    continue
                 logger.info("job {} ({}) done: {}", job["id"], job["kind"], result)
             except Exception as exc:
-                jobs.fail(job["id"], str(exc))
+                jobs.fail(job["id"], self.worker_id, str(exc))
                 logger.exception("job {} ({}) failed", job["id"], job["kind"])
         return len(claimed)
 

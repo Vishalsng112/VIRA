@@ -56,7 +56,7 @@ class _Kernel:
 
 class RedactedConfigTests(unittest.TestCase):
     def test_redacted_values_inside_lists_are_preserved(self):
-        from vira.api.app import _preserve_redacted_values
+        from vira.api.core_helpers import _preserve_redacted_values
 
         existing = {"agents": [{"config": {"max_tokens": 65536, "temperature": 0.1}}]}
         incoming = {"agents": [{"config": {"max_tokens": "***", "temperature": 0.2}}]}
@@ -161,7 +161,12 @@ class OpenApiContractTests(unittest.TestCase):
             "/api/v1/updates/check",
             "/api/v1/updates/releases",
             "/api/v1/system/health",
+            "/api/v1/kernel/conformance",
             "/api/v1/agents",
+            "/api/v1/agents/{agent_id}",
+            "/api/v1/agents/{agent_id}/versions",
+            "/api/v1/agents/{agent_id}/versions/{revision}",
+            "/api/v1/agents/{agent_id}/versions/{revision}/activate",
             "/api/v1/chat/stream",
             "/api/v1/chat/runs",
             "/api/v1/chat/runs/{run_id}",

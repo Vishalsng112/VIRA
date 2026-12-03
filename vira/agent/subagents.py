@@ -18,7 +18,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 from loguru import logger
 
 from vira.agent.progress import hub
-from vira.agent_runtime import run_store
+from vira.agent_runtime import cancellation, run_store
 from vira.auth import database
 from vira import notifications
 
@@ -155,6 +155,13 @@ class SubagentManager:
             try:
                 text = await asyncio.wait_for(
                     runner(run_id), timeout=max(1.0, limits.timeout_seconds))
+                if cancellation.is_cancelled(run_id):
+                    database.set_run_result(run_id, "cancelled",
+                                            error="cancelled by user")
+                    _notify(user_id, run_id, definition, "cancelled",
+                            error="cancelled")
+                    emit_finished({**payload, "status": "cancelled"})
+                    return
                 text = _clip(text)
                 database.set_run_result(run_id, "succeeded", result_text=text)
                 _notify(user_id, run_id, definition, "succeeded", result=text)
@@ -214,6 +221,7 @@ class SubagentManager:
         run = database.get_run(run_id, user_id)
         if not run or run.get("kind") != "subagent":
             return False
+        cancellation.request(run_id)
         task = self._tasks.get(run_id)
         if task is not None and not task.done():
             task.cancel()

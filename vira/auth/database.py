@@ -36,11 +36,14 @@ def init_db() -> None:
         from vira.db.postgres import connect, schema_sql
         with connect(DATABASE_URL) as conn:
             conn.executescript(schema_sql())
-            conn.execute(
-                "INSERT INTO schema_migrations (version, name, applied_at) "
-                "VALUES (6, 'postgres_schema', ?) ON CONFLICT DO NOTHING",
-                (_utc_now(),),
-            )
+            # PostgreSQL installs the complete schema in one script; record
+            # every logical migration that it already satisfies.
+            for version, name, _ in migrations.MIGRATIONS:
+                conn.execute(
+                    "INSERT INTO schema_migrations (version, name, applied_at) "
+                    "VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                    (version, name, _utc_now()),
+                )
             from vira.event_schemas import seed_schemas
             seed_schemas(conn)
             conn.commit()
@@ -57,37 +60,12 @@ def init_db() -> None:
         }
         if "session_id" in existing_session_columns and "session_id_hash" not in existing_session_columns:
             conn.execute("ALTER TABLE sessions RENAME TO sessions_legacy")
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                recovery_code_hash TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'admin',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-            """
-        )
+        # One canonical schema path: baseline DDL is migration 000 and all
+        # later tables/columns are numbered migrations.
+        migrations.apply_migrations(conn)
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
         if "role" not in columns:
             conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sessions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                session_id_hash TEXT UNIQUE NOT NULL,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                created_at TIMESTAMP NOT NULL,
-                expires_at TIMESTAMP NOT NULL,
-                last_seen_at TIMESTAMP NOT NULL,
-                revoked_at TIMESTAMP
-            )
-            """
-        )
-        session_columns = {
-            row["name"] for row in conn.execute("PRAGMA table_info(sessions)")
-        }
         if "sessions_legacy" in {
             row["name"] for row in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
@@ -104,217 +82,21 @@ def init_db() -> None:
                 (_utc_now(), _utc_now()),
             )
             conn.execute("DROP TABLE sessions_legacy")
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS auth_audit (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                event_type TEXT NOT NULL,
-                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-                session_id_hash TEXT,
-                action TEXT NOT NULL,
-                resource TEXT,
-                allowed INTEGER NOT NULL,
-                correlation_id TEXT,
-                details TEXT,
-                created_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS outbox_events (
-                id TEXT PRIMARY KEY,
-                event_type TEXT NOT NULL,
-                event_kind TEXT NOT NULL,
-                payload TEXT NOT NULL,
-                source TEXT NOT NULL,
-                correlation_id TEXT NOT NULL,
-                causation_id TEXT,
-                status TEXT NOT NULL DEFAULT 'pending',
-                attempts INTEGER NOT NULL DEFAULT 0,
-                available_at TIMESTAMP NOT NULL,
-                locked_at TIMESTAMP,
-                published_at TIMESTAMP,
-                last_error TEXT,
-                created_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE INDEX IF NOT EXISTS idx_outbox_pending
-            ON outbox_events(status, available_at)
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS event_consumptions (
-                consumer_name TEXT NOT NULL,
-                event_id TEXT NOT NULL,
-                processed_at TIMESTAMP NOT NULL,
-                PRIMARY KEY (consumer_name, event_id)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS agent_definitions (
-                agent_id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                version TEXT NOT NULL,
-                module TEXT NOT NULL,
-                class_name TEXT NOT NULL,
-                description TEXT NOT NULL DEFAULT '',
-                capabilities TEXT NOT NULL,
-                subscribed_events TEXT NOT NULL,
-                config TEXT NOT NULL,
-                enabled INTEGER NOT NULL DEFAULT 1,
-                created_at TIMESTAMP NOT NULL,
-                updated_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS tool_calls (
-                id TEXT PRIMARY KEY,
-                tool_name TEXT NOT NULL,
-                request TEXT NOT NULL,
-                result TEXT,
-                status TEXT NOT NULL,
-                permission_allowed INTEGER NOT NULL,
-                permission_action TEXT NOT NULL,
-                error TEXT,
-                duration_seconds REAL NOT NULL,
-                correlation_id TEXT,
-                agent_id TEXT,
-                user_id INTEGER,
-                run_id TEXT,
-                created_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        # The user_id/run_id columns are added by migration 019 for existing
-        # databases. Its index is created there, after the columns exist.
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS conversations (
-                id TEXT PRIMARY KEY,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                title TEXT NOT NULL DEFAULT 'New conversation',
-                archived INTEGER NOT NULL DEFAULT 0,
-                created_at TIMESTAMP NOT NULL,
-                updated_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS incognito_conversations (
-                id TEXT PRIMARY KEY,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                title TEXT NOT NULL DEFAULT 'New conversation',
-                archived INTEGER NOT NULL DEFAULT 0,
-                created_at TIMESTAMP NOT NULL,
-                updated_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS incognito_messages (
-                id TEXT PRIMARY KEY,
-                conversation_id TEXT NOT NULL REFERENCES incognito_conversations(id) ON DELETE CASCADE,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                role TEXT NOT NULL,
-                content TEXT NOT NULL,
-                sequence_no INTEGER NOT NULL,
-                correlation_id TEXT,
-                run_id TEXT,
-                idempotency_key TEXT,
-                metadata TEXT NOT NULL DEFAULT '{}',
-                created_at TIMESTAMP NOT NULL,
-                UNIQUE(user_id, idempotency_key)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS incognito_runs (
-                id TEXT PRIMARY KEY,
-                conversation_id TEXT NOT NULL REFERENCES incognito_conversations(id) ON DELETE CASCADE,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                agent_id TEXT,
-                status TEXT NOT NULL,
-                input_message_id TEXT,
-                result_message_id TEXT,
-                error TEXT,
-                correlation_id TEXT,
-                created_at TIMESTAMP NOT NULL,
-                updated_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS messages (
-                id TEXT PRIMARY KEY,
-                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                role TEXT NOT NULL,
-                content TEXT NOT NULL,
-                sequence_no INTEGER NOT NULL,
-                correlation_id TEXT,
-                run_id TEXT,
-                idempotency_key TEXT,
-                metadata TEXT NOT NULL DEFAULT '{}',
-                created_at TIMESTAMP NOT NULL,
-                UNIQUE(user_id, idempotency_key)
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS agent_runs (
-                id TEXT PRIMARY KEY,
-                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                agent_id TEXT,
-                status TEXT NOT NULL,
-                input_message_id TEXT,
-                result_message_id TEXT,
-                error TEXT,
-                correlation_id TEXT,
-                created_at TIMESTAMP NOT NULL,
-                updated_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS memories (
-                id TEXT PRIMARY KEY,
-                user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-                agent_id TEXT,
-                conversation_id TEXT,
-                memory_type TEXT NOT NULL,
-                content TEXT NOT NULL,
-                metadata TEXT NOT NULL DEFAULT '{}',
-                importance REAL NOT NULL DEFAULT 0,
-                expires_at TIMESTAMP,
-                created_at TIMESTAMP NOT NULL
-            )
-            """
-        )
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, sequence_no)")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_memories_scope ON memories(user_id, agent_id, conversation_id, created_at)")
-        conn.commit()
-        # Versioned multi-user / multi-device migrations (see migrations.py).
-        if not is_postgres():
-            migrations.apply_migrations(conn)
         from vira.event_schemas import seed_schemas
         seed_schemas(conn)
         conn.commit()
+
+
+def schema_version() -> int:
+    """Return the highest applied migration version, or 0 if not initialised."""
+    try:
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations"
+            ).fetchone()
+        return int(row["version"] or 0) if row is not None else 0
+    except Exception:
+        return 0
 
 
 @contextmanager
@@ -877,6 +659,21 @@ def list_agent_definitions() -> list[Dict[str, Any]]:
             item["enabled"] = bool(item["enabled"])
             result.append(item)
         return result
+
+
+def get_agent_definition(agent_id: str) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM agent_definitions WHERE agent_id = ?", (agent_id,)
+        ).fetchone()
+    if row is None:
+        return None
+    item = dict(row)
+    item["capabilities"] = json.loads(item["capabilities"])
+    item["subscribed_events"] = json.loads(item["subscribed_events"])
+    item["config"] = json.loads(item["config"])
+    item["enabled"] = bool(item["enabled"])
+    return item
 
 
 def delete_agent_definition(agent_id: str) -> bool:
@@ -1508,6 +1305,40 @@ def mark_interrupted_runs() -> int:
             )
             changed += int(cursor.rowcount or 0)
         return changed
+
+
+def request_run_cancel(run_id: str) -> bool:
+    """Mark a non-terminal run as cancel-requested.
+
+    Both normal and incognito runs are covered so a worker process that did not
+    serve the HTTP cancel request still observes the flag between loop steps.
+    """
+    now = _utc_now()
+    with transaction() as conn:
+        for table in ("agent_runs", "incognito_runs"):
+            cursor = conn.execute(
+                f"UPDATE {table} SET cancel_requested_at = ?, updated_at = ? "
+                "WHERE id = ? AND cancel_requested_at IS NULL "
+                "AND status NOT IN ('succeeded', 'failed', 'cancelled')",
+                (now, now, run_id),
+            )
+            if cursor.rowcount == 1:
+                return True
+    return False
+
+
+def is_run_cancel_requested(run_id: str) -> bool:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT cancel_requested_at FROM agent_runs WHERE id = ?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            row = conn.execute(
+                "SELECT cancel_requested_at FROM incognito_runs WHERE id = ?",
+                (run_id,),
+            ).fetchone()
+    return bool(row and row["cancel_requested_at"])
 
 
 def get_run(run_id: str, user_id: int) -> Optional[Dict[str, Any]]:

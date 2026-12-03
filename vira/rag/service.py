@@ -47,23 +47,23 @@ async def ingest(user_id: int, title: str, content: str,
     now = _now()
     chunks = chunk_text(content)
     provider = get_embedding_provider()
-    embed = getattr(provider, "embed", None)
+    # Embed before writing: a provider failure must not leave an empty document.
+    vectors = [await provider.embed(chunk) for chunk in chunks]
+    encoded_metadata = json.dumps(metadata or {}, default=str)
     with database.transaction() as conn:
         conn.execute(
             "INSERT INTO rag_documents (id, user_id, organization_id, title, source, metadata, "
             "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (document_id, user_id, organization_id, title[:300], source[:100],
-             json.dumps(metadata or {}, default=str), now, now),
+             encoded_metadata, now, now),
         )
-    for index, chunk in enumerate(chunks):
-        vector = await provider.embed(chunk)
-        with database.transaction() as conn:
+        for index, (chunk, vector) in enumerate(zip(chunks, vectors)):
             conn.execute(
                 "INSERT INTO rag_chunks (id, document_id, user_id, chunk_index, content, metadata, "
                 "model, dims, vector, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (str(uuid.uuid4()), document_id, user_id, index, chunk,
-                 json.dumps(metadata or {}, default=str), provider.model,
-                 len(vector), json.dumps(vector), now),
+                 encoded_metadata, provider.model, len(vector),
+                 json.dumps(vector), now),
             )
     return {"id": document_id, "title": title, "chunks": len(chunks),
             "source": source, "created_at": now}

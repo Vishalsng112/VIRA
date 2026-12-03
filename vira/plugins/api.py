@@ -102,7 +102,7 @@ class PluginContext:
         registry = self._manager.tool_registry()
         if registry is None:
             raise RuntimeError("agent orchestrator/tool registry is not available")
-        registry.register(tool, qualified_name=qualified_name)
+        registry.register(tool, qualified_name=qualified_name, owner=self.id)
         return qualified_name or tool.name
 
     def register_sensor(self, name: str, factory: Callable, config: Optional[Dict[str, Any]] = None) -> None:

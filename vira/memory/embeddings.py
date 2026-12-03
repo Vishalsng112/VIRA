@@ -40,7 +40,8 @@ def embed(text: str, dims: int = 256) -> List[float]:
 
 
 def cosine(a: Sequence[float], b: Sequence[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))
+    """True cosine similarity with a safe zero/mismatch guard."""
+    return cosine_any(a, b)
 
 
 def hybrid_score(query: str, content: str) -> float:
@@ -122,7 +123,12 @@ def get_embedding_provider() -> EmbeddingProvider:
 
 
 def cosine_any(a: Sequence[float], b: Sequence[float]) -> float:
-    if not a or not b:
+    """True cosine similarity; vectors from different embedding models are not comparable."""
+    if not a or not b or len(a) != len(b):
         return 0.0
-    size = min(len(a), len(b))
-    return sum(a[i] * b[i] for i in range(size))
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+    if not norm_a or not norm_b:
+        return 0.0
+    return dot / (norm_a * norm_b)

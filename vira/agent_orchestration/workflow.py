@@ -46,6 +46,65 @@ class Workflow(BaseModel):
     created_at: float = Field(default_factory=time.time)
     completed_at: Optional[float] = None
 
+    def validate_definition(self) -> None:
+        """Reject malformed DAGs before they are persisted or started."""
+        if not (self.name or "").strip():
+            raise ValueError("workflow name is required")
+        if not self.steps:
+            raise ValueError("workflow needs at least one step")
+        ids = [step.id for step in self.steps]
+        if len(set(ids)) != len(ids):
+            raise ValueError("workflow step ids must be unique")
+        known = set(ids)
+        for step in self.steps:
+            if not (step.id or "").strip():
+                raise ValueError("workflow step id is required")
+            if not (step.name or "").strip():
+                raise ValueError(f"step {step.id}: name is required")
+            if not (step.agent_id or "").strip():
+                raise ValueError(f"step {step.id}: agent_id is required")
+            if step.id in step.depends_on:
+                raise ValueError(f"step {step.id} cannot depend on itself")
+            missing = [dep for dep in step.depends_on if dep not in known]
+            if missing:
+                raise ValueError(
+                    f"step {step.id}: unknown dependency {missing[0]!r}")
+            if step.compensation:
+                if step.compensation == step.id:
+                    raise ValueError(
+                        f"step {step.id}: compensation cannot be itself")
+                if step.compensation not in known:
+                    raise ValueError(
+                        f"step {step.id}: unknown compensation {step.compensation!r}")
+            retry = step.retry_policy or {}
+            try:
+                max_retries = int(retry.get("max_retries", 0))
+                delay = float(retry.get("delay", 0))
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"step {step.id}: invalid retry policy") from exc
+            if max_retries < 0 or delay < 0:
+                raise ValueError(f"step {step.id}: retry values must be non-negative")
+        visiting: List[str] = []
+        visited: set = set()
+        by_id = {step.id: step for step in self.steps}
+
+        def visit(step_id: str) -> None:
+            if step_id in visited:
+                return
+            if step_id in visiting:
+                start = visiting.index(step_id)
+                raise ValueError(
+                    "workflow dependency cycle: "
+                    + " -> ".join(visiting[start:] + [step_id]))
+            visiting.append(step_id)
+            for dependency in by_id[step_id].depends_on:
+                visit(dependency)
+            visiting.pop()
+            visited.add(step_id)
+
+        for step in self.steps:
+            visit(step.id)
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -66,6 +125,7 @@ class WorkflowEngine:
 
     async def create(self, workflow: Workflow, user_id: Optional[int] = None) -> Workflow:
         from . import workflow_store as store
+        workflow.validate_definition()
         store.create(workflow, user_id)
         return workflow
 

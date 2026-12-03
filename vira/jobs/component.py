@@ -29,11 +29,11 @@ class JobService(ServiceComponent):
     def claim(self, worker_id: str, limit: int = 10) -> List[Dict[str, Any]]:
         return queue.claim(worker_id, limit)
 
-    def complete(self, job_id: str) -> None:
-        queue.complete(job_id)
+    def complete(self, job_id: str, worker_id: str) -> bool:
+        return queue.complete(job_id, worker_id)
 
-    def fail(self, job_id: str, error: str) -> None:
-        queue.fail(job_id, error)
+    def fail(self, job_id: str, worker_id: str, error: str) -> bool:
+        return queue.fail(job_id, worker_id, error)
 
     def retry(self, job_id: str) -> bool:
         return queue.retry(job_id)

@@ -70,6 +70,36 @@ class KnowledgeBaseTest(unittest.IsolatedAsyncioTestCase):
             authorize=lambda action: False)
         self.assertEqual(denied, [])
 
+    async def test_get_and_delete_follow_service_visibility(self):
+        mine = await service.write(
+            "My private note.", user_id=self.user_id, requested_by_user=True)
+        theirs = await service.write(
+            "Their private note.", user_id=self.other_id, requested_by_user=True)
+        self.assertEqual(
+            (await service.get_item(mine["id"], user_id=self.user_id))["id"],
+            mine["id"])
+        self.assertIsNone(
+            await service.get_item(theirs["id"], user_id=self.user_id))
+        self.assertFalse(
+            await service.delete_item(theirs["id"], user_id=self.user_id))
+        self.assertTrue(
+            await service.delete_item(mine["id"], user_id=self.user_id))
+        self.assertIsNone(await service.get_item(mine["id"], user_id=self.user_id))
+
+        admin_target = await service.write(
+            "Admin removable.", user_id=self.other_id, requested_by_user=True)
+        self.assertTrue(await service.delete_item(
+            admin_target["id"], user_id=self.user_id, admin=True))
+
+    async def test_revisions_respect_service_visibility(self):
+        mine = await service.write(
+            "Revision one.", user_id=self.user_id, requested_by_user=True)
+        await service.correct(
+            mine["id"], "Revision two.", user_id=self.user_id)
+        self.assertTrue(service.revisions(mine["id"], user_id=self.user_id))
+        self.assertEqual(
+            service.revisions(mine["id"], user_id=self.other_id), [])
+
     async def test_correct_creates_superseding_revision(self):
         original = await service.write(
             "The office is on floor 3.", user_id=self.user_id,

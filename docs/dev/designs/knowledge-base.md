@@ -74,6 +74,12 @@ agent write ──► draft / verified ──► candidate ──► promoted (g
 | `vira/tooling/servers/vira_core/tools.py` | `vira.knowledge_search`, `vira.knowledge_write` agent tools |
 | `vira/api/routes_knowledge.py` | `/api/v1/knowledge` REST surface |
 
+The REST routes call `service.list_items()`, `get_item()`, `delete_item()` and
+`revisions()` rather than reading the store directly, so visibility,
+organization membership and owner rules stay in one place. `get_store()` remains
+the storage accessor used by the service; callers above the service must not
+bypass it.
+
 Storage tables: `knowledge_items`, `knowledge_chunks`, `knowledge_events`
 (migration 15, mirrored in `vira/db/postgres_schema.sql`). Chunks reuse
 `rag.service.chunk_text` and the existing embedding provider

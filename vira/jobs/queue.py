@@ -89,29 +89,35 @@ def reclaim_stale(timeout_seconds: int = 900) -> int:
         return cur.rowcount
 
 
-def complete(job_id: str) -> None:
+def complete(job_id: str, worker_id: str) -> bool:
+    """Finish a job only while this worker still owns the lease."""
     now = _now()
     with database.transaction() as conn:
-        conn.execute(
-            "UPDATE jobs SET status = 'done', completed_at = ?, updated_at = ?, last_error = NULL "
-            "WHERE id = ?",
-            (now, now, job_id),
-        )
+        changed = conn.execute(
+            "UPDATE jobs SET status = 'done', completed_at = ?, updated_at = ?, "
+            "last_error = NULL WHERE id = ? AND status = 'running' AND locked_by = ?",
+            (now, now, job_id, worker_id),
+        ).rowcount
+    return bool(changed)
 
 
-def fail(job_id: str, error: str) -> None:
+def fail(job_id: str, worker_id: str, error: str) -> bool:
+    """Record failure/retry only while this worker still owns the lease."""
     now = _now()
     with database.transaction() as conn:
         row = conn.execute(
-            "SELECT attempts, max_attempts FROM jobs WHERE id = ?", (job_id,)
+            "SELECT attempts, max_attempts FROM jobs WHERE id = ? "
+            "AND status = 'running' AND locked_by = ?",
+            (job_id, worker_id),
         ).fetchone()
         if not row:
-            return
+            return False
         attempts = int(row["attempts"])
         max_attempts = int(row["max_attempts"])
         if attempts >= max_attempts:
             conn.execute(
-                "UPDATE jobs SET status = 'dead', last_error = ?, updated_at = ? WHERE id = ?",
+                "UPDATE jobs SET status = 'dead', last_error = ?, updated_at = ?, "
+                "locked_at = NULL, locked_by = NULL WHERE id = ?",
                 (error[:4000], now, job_id),
             )
         else:
@@ -121,6 +127,7 @@ def fail(job_id: str, error: str) -> None:
                 "locked_at = NULL, locked_by = NULL, updated_at = ? WHERE id = ?",
                 (error[:4000], _delay(delay), now, job_id),
             )
+    return True
 
 
 def retry(job_id: str) -> bool:

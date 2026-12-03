@@ -3,6 +3,9 @@
 > **V**irtual **I**ntelligent **R**untime **A**gent framework  
 > An async, event-driven AI kernel for building context-aware autonomous agents.
 
+For a generated, always-current view of the components and wiring, see the
+[Framework map](framework-map.md).
+
 ---
 
 ## Table of Contents
@@ -126,11 +129,13 @@ types determine routing. Agent definitions are stored in SQLite and can be
 enabled, disabled, or unregistered through the authenticated `/api/v1/agents` API.
 
 Agent modules must match `agent_policy.allowed_modules` in `config.yaml`.
-Only agents listed in the startup `agents:` configuration are loaded by default.
-Persisted agent definitions from the authenticated dashboard/database are ignored at boot unless
-`agent_policy.load_persisted_agents: true` is explicitly configured. This prevents a previously
-enabled agent from restarting after it is removed or disabled in `config.yaml`.
-This allow-list is enforced before importing a configured agent module.
+By default only agents listed in the startup `agents:` configuration are loaded.
+Set `agent_policy.load_persisted_agents: true` to also load durable definitions
+from SQLite; a persisted definition then replaces a configured agent with the
+same `agent_id` or `(name, module, class)` identity, and a disabled persisted
+definition stays disabled. This is what makes prompt edits and rollbacks from
+`/api/v1/agents` survive a restart. The allow-list is still enforced before
+importing any agent module.
 
 Tool execution goes through `ToolExecutor`, which checks both the tool's
 declared actions and the central security manager before execution. Every
@@ -357,6 +362,16 @@ sensors:
 
 ## Memory Schema
 
+`service.memory` is the single authority for memory: `MemoryService` wraps
+`MemoryManager`, emits `memory.stored` / `memory.deleted` / `memory.compacted`
+events, and exposes store, retrieve, summarize, delete and compact through the
+`memory` capability. The manager has no parallel store registry; SQLite is the
+persistent store and `memory_embeddings` provides optional vector candidates.
+
+`summarize(user_id=...)` returns a deterministic, scoped digest ordered by the
+database's importance/recency policy, capped by `max_items` and `max_chars`. It
+never mixes users and returns an empty string for a user with no memories.
+
 The in-process item contract is `MemoryItem` in `vira/memory/base.py`; persistent
 memories are stored and scoped by `vira/auth/database.py` (user, agent,
 conversation, type, importance, expiry).
@@ -406,6 +421,19 @@ class Workflow(BaseModel):
     completed_at: Optional[float]
 ```
 
+`Workflow.validate_definition()` runs before persistence and rejects:
+
+- empty workflows, duplicate step ids or self-dependencies;
+- unknown dependency or compensation ids;
+- dependency cycles;
+- missing step name/agent id;
+- negative or invalid retry values.
+
+```python
+await workflow_engine.create(wf, user_id=user_id)
+await workflow_engine.start(wf.id)
+```
+
 ### Example workflow
 
 ```python
@@ -427,7 +455,6 @@ wf = Workflow(
     ]
 )
 
-await workflow_engine.execute(wf)
 ```
 
 ---

@@ -11,105 +11,6 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def ensure_schema() -> None:
-    if database.is_postgres():
-        return
-    with database.get_connection() as conn:
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS households (
-                id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS household_members (
-                household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                role TEXT NOT NULL CHECK(role IN ('admin','adult','child','guest')),
-                created_at TEXT NOT NULL,
-                PRIMARY KEY(household_id, user_id)
-            );
-            CREATE TABLE IF NOT EXISTS notebooks (
-                id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
-                owner_user_id INTEGER NOT NULL REFERENCES users(id), title TEXT NOT NULL,
-                visibility TEXT NOT NULL DEFAULT 'household',
-                version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL, deleted_at TEXT
-            );
-            CREATE TABLE IF NOT EXISTS family_notes (
-                id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
-                notebook_id TEXT NOT NULL REFERENCES notebooks(id),
-                author_user_id INTEGER NOT NULL REFERENCES users(id),
-                kind TEXT NOT NULL DEFAULT 'note',
-                title TEXT NOT NULL, body_md TEXT NOT NULL DEFAULT '',
-                pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1,
-                updated_at TEXT NOT NULL, updated_by INTEGER NOT NULL,
-                deleted_at TEXT
-            );
-            CREATE TABLE IF NOT EXISTS checklist_items (
-                id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
-                note_id TEXT NOT NULL REFERENCES family_notes(id), text TEXT NOT NULL,
-                done INTEGER NOT NULL DEFAULT 0, position TEXT NOT NULL DEFAULT 'a0',
-                assignee_user_id INTEGER, version INTEGER NOT NULL DEFAULT 1,
-                updated_at TEXT NOT NULL, updated_by INTEGER NOT NULL, deleted_at TEXT
-            );
-            CREATE TABLE IF NOT EXISTS reminders (
-                id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
-                created_by_user_id INTEGER NOT NULL, assignee_user_id INTEGER,
-                title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', due_at TEXT NOT NULL,
-                timezone TEXT NOT NULL DEFAULT 'UTC', rrule TEXT, urgent INTEGER NOT NULL DEFAULT 0,
-                note_id TEXT, item_id TEXT, status TEXT NOT NULL DEFAULT 'active',
-                version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL,
-                updated_by INTEGER NOT NULL, deleted_at TEXT
-            );
-            CREATE TABLE IF NOT EXISTS sync_op_receipts (
-                household_id TEXT NOT NULL, user_id INTEGER NOT NULL, op_id TEXT NOT NULL,
-                status TEXT NOT NULL, version INTEGER, result_json TEXT NOT NULL,
-                created_at TEXT NOT NULL, PRIMARY KEY (household_id, user_id, op_id)
-            );
-            CREATE TABLE IF NOT EXISTS family_changes (
-                seq INTEGER PRIMARY KEY AUTOINCREMENT, household_id TEXT NOT NULL,
-                entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, op TEXT NOT NULL,
-                version INTEGER NOT NULL, data TEXT, changed_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS family_changes_household_seq
-                ON family_changes(household_id, seq);
-            """
-        )
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(family_notes)")}
-        for name, ddl in (
-            ("notebook_id", "TEXT"),
-            ("author_user_id", "INTEGER"),
-            ("kind", "TEXT NOT NULL DEFAULT 'note'"),
-        ):
-            if name not in columns:
-                conn.execute(f"ALTER TABLE family_notes ADD COLUMN {name} {ddl}")
-        legacy = conn.execute(
-            "SELECT id, household_id FROM family_notes WHERE notebook_id IS NULL"
-        ).fetchall()
-        for row in legacy:
-            notebook = conn.execute(
-                "SELECT id FROM notebooks WHERE household_id=? LIMIT 1",
-                (row["household_id"],),
-            ).fetchone()
-            if not notebook:
-                owner = conn.execute(
-                    "SELECT user_id FROM household_members WHERE household_id=? LIMIT 1",
-                    (row["household_id"],),
-                ).fetchone()
-                if owner:
-                    notebook_id = str(uuid.uuid4())
-                    now = _now()
-                    conn.execute(
-                        "INSERT INTO notebooks VALUES (?, ?, ?, ?, 'household', 1, ?, ?, NULL)",
-                        (notebook_id, row["household_id"], owner["user_id"], "Family", now, now),
-                    )
-                    notebook = {"id": notebook_id}
-            if notebook:
-                conn.execute(
-                    "UPDATE family_notes SET notebook_id=?, author_user_id=COALESCE(author_user_id, updated_by) WHERE id=?",
-                    (notebook["id"], row["id"]),
-                )
-
-
 def ensure_household(user_id: int, name: str = "My VIRA family") -> Dict[str, Any]:
     with database.transaction() as conn:
         row = conn.execute(
@@ -340,7 +241,6 @@ def default_household(user_id: int) -> Dict[str, Any]:
 
 def household_snapshot(user_id: int, household_id: str) -> Dict[str, Any]:
     """Read-only, membership-checked household context for agents."""
-    ensure_schema()
     with database.get_connection() as conn:
         if not _member(conn, household_id, user_id):
             raise PermissionError("Household membership required")

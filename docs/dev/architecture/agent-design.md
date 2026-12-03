@@ -97,9 +97,11 @@ instead of losing it. Set `streaming: false` on an agent to use the buffered
 
 Every progress event carries its `run_id`. `GET /api/v1/runs/{id}/metrics`
 aggregates durable events into steps, tool count/time, TTFT, tokens/sec,
-approvals, subagents and compactions. `POST /api/v1/runs/{id}/cancel` sets a
-cooperative cancellation flag; both loops stop before the next tool call and
-return `stopped="cancelled"`, and the chat stop button uses the endpoint.
+approvals, subagents and compactions. `POST /api/v1/runs/{id}/cancel` writes a
+durable `cancel_requested_at` flag on the run (with a local cache for speed), so
+any worker process observes it; both loops stop before the next tool call and
+return `stopped="cancelled"`. Subagent cancellation uses the same flag. The chat
+stop button uses the endpoint.
 
 Tool results are wrapped in `<tool_output tool="..." trust="untrusted">`,
 control tokens are stripped, and instruction-like output emits a warning. The
@@ -320,6 +322,10 @@ notification. Depth defaults to 1, so children cannot fan out further.
 * There is one `BaseAgent` implementation. The old orchestration copy and the
   example/sensor agents were removed; scheduler, router, workflows and plugins
   all use `vira.agent.base.BaseAgent`.
+* `AgentScheduler` owns per-agent serial queues, re-entrant concurrent runs and
+  epoch-scoped drain. Every direct `run_task`/`run_agent` task and every
+  re-entrant event task is tracked, so cancellation and pending counts cannot
+  miss work that has been submitted but has not started yet.
 * `ChatAgent` keeps its public config (`policy`, `tools.expose/pinned`,
   `tool_timeouts`, `delegation`, `history_limit`) and its `user.message` ->
   `agent.response` contract.
@@ -352,8 +358,33 @@ Tuning for small contexts: lower `max_prompt_chars`, `max_tool_chars`,
 If a local model produces unreliable native calls, set `engine: text` for that
 agent; the old loop remains fully supported and tested.
 
-The remaining engine work — approvals, streaming, background subagents,
-summarised compaction, `todo`/`skill`/`question`, profiles, evaluation and
-hardening — is sequenced in the
+## Versioned prompts and rollback
+
+Definition snapshots are stored in `prompt_versions`; the live row stays in
+`agent_definitions`. Saving an unchanged definition is a no-op. Administrators
+can inspect history and activate a revision:
+
+```text
+GET  /api/v1/agents/{agent_id}/versions
+GET  /api/v1/agents/{agent_id}/versions/{revision}
+PUT  /api/v1/agents/{agent_id}
+POST /api/v1/agents/{agent_id}/versions/{revision}/activate
+```
+
+Activation writes the historical payload back to the live definition and asks
+`AgentService.reload_agent()` to swap the component through the supervised agent
+plane; in-flight runs finish on their previous epoch. The dashboard Agents view
+lists revisions, shows a prompt/config diff against the live definition and
+offers a confirm-to-restore action. Set
+`agent_policy.load_persisted_agents: true` so saved definitions and rollbacks
+are loaded at boot; persisted definitions then take precedence over a
+`config.yaml` agent with the same identity. The feature is isolated in
+`vira/agent/versioning.py` and `vira/api/routes_agent_versions.py`, so it can be
+removed by deleting those files, the dashboard panel and the
+`route.agent_versions` route-provider entry.
+
+The engine layers — approvals, streaming, background subagents, summarised
+compaction, `todo`/`skill`/`question`, profiles, evaluation and hardening — are
+documented with their evidence in the
 [agent engine roadmap](../roadmap/agent-engine.md).
 

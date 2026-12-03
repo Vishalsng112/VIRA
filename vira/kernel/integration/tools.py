@@ -89,11 +89,11 @@ class ToolProviderComponent:
                 if self._registry.get(name) is not None:
                     raise RuntimeError(
                         f"{self.manifest.id}: tool {name!r} is already registered")
-                self._registry.register(tool)
+                self._registry.register(tool, owner=self.manifest.id)
                 added.append(name)
         except Exception:
             for name in reversed(added):
-                self._registry.unregister(name)
+                self._registry.unregister(name, owner=self.manifest.id)
             raise
         self._registered = added
         self._health = Health.healthy()
@@ -103,7 +103,7 @@ class ToolProviderComponent:
 
     async def stop(self) -> None:
         for name in reversed(self._registered):
-            self._registry.unregister(name)
+            self._registry.unregister(name, owner=self.manifest.id)
         self._registered = []
         self._health = Health.unknown
 

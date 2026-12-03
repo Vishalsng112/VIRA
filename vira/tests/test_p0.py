@@ -44,14 +44,33 @@ class JobQueueTests(unittest.TestCase):
         claimed = jobs.claim("worker-1", limit=5)
         self.assertEqual(len(claimed), 1)
         self.assertEqual(claimed[0]["kind"], "test.job")
-        jobs.complete(job_id)
+        jobs.complete(job_id, "worker-1")
         self.assertEqual(jobs.stats()["done"], 1)
+
+    def test_stale_worker_cannot_complete_or_fail_after_reclaim(self):
+        from datetime import datetime, timedelta, timezone
+        job_id = jobs.enqueue("test.lease", {}, max_attempts=1)
+        self.assertEqual(len(jobs.claim("worker-a", limit=1)), 1)
+        old = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        with database.transaction() as conn:
+            conn.execute("UPDATE jobs SET locked_at = ? WHERE id = ?", (old, job_id))
+        self.assertEqual(jobs.reclaim_stale(60), 1)
+        self.assertEqual(len(jobs.claim("worker-b", limit=1)), 1)
+
+        self.assertFalse(jobs.complete(job_id, "worker-a"))
+        self.assertEqual(jobs.stats()["running"], 1)
+        self.assertTrue(jobs.complete(job_id, "worker-b"))
+        self.assertEqual(jobs.stats()["done"], 1)
+
+        other = jobs.enqueue("test.lease", {}, max_attempts=1)
+        jobs.claim("worker-c", limit=1)
+        self.assertFalse(jobs.fail(other, "worker-d", "wrong lease"))
 
     def test_failure_moves_to_dead_and_can_retry(self):
         job_id = jobs.enqueue("test.fail", {}, max_attempts=1)
         claimed = jobs.claim("worker-1", limit=1)
         self.assertEqual(len(claimed), 1)
-        jobs.fail(job_id, "boom")
+        jobs.fail(job_id, "worker-1", "boom")
         self.assertEqual(jobs.stats()["dead"], 1)
         self.assertTrue(jobs.retry(job_id))
         self.assertEqual(jobs.stats()["pending"], 1)

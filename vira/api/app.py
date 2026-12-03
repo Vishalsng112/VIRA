@@ -1,94 +1,22 @@
-"""FastAPI application with kernel integration"""
-from fastapi.staticfiles import StaticFiles
-from pathlib import Path
-
-from fastapi import FastAPI, HTTPException, BackgroundTasks
-from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-from typing import Dict, Any, List, Optional
-import asyncio
-import json
+"""FastAPI application with kernel integration."""
 import secrets
 import time
-import uuid
-from asyncio import Future, TimeoutError as AsyncTimeoutError
-
-
-from vira.kernel import KernelHost, Event, EventPriority
-from vira.kernel import EventKind
-from vira.auth import database as auth_database
-
-from fastapi import FastAPI, HTTPException, Depends, Request, Response, status
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, RedirectResponse, JSONResponse
-
-# Let's use starlette's middleware:
-from starlette.middleware.sessions import SessionMiddleware
-from starlette.middleware.cors import CORSMiddleware
 from pathlib import Path
-from loguru import logger
+from typing import Optional
 
-from vira.auth import auth, models, database
-from vira import errors
-from vira.api.deps import (
-    build_auth_dependencies,
-    correlation_id_of,
-    install_error_handling,
-)
-from vira.api.core_helpers import (
-    _SECRET_MARKERS,
-    _chat_http_error,
-    _error_text,
-    _preserve_redacted_values,
-    _redact,
-)
-from vira.api.core_models import (
-    AgentStateRequest,
-    ChatRequest,
-    ConfigReplaceRequest,
-    ConfigUpdateRequest,
-    ContextUpdateRequest,
-    ConversationCreateRequest,
-    ConversationUpdateRequest,
-    DiagnosticReportRequest,
-    EventPublishRequest,
-    MemoryCreateRequest,
-    MemoryFeedbackRequest,
-    ModelSelectRequest,
-    ModuleLoadRequest,
-    PasswordChangeRequest,
-)
+from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
+from loguru import logger
+from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
+
+from vira.auth import database
+from vira.api.deps import build_auth_dependencies, install_error_handling
 from vira.api.streams import stream_manager
+from vira.kernel import Event, KernelHost
 from vira.ratelimit import RateLimitMiddleware
-from vira.agent.progress import hub as progress_hub
-from vira.llm import catalog as model_catalog
-from vira.llm import guidance as model_guidance
-from vira.security.redaction import redact as redact_secrets
 from vira.security.auth_secret import is_weak_secret
 from vira.security.http import OriginProtectionMiddleware, SecurityHeadersMiddleware
-from vira.api.routes_account import build_account_router
-from vira.api.routes_admin import build_admin_router
-from vira.api.routes_notifications import build_notification_router
-from vira.api.routes_workflows import build_workflow_router
-from vira.api.routes_rag import build_rag_router
-from vira.api.routes_knowledge import build_knowledge_router
-from vira.api.routes_workspaces import build_workspace_router
-from vira.api.routes_plugins import build_plugin_router
-from vira.api.routes_mcp import build_mcp_router
-from vira.api.routes_organizations import build_organization_router
-from vira.api.routes_storage import build_storage_router
-from vira.api.routes_usage import build_usage_router
-from vira.api.routes_updates import build_update_router
-from vira.api.routes_approvals import build_approval_router
-from vira.api.routes_questions import build_question_router
-from vira.api.routes_policy import build_policy_router
-from vira.api.routes_generated import build_generated_router
-from vira.api.routes_devices import build_device_router
-from vira.api.routes_access import build_access_router
-from vira.api.routes_client import build_client_router
-from vira.family import store as family_store
-
-# logger = logging.getLogger(__name__)
 
 # Global kernel instance
 _kernel: Optional[KernelHost] = None
@@ -201,7 +129,6 @@ def create_app(kernel: KernelHost) -> FastAPI:
     interrupted = database.mark_interrupted_runs()
     if interrupted:
         logger.warning("Marked {} interrupted agent run(s) as failed and resumable", interrupted)
-    family_store.ensure_schema()
 
     # --- Subscribe to kernel events for SSE immediately ---
     async def event_forwarder(event: Event):
@@ -216,44 +143,16 @@ def create_app(kernel: KernelHost) -> FastAPI:
     get_current_user = auth_deps["get_current_user"]
     require_admin = auth_deps["require_admin"]
 
-    # --- Device, admin and operations routers ---
-    if getattr(kernel, "route_plane", None):
-        for provider in kernel.route_plane:
-            try:
-                app.include_router(provider.router())
-            except Exception:
-                logger.exception("Failed to include route provider {}", provider.manifest.id)
-    else:
-        from .routes_core import build_core_router
-        app.include_router(build_core_router(kernel, auth_deps, stream_manager))
-        app.include_router(build_device_router(kernel, auth_deps, stream_manager))
-        app.include_router(build_access_router(kernel, auth_deps))
-        app.include_router(build_client_router(get_current_user, kernel))
-        app.include_router(build_admin_router(kernel, auth_deps, stream_manager))
-        app.include_router(build_account_router(get_current_user))
-        app.include_router(build_notification_router(get_current_user, auth_deps['get_device_principal']))
-        app.include_router(build_workflow_router(kernel, get_current_user))
-        app.include_router(build_rag_router(get_current_user))
-        app.include_router(build_knowledge_router(get_current_user))
-        app.include_router(build_workspace_router(get_current_user))
-        app.include_router(build_plugin_router(kernel, auth_deps["require_admin"], get_current_user))
-        app.include_router(build_mcp_router(kernel, auth_deps["require_admin"], get_current_user))
-        app.include_router(build_organization_router(get_current_user))
-        app.include_router(build_storage_router(get_current_user))
-        app.include_router(build_usage_router(auth_deps["require_admin"], get_current_user))
-        app.include_router(build_update_router(auth_deps["require_admin"], get_current_user))
-        app.include_router(build_approval_router(get_current_user, auth_deps["require_admin"]))
-        app.include_router(build_question_router(get_current_user))
-        app.include_router(build_policy_router(kernel, auth_deps["require_admin"]))
-        app.include_router(build_generated_router(kernel, get_current_user, auth_deps["require_admin"]))
-        from .routes_insights import build_insights_router
-        app.include_router(build_insights_router(kernel, get_current_user))
-        from .routes_architectures import build_architecture_router
-        app.include_router(build_architecture_router(get_current_user))
-        from .routes_setup import build_setup_router
-        app.include_router(build_setup_router(kernel, get_current_user))
-        from .routes_schedules import build_schedule_router
-        app.include_router(build_schedule_router(get_current_user, kernel))
+    # --- Modular HTTP edge: one route plane, no parallel route list. ---
+    from vira.api.route_plane import build_route_plane
+    providers = getattr(kernel, "route_plane", None) or build_route_plane(
+        kernel, auth_deps)
+    for provider in providers:
+        try:
+            app.include_router(provider.router())
+        except Exception:
+            logger.exception("Failed to include route provider {}",
+                             provider.manifest.id)
     plugin_manager = getattr(kernel, "plugin_manager", None)
     for plugin_id, plugin_router in (plugin_manager.collect_routers() if plugin_manager else []):
         app.include_router(plugin_router, prefix=f"/api/v1/ext/{plugin_id}")

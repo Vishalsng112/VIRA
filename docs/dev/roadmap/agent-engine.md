@@ -550,6 +550,7 @@ keeps running. Add:
 - [x] Native evaluation suite and `--native` benchmark mode.
 - [x] Run-metrics aggregation and `GET /api/v1/runs/{id}/metrics`.
 - [x] Run task registry, cancel endpoint, loop cancellation checks and UI stop.
+- [x] Persist `cancel_requested_at` on runs so cross-worker cancellation is durable.
 - [x] Untrusted-output wrapping, control-token stripping and size caps.
 - [x] Injection tests and documentation.
 - [x] Update the baseline and acceptance evidence after each layer.

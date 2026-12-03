@@ -99,8 +99,10 @@ class ToolService(ServiceComponent):
         }
 
     # ----------------------------------------------------------- providers
-    def register_tool(self, tool: Any, qualified_name: Optional[str] = None) -> None:
-        self.registry.register(tool, qualified_name=qualified_name)
+    def register_tool(self, tool: Any, qualified_name: Optional[str] = None, *,
+                      owner: str = "", replace: bool = False) -> None:
+        self.registry.register(tool, qualified_name=qualified_name,
+                               owner=owner, replace=replace)
 
     def unregister_tool(self, name: str) -> bool:
         return self.registry.unregister(name)

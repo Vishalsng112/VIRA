@@ -54,6 +54,18 @@ def build_kernel_router(kernel: Any, admin_dep) -> APIRouter:
         resolver = getattr(supervisor, "capabilities", None)
         return {"capabilities": resolver.as_dict() if resolver else {}}
 
+    @router.get("/conformance")
+    async def conformance(_=Depends(admin_dep)):
+        supervisor = getattr(kernel, "supervisor", None)
+        if supervisor is None:
+            return {"ok": True, "findings": []}
+        from vira.kernel.conformance import validate_manifests
+        findings = validate_manifests(supervisor.registry.manifests())
+        return {
+            "ok": not findings,
+            "findings": [finding.as_dict() for finding in findings],
+        }
+
     @router.get("/operations")
     async def operations(limit: int = 100, _=Depends(admin_dep)):
         controller = getattr(kernel, "controller", None)

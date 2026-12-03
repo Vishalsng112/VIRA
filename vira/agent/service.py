@@ -10,8 +10,14 @@ from vira.sdk import Capability, Manifest, ServiceComponent
 from vira.agent_orchestration.workflow import WorkflowEngine
 from vira.kernel.agents import AgentPlane, AgentScheduler
 from vira.agent.proactive import ProactiveScheduler
+from vira.agent import versioning
 from vira.agent.conversational_agent import ConversationalAgent
-from vira.agent.definitions import load_definitions, selectable_profiles, profile_expose_config
+from vira.agent.definitions import (
+    load_definitions,
+    merge_agent_sources,
+    profile_expose_config,
+    selectable_profiles,
+)
 from vira.agent_runtime.runtime import AgentRuntime
 from vira.memory.manager import MemoryManager
 from vira.llm.manager import LLMManager
@@ -304,63 +310,24 @@ class AgentService(ServiceComponent):
             await self._supervisor.start_component(
                 self.plane.router_component.manifest.id)
 
-            # Load agents from config (now tools are already registered)
-            agents_cfg = self._config_manager.get("agents", []) or []
+            # Load agents from config and, when enabled, durable definitions.
             workspace = (
                 self._config_manager.get("tools.workspace_root")
                 or self._config_manager.get("workspace.root")
                 or os.getcwd()
             )
             available_definitions = load_definitions(workspace=str(workspace))
-            # SQLite definitions are durable UI state, but must not silently override
-            # the startup configuration. Opt in explicitly when they should be loaded.
-            load_persisted = bool(self._config_manager.get("agent_policy.load_persisted_agents", False))
-            persisted_cfg = database.list_agent_definitions() if load_persisted else []
+            load_persisted = bool(
+                self._config_manager.get("agent_policy.load_persisted_agents",
+                                         False))
             if not load_persisted:
-                logger.info("Skipping persisted agent definitions; agent_policy.load_persisted_agents is false")
-            persisted_by_identity = {}
-            for item in sorted(
-                persisted_cfg,
-                key=lambda definition: definition.get("updated_at", ""),
-                reverse=True,
-            ):
-                identity = (item["name"], item["module"], item["class_name"])
-                persisted_by_identity.setdefault(identity, item)
-
-            configured_ids = {cfg.get("agent_id") for cfg in agents_cfg}
-            configured_keys = {
-                (cfg.get("module"), cfg.get("class"))
-                for cfg in agents_cfg
-            }
-            persisted_agents = []
-            persisted_keys = set()
-            for item in sorted(
-                persisted_cfg,
-                key=lambda definition: definition.get("updated_at", ""),
-                reverse=True,
-            ):
-                if not item["enabled"]:
-                    continue
-                if item["agent_id"] in configured_ids:
-                    continue
-                if (item["module"], item["class_name"]) in configured_keys:
-                    continue
-
-                identity = (item["name"], item["module"], item["class_name"])
-                if identity in persisted_keys:
-                    continue
-                persisted_keys.add(identity)
-                persisted_agents.append({
-                    "name": item["name"],
-                    "module": item["module"],
-                    "class": item["class_name"],
-                    "enabled": item["enabled"],
-                    "agent_id": item["agent_id"],
-                    "version": item["version"],
-                    "description": item["description"],
-                    "config": item["config"],
-                })
-            # agents_cfg = agents_cfg + persisted_agents #TODO: I will make it configurable in future
+                logger.info("Skipping persisted agent definitions; "
+                            "agent_policy.load_persisted_agents is false")
+            agents_cfg = merge_agent_sources(
+                self._config_manager.get("agents", []) or [],
+                database.list_agent_definitions() if load_persisted else [],
+                load_persisted=load_persisted,
+            )
             allowed_modules = self._config_manager.get(
                 "agent_policy.allowed_modules",
                 ["vira.agent"],
@@ -405,31 +372,35 @@ class AgentService(ServiceComponent):
                         defaults.update(profile_expose_config(profile))
                         agent_config = {**defaults, **agent_config}
                     agent = agent_class(self.runtime, **agent_config)
+                    if cfg.get("name"):
+                        agent.name = str(cfg["name"])
                     if profile is not None:
                         agent.profile_name = profile.name
                     if cfg.get("agent_id"):
                         agent.agent_id = cfg["agent_id"]
-                    else:
-                        persisted_definition = persisted_by_identity.get(
-                            (cfg.get("name"), module_name, class_name)
-                        )
-                        if persisted_definition:
-                            agent.agent_id = persisted_definition["agent_id"]
                     if cfg.get("version"):
                         agent.version = cfg["version"]
                     await self.registry.register(agent)
-                    database.upsert_agent_definition({
+                    definition_record = {
                         "agent_id": agent.agent_id,
                         "name": agent.name,
                         "version": getattr(agent, "version", "1.0.0"),
                         "module": module_name,
                         "class_name": class_name,
                         "description": agent.description,
-                        "capabilities": [cap.dict() for cap in agent.capabilities],
+                        "capabilities": [cap.model_dump() for cap in agent.capabilities],
                         "subscribed_events": agent.subscribed_events,
                         "config": agent_config,
                         "enabled": True,
-                    })
+                    }
+                    database.upsert_agent_definition(definition_record)
+                    try:
+                        versioning.record_definition(
+                            definition_record, source="startup")
+                    except Exception as version_exc:
+                        logger.warning(
+                            "Could not record prompt version for {}: {}",
+                            agent.agent_id, version_exc)
                     logger.info(f"Agent loaded: {cfg['name']} (ID: {agent.agent_id})")
                 except Exception as e:
                     logger.error(f"Failed to load agent {cfg.get('name')}: {e}")
@@ -470,6 +441,46 @@ class AgentService(ServiceComponent):
         )
         await self._register_profiles(
             load_definitions(workspace=str(workspace)))
+
+    async def reload_agent(self, agent_id: str) -> bool:
+        """Reload one persisted definition through the supervised agent plane.
+
+        Used after an administrator saves or rolls back a prompt revision.  The
+        component plane swaps the instance for new runs while in-flight runs
+        finish on their previous epoch.
+        """
+        record = database.get_agent_definition(agent_id)
+        if record is None:
+            return False
+        if not record.get("enabled", True):
+            return bool(await self.set_enabled(agent_id, False))
+        agent = self._agent_from_definition(record)
+        if agent is None:
+            return False
+        if self.plane.directory.get(agent_id) is not None:
+            await self.plane.update_agent(agent_id, agent)
+        else:
+            await self.plane.add_agent(agent)
+        return True
+
+    def _agent_from_definition(self, record: Dict[str, Any]):
+        module_name = str(record["module"])
+        allowed_modules = self._config_manager.get(
+            "agent_policy.allowed_modules", ["vira.agent"])
+        if not any(
+            module_name == prefix or module_name.startswith(prefix + ".")
+            for prefix in allowed_modules
+        ):
+            raise PermissionError(
+                f"Agent module '{module_name}' is not allow-listed")
+        module = importlib.import_module(module_name)
+        agent_class = getattr(module, record["class_name"])
+        config = dict(record.get("config") or {})
+        agent = agent_class(self.runtime, **config)
+        agent.agent_id = record["agent_id"]
+        if record.get("version"):
+            agent.version = record["version"]
+        return agent
 
     async def _register_profiles(self, definitions: dict) -> None:
         """Register primary markdown profiles as selectable chat agents."""

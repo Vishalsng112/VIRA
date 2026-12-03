@@ -23,12 +23,10 @@ def build_workflow_router(kernel, user_dep) -> APIRouter:
 
     def engine():
         service = getattr(kernel, "workflow_service", None)
-        value = getattr(service, "engine", None) if service else None
+        value = getattr(service, "engine", None) if service is not None else None
         if value is None:
-            orchestrator = getattr(kernel, "agent_service", None)
-            value = getattr(orchestrator, "workflow_engine", None) if orchestrator else None
-        if value is None:
-            raise errors.ServiceUnavailable("workflow engine unavailable", code="workflow_unavailable")
+            raise errors.ServiceUnavailable(
+                "workflow engine unavailable", code="workflow_unavailable")
         return value
 
     def owned(workflow_id: str, user: UserPrincipal):
@@ -59,8 +57,11 @@ def build_workflow_router(kernel, user_dep) -> APIRouter:
             organization_id=organization_id,
         )
         eng = engine()
-        await eng.create(workflow, user.user_id)
-        await eng.start(workflow.id)
+        try:
+            await eng.create(workflow, user.user_id)
+            await eng.start(workflow.id)
+        except ValueError as exc:
+            raise errors.ValidationFailed(str(exc)) from exc
         return {"workflow": store.load(workflow.id)}
 
     @router.get("")

@@ -283,6 +283,26 @@
           <div id="agent-grid" class="agent-grid"><p class="empty">Loading agents…</p></div>
         </div>
 
+        <section class="card" id="prompt-history-card">
+          <header class="card-head">
+            <h2>Prompt history</h2>
+            <span class="card-note" id="prompt-history-note">Select an agent</span>
+          </header>
+          <div class="form-inline">
+            <select id="prompt-agent" aria-label="Agent definition"></select>
+            <button class="btn btn-ghost" id="prompt-history-refresh" type="button">Refresh</button>
+          </div>
+          <div id="prompt-version-list" class="list-body">
+            <p class="empty">Loading prompt revisions…</p>
+          </div>
+          <div id="prompt-version-detail" class="prompt-detail" hidden></div>
+          <p class="card-note">
+            Revisions are content-addressed: saving an unchanged definition creates no duplicate.
+            Restoring a revision updates the persisted definition and hot-swaps the live agent
+            through the supervised agent plane; running tasks finish on their previous version.
+          </p>
+        </section>
+
         <div class="grid grid-2">
           <section class="card">
             <header class="card-head"><h2>Registered tools</h2><span class="card-note" id="tools-count"></span></header>

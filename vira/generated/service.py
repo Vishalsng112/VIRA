@@ -115,7 +115,8 @@ def sync_registry(registry) -> List[str]:
             )
         except (ValueError, TypeError):
             continue
-        registry.register(tool, qualified_name=f"generated.{artifact['name']}")
+        registry.register(tool, qualified_name=f"generated.{artifact['name']}",
+                          owner="generated")
         registered.append(f"generated.{artifact['name']}")
     return registered
 

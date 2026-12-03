@@ -58,8 +58,13 @@ agent quality, and operational hardening.
   external broker is added.
 - [x] **Durable database-backed job queue** with retries, dead-letter, dedupe and
   periodic jobs. External Redis/Celery can replace it later.
-- [~] **Schema migration runner** now covers jobs, rollups and the existing
-  versioned tables; legacy baseline DDL still lives in `init_db`.
+- [x] **Schema migration runner**: one canonical SQLite baseline
+  (`vira/auth/schema.py`) is applied as migration 000, every later table/column
+  is a numbered migration, and `init_db` no longer carries parallel baseline
+  DDL. Fresh and upgraded databases are parity-tested; PostgreSQL schema
+  columns are validated against SQLite. Schema version is exposed in
+  `/api/v1/system/health` and backup drills verify it
+  (`vira/tests/test_storage_migrations.py`).
 - [x] **Secrets management**: never store provider keys in plain config; support
   env/file/OS keyring and redaction in every API response.
 - [x] **Encryption at rest** for device credentials, provider keys, tokens and
@@ -129,8 +134,17 @@ that data; daily summaries load from rollups; export/delete covers all stores.
 - [x] **Model router**: provider failover and local-first routing exist; token
   budgets and cost accounting are enforced by `vira/llm/usage.py` and
   `/api/v1/admin/quotas`.
-- [~] **Versioned agent prompts**: definitions carry versions; a general prompt
-  registry/rollback is still missing.
+- [x] **Versioned agent prompts**: workspace definitions carry versions, every
+  persisted definition snapshot is appended to `prompt_versions` (migration 024),
+  and admins can list, inspect and activate a revision at
+  `/api/v1/agents/{id}/versions`.
+  Activation updates the live definition and reloads the agent through the
+  supervised plane; the dashboard shows the revision diff and restores with
+  confirmation. With `agent_policy.load_persisted_agents: true`, persisted
+  definitions load at boot and take precedence over a `config.yaml` agent with
+  the same identity. Parity: `vira/tests/test_agent_versions.py`,
+  `vira/tests/test_prompt_history_ui.py` and
+  `vira/tests/test_agent_persistence.py`.
 - [x] **Guardrails**: tool allow-lists and policies (`vira/tooling/policy.py`),
   secret redaction (`vira/security/redaction.py`), output validation
   (`vira/tooling/contract.py`) and destructive-action approvals
@@ -222,7 +236,7 @@ Full design notes: [P4_ECOSYSTEM.md](../designs/p4-ecosystem.md).
 | `insight_weekly` | weekly aggregates and generated summaries |
 | `agent_runs_v2` | durable plan/steps/status/budget and resumability |
 | `agent_approvals` | human approval for destructive actions |
-| `prompt_versions` | prompt registry and rollback |
+| `prompt_versions` | immutable agent definition/prompt revisions and rollback |
 | `model_usage` | tokens, latency, provider, user/agent cost attribution |
 | `user_data_requests` | export/delete jobs and completion state |
 | `notification_queue` | push/email/in-app delivery and retries |

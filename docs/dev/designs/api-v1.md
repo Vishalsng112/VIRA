@@ -62,9 +62,13 @@ POST   /api/v1/chat/runs/{run_id}/retry
 
 GET    /api/v1/agents
 GET    /api/v1/agents/{id}
+PUT    /api/v1/agents/{id}
 PATCH  /api/v1/agents/{id}
 DELETE /api/v1/agents/{id}
 GET    /api/v1/agents/{id}/policy
+GET    /api/v1/agents/{id}/versions
+GET    /api/v1/agents/{id}/versions/{revision}
+POST   /api/v1/agents/{id}/versions/{revision}/activate
 
 GET    /api/v1/tools
 GET    /api/v1/tools/calls

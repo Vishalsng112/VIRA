@@ -32,15 +32,18 @@ The first slice is implemented:
 | Capability resolver + scoped view | `vira/kernel/capabilities.py` | implemented |
 | Capability-aware start order | `vira/kernel/graph.py`, `vira/kernel/supervisor.py` | implemented |
 | Service/tool/route conformance | `vira/tests/test_sdk_conformance.py` | passing |
-| First service conversion | `vira/rag/component.py` | implemented and started by `KernelHost` |
+| Kernel graph conformance | `vira/kernel/conformance.py` | duplicate capabilities, route collisions and requirement versions |
+| Supervisor epochs/quotas | `vira/kernel/supervisor.py` | per-start epochs and manifest task quotas |
+| First service conversion | `vira/rag/component.py` | implemented and started by `KernelHost`; atomic ingestion and true cosine scoring |
 | Tool plane service | `vira/tooling/service.py` | implemented and started by `KernelHost` |
 | Tool providers | `vira/kernel/integration/tools.py` | started before agents |
 | Tool-plane conformance | `vira/tests/test_sdk_conformance.py` | passing |
+| Tool registry ownership | `vira/tooling/registry.py` | duplicate rejection, owner-scoped removal and explicit replace |
 | Tool ports | `vira/sdk/ports/tools.py` | `ToolCatalogPort`, `ToolInvokePort` |
 | Port-only agent toolbox | `vira/agent/toolbox.py` | live catalog-port path |
-| Knowledge service | `vira/knowledge/component.py` | implemented |
-| Memory service | `vira/memory/component.py` | implemented |
-| Insights service | `vira/insights/component.py` | implemented |
+| Knowledge service | `vira/knowledge/component.py` | implemented; REST routes use scoped service get/list/delete/revisions |
+| Memory service | `vira/memory/component.py` | scoped store/retrieve/summarize/compact, deterministic digest |
+| Insights service | `vira/insights/component.py` | implemented; rollups and long-window event loading |
 | Context-service ports | `vira/sdk/ports/{knowledge,memory,insights}.py` | implemented |
 | Service parity tests | `vira/tests/test_service_phase11.py` | passing |
 | Agent runtime service | `vira/agent/service.py` | implemented |
@@ -48,8 +51,8 @@ The first slice is implemented:
 | PlaneRegistry | deleted | `AgentService` control methods |
 | Device service | `vira/devices/component.py` | implemented |
 | Ingestion service | `vira/devices/component.py` | implemented |
-| Workflow service | `vira/agent_orchestration/workflow_component.py` | implemented |
-| Job service | `vira/jobs/component.py` | implemented |
+| Workflow service | `vira/agent_orchestration/workflow_component.py` | implemented; validated DAG definitions and durable step state |
+| Job service | `vira/jobs/component.py` | durable queue with worker lease enforcement |
 | Sensor components | `vira/kernel/integration/sensors.py` | built-ins use injected ingestion publisher |
 | Device/workflow/job tests | `vira/tests/test_service_phase13.py` | passing |
 | API route providers | `vira/api/route_provider.py`, `vira/api/route_plane.py` | implemented |
@@ -137,7 +140,7 @@ The core route closures were moved out of `create_app` into `route.core`:
   forwarding and provider composition only;
 - lightweight test kernels still use the direct core-router fallback.
 
-The host starts 25 route providers, including `route.core`.
+The host starts 26 route providers, including `route.core`.
 
 ---
 
@@ -503,6 +506,9 @@ The live `AgentPlane` becomes the only agent runtime.
 - `service.agent_runtime` owns LLM, memory, knowledge, tool and approval ports.
 - `agent.*` components are loaded from definitions or code.
 - `AgentDirectory`, `AgentRouter`, `AgentScheduler` are kernel plane services.
+- The scheduler tracks every direct task and every re-entrant event task, so
+  `pending()`, `drain()` and `cancel()` account for all in-flight work rather
+  than only the latest task per agent.
 - The API talks to `AgentControlPort`, not an orchestrator module.
 
 ### 10.2 Runtime ports
@@ -571,11 +577,24 @@ These are services with explicit ports, not package globals.
 - Backends: SQLite FTS, vector store, external.
 - Indexing is event-driven and idempotent.
 
+Current implementation: `service.rag` owns ingestion, listing, search and
+deletion. Ingestion embeds every chunk before writing, then inserts the
+document and chunks in one transaction, so an embedding failure leaves no
+partial document. Vector scoring uses true cosine similarity and returns zero
+for zero-norm or different-dimension vectors, which keeps model changes from
+silently comparing incompatible embeddings.
+
 ### 11.4 Insights
 
 - `InsightsPort`: query, aggregate, roll up.
 - Rollups are jobs, not request-path work.
 - Device events feed insights through the event plane.
+
+Current implementation: `refresh_daily()` deletes rows inside the refreshed
+window before rebuilding, so deleted or retained-out events cannot leave stale
+`insight_daily` rows. The raw event loader covers up to 180 days so a 90-day
+report can compare its full previous window. Reports remain event-derived;
+`insight_daily` is the durable rollup for daily endpoints and fleet summaries.
 
 ---
 
@@ -597,6 +616,9 @@ These are services with explicit ports, not package globals.
 
 - `service.workflow` owns definitions, runs, steps and resume.
 - `service.jobs` owns durable queued work, retries and dead letters.
+- Workers claim with an `owner` lease; completion/failure is accepted only by
+  the worker that still holds the lease, so a reclaimed stale job cannot be
+  finished twice.
 - Workflow steps invoke agent/tool/knowledge ports.
 - Every step is idempotent and recorded.
 - Cancellation propagates through component scopes.
@@ -639,6 +661,12 @@ vira/api/app.py
 
 `vira/api/app.py` becomes small. Domain route modules remain as route-provider
 implementations but only call service ports.
+
+Current implementation: `create_app` uses `kernel.route_plane` when present and
+otherwise calls `build_route_plane` once; there is no second hard-coded router
+list. Error responses use one `{detail, error:{code,message,correlation_id}}`
+contract, and `X-Correlation-ID` is echoed on every response. See
+`vira/tests/test_http_edge.py`.
 
 ### 14.3 Route map
 

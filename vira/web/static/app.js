@@ -40,6 +40,8 @@
     objects: null, releases: null, selectedDevice: null,
     notifications: null, schedules: null, recipes: null, unread: 0,
     scheduleRuns: null, selectedSchedule: null, editingScheduleId: null,
+    promptAgents: null, promptAgent: null, promptVersions: null,
+    promptLive: null, promptSelected: null,
     events: [], eventCount: 0, paused: false, authFailed: false,
     stream: "connecting", // connecting | connected | disconnected
     loaded: false,
@@ -285,6 +287,32 @@
     state.orchestration = r.ok ? r.data : null;
   }
 
+  async function loadPromptHistory(agentId = state.promptAgent) {
+    const list = await fetchJson("/api/v1/agents");
+    state.promptAgents = list.ok ? (list.data?.agents || []) : null;
+    if (!agentId || !(state.promptAgents || []).some((a) => a.agent_id === agentId)) {
+      agentId = (state.promptAgents || [])[0]?.agent_id || null;
+    }
+    state.promptAgent = agentId;
+    if (!agentId) {
+      state.promptVersions = [];
+      state.promptLive = null;
+      state.promptSelected = null;
+      return;
+    }
+    const [versions, live] = await Promise.all([
+      fetchJson(`/api/v1/agents/${encodeURIComponent(agentId)}/versions?include_payload=true&limit=50`),
+      fetchJson(`/api/v1/agents/${encodeURIComponent(agentId)}`),
+    ]);
+    state.promptVersions = versions.ok ? (versions.data?.versions || []) : null;
+    state.promptLive = live.ok ? (live.data?.agent || null) : null;
+    const selected = state.promptSelected;
+    if (selected != null && !(state.promptVersions || []).some(
+      (v) => String(v.revision) === String(selected))) {
+      state.promptSelected = null;
+    }
+  }
+
   async function loadSecurity() {
     const r = await fetchJson("/api/v1/system/security");
     state.security = r.ok ? r.data : null;
@@ -527,6 +555,145 @@
   }
 
   /* ---------- render: agents ---------- */
+  /* ---------- render: prompt history ---------- */
+  const MAX_DIFF_LINES = 220;
+
+  function diffLines(before, after) {
+    const a = String(before ?? "").split("\n");
+    const b = String(after ?? "").split("\n");
+    if (a.length * b.length > 60000) {
+      return [
+        ...a.slice(0, MAX_DIFF_LINES).map((text) => ({ type: "del", text })),
+        ...b.slice(0, MAX_DIFF_LINES).map((text) => ({ type: "add", text })),
+      ];
+    }
+    const table = Array.from({ length: a.length + 1 },
+      () => new Uint16Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i -= 1) {
+      for (let j = b.length - 1; j >= 0; j -= 1) {
+        table[i][j] = a[i] === b[j]
+          ? table[i + 1][j + 1] + 1
+          : Math.max(table[i + 1][j], table[i][j + 1]);
+      }
+    }
+    const ops = [];
+    let i = 0, j = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { ops.push({ type: "same", text: a[i] }); i += 1; j += 1; }
+      else if (table[i + 1][j] >= table[i][j + 1]) {
+        ops.push({ type: "del", text: a[i] }); i += 1;
+      } else { ops.push({ type: "add", text: b[j] }); j += 1; }
+    }
+    while (i < a.length) { ops.push({ type: "del", text: a[i] }); i += 1; }
+    while (j < b.length) { ops.push({ type: "add", text: b[j] }); j += 1; }
+    return ops;
+  }
+
+  function renderDiff(label, before, after) {
+    const ops = diffLines(before, after);
+    const changed = ops.some((op) => op.type !== "same");
+    const rows = ops.slice(0, MAX_DIFF_LINES).map((op) => {
+      const sign = op.type === "add" ? "+" : op.type === "del" ? "−" : " ";
+      return `<div class="diff-line diff-${op.type}"><span class="diff-sign">${sign}</span><code>${esc(op.text || " ")}</code></div>`;
+    }).join("");
+    return `<div class="diff-block">
+      <div class="label">${esc(label)}${changed ? "" : ' <span class="chip">unchanged</span>'}</div>
+      <div class="diff">${rows || '<span class="card-note">No content.</span>'}</div>
+      ${ops.length > MAX_DIFF_LINES ? `<p class="card-note">Diff truncated to ${MAX_DIFF_LINES} lines.</p>` : ""}
+    </div>`;
+  }
+
+  function sortKeys(value) {
+    if (Array.isArray(value)) return value.map(sortKeys);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.keys(value).sort()
+        .map((key) => [key, sortKeys(value[key])]));
+    }
+    return value;
+  }
+
+  function configWithoutPrompt(config) {
+    const copy = { ...(config || {}) };
+    delete copy.system_prompt;
+    return JSON.stringify(sortKeys(copy), null, 2);
+  }
+
+  function renderPromptHistory() {
+    const agents = state.promptAgents;
+    const select = $("prompt-agent");
+    if (select) {
+      const options = (agents || []).map((a) => {
+        const label = `${a.name || a.agent_id}${a.enabled === false ? " (disabled)" : ""} · v${a.version || "1.0.0"}`;
+        return `<option value="${esc(a.agent_id)}">${esc(label)}</option>`;
+      }).join("");
+      if (select.innerHTML !== options) select.innerHTML = options;
+      if (state.promptAgent) select.value = state.promptAgent;
+    }
+
+    const versions = state.promptVersions;
+    if (!agents) {
+      setText("prompt-history-note", "Admin access required");
+      setHtml("prompt-version-list", '<p class="empty">Sign in as an administrator to inspect prompt revisions.</p>');
+      setHtml("prompt-version-detail", "");
+      $("prompt-version-detail").hidden = true;
+      return;
+    }
+    if (!agents.length) {
+      setText("prompt-history-note", "No definitions");
+      setHtml("prompt-version-list", '<p class="empty">No persisted agent definitions yet. Saving one creates revision 1.</p>');
+      setHtml("prompt-version-detail", "");
+      $("prompt-version-detail").hidden = true;
+      return;
+    }
+    if (!versions) {
+      setText("prompt-history-note", "Unavailable");
+      setHtml("prompt-version-list", '<p class="empty">Could not load prompt revisions.</p>');
+      return;
+    }
+
+    setText("prompt-history-note",
+      versions.length ? `${versions.length} revision${versions.length === 1 ? "" : "s"}` : "No revisions");
+    setHtml("prompt-version-list", versions.length ? versions.map((v) => {
+      const active = String(v.revision) === String(state.promptSelected);
+      return `<li class="list-row">
+        <span class="row-icon"><svg class="icon"><use href="#i-activity"/></svg></span>
+        <div class="row-main">
+          <strong>Revision ${esc(v.revision)} <span class="chip">v${esc(v.version)}</span>${active ? ' <span class="pill pill-info">Viewing</span>' : ""}</strong>
+          <span>${esc(v.source || "save")} · ${esc(fmtDateTime(v.created_at))} · ${esc(String(v.checksum || "").slice(0, 10))}</span>
+        </div>
+        <div class="row-actions">
+          <button class="btn btn-ghost" type="button" data-prompt-inspect="${esc(v.revision)}">Compare</button>
+          <button class="btn btn-ghost" type="button" data-prompt-activate="${esc(v.revision)}">Restore</button>
+        </div>
+      </li>`;
+    }).join("") : '<p class="empty">No revisions recorded yet.</p>');
+
+    const selected = (versions || []).find(
+      (v) => String(v.revision) === String(state.promptSelected));
+    const detail = $("prompt-version-detail");
+    if (!selected) {
+      detail.hidden = true;
+      detail.innerHTML = "";
+      return;
+    }
+    const live = state.promptLive?.config || {};
+    const saved = selected.payload?.config || {};
+    detail.hidden = false;
+    detail.innerHTML = `
+      <div class="prompt-detail-head">
+        <div>
+          <strong>Revision ${esc(selected.revision)}</strong>
+          <span class="chip">v${esc(selected.version)}</span>
+          <span class="card-note">compared with the current live definition</span>
+        </div>
+        <button class="btn btn-ghost" type="button" data-prompt-activate="${esc(selected.revision)}">Restore this revision</button>
+      </div>
+      <p class="card-note">Green lines are the selected revision; red lines are the current live definition.</p>
+      ${renderDiff("System prompt", live.system_prompt || "", saved.system_prompt || "")}
+      ${renderDiff("Configuration (excluding prompt)", configWithoutPrompt(live), configWithoutPrompt(saved))}
+    `;
+  }
+
   function renderAgents() {
     const o = state.orchestration;
     if (!o) { setPill($("agents-status"), "Unavailable", "bad"); return; }
@@ -576,6 +743,7 @@
       mcp_connections: tools.mcp_connections,
     }, { router_running: "Router running", router_subscribed: "Router subscribed", mcp_connections: "MCP connections", llm_manager: "LLM manager" }));
     renderGenerated();
+    renderPromptHistory();
   }
 
   function renderGenerated() {
@@ -1696,6 +1864,7 @@
       load("knowledge", loadKnowledge), load("workflows", loadWorkflows),
       load("organizations", loadOrganizations), load("objects", loadObjects),
       load("releases", loadReleases), load("inbox", loadInbox),
+      load("prompt", loadPromptHistory),
     ]);
     state.loaded = true;
     renderAll();
@@ -1703,6 +1872,16 @@
     $("refresh-btn").classList.remove("is-busy");
   }
   $("refresh-btn").addEventListener("click", refreshAll);
+
+  $("prompt-agent")?.addEventListener("change", async (event) => {
+    state.promptSelected = null;
+    await loadPromptHistory(event.target.value);
+    renderPromptHistory();
+  });
+  $("prompt-history-refresh")?.addEventListener("click", async () => {
+    await loadPromptHistory();
+    renderPromptHistory();
+  });
 
   /* ---------- guided setup check ---------- */
   const SETUP_LABELS = {
@@ -2053,7 +2232,7 @@
 
 
   document.addEventListener("click", async (event) => {
-    const target = event.target.closest("[data-cloudflare-open],[data-cloudflare-login],[data-cloudflare-connect],[data-cloudflare-refresh],[data-cloudflare-close],[data-cloudflare-copy-install],[data-cloudflare-copy-address],[data-tailscale-open],[data-tailscale-connect],[data-tailscale-refresh],[data-tailscale-close],[data-tailscale-copy-install],[data-tailscale-copy-address],[data-tailscale-authkey],[data-pair-device],[data-copy-pairing],[data-device-select],[data-delete-doc],[data-resume-workflow],[data-cancel-workflow],[data-delete-object],[data-plugin-action],[data-mcp-action],[data-install-mcp],[data-approval-id],[data-generated-id],[data-run-resume],[data-run-timeline],[data-notification-read],[data-schedule-run],[data-schedule-runs],[data-schedule-edit],[data-schedule-toggle],[data-schedule-delete],[data-recipe]");
+    const target = event.target.closest("[data-cloudflare-open],[data-cloudflare-login],[data-cloudflare-connect],[data-cloudflare-refresh],[data-cloudflare-close],[data-cloudflare-copy-install],[data-cloudflare-copy-address],[data-tailscale-open],[data-tailscale-connect],[data-tailscale-refresh],[data-tailscale-close],[data-tailscale-copy-install],[data-tailscale-copy-address],[data-tailscale-authkey],[data-pair-device],[data-copy-pairing],[data-device-select],[data-delete-doc],[data-resume-workflow],[data-cancel-workflow],[data-delete-object],[data-plugin-action],[data-mcp-action],[data-install-mcp],[data-approval-id],[data-generated-id],[data-run-resume],[data-run-timeline],[data-notification-read],[data-schedule-run],[data-schedule-runs],[data-schedule-edit],[data-schedule-toggle],[data-schedule-delete],[data-recipe],[data-prompt-inspect],[data-prompt-activate]");
     if (!target) return;
 
     try {
@@ -2197,6 +2376,27 @@
           box.innerHTML = timeline.length
             ? `<pre>${esc(timeline.map((e) => `${e.type}: ${JSON.stringify(e.data)}`).join("\n"))}</pre>`
             : '<span class="card-note">No trace events.</span>';
+        }
+      } else if (target.dataset.promptInspect !== undefined) {
+        state.promptSelected = target.dataset.promptInspect;
+        renderPromptHistory();
+        $("prompt-version-detail")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else if (target.dataset.promptActivate !== undefined) {
+        const revision = target.dataset.promptActivate;
+        if (!state.promptAgent) return;
+        if (!window.confirm(`Restore revision ${revision}? This updates the persisted definition and hot-swaps the live agent.`)) return;
+        target.disabled = true;
+        try {
+          const r = await fetchJson(
+            `/api/v1/agents/${encodeURIComponent(state.promptAgent)}/versions/${encodeURIComponent(revision)}/activate`,
+            { method: "POST" });
+          if (!r.ok) throw new Error(r.data?.detail || "Could not restore the revision");
+          state.promptSelected = revision;
+          await Promise.all([loadPromptHistory(), loadOrchestration()]);
+          renderAgents();
+          setText("prompt-history-note", `Restored revision ${revision}.`);
+        } finally {
+          target.disabled = false;
         }
       } else if (target.dataset.generatedId) {
         const action = target.dataset.generatedAction;

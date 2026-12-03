@@ -18,7 +18,9 @@ INSIGHT_EVENT_TYPES = (
 
 
 def load_events(device_id: str, days: int) -> Tuple[int, List[Dict[str, Any]]]:
-    days = min(max(int(days), 1), 90)
+    # A report compares the current and previous window, so callers may need
+    # up to twice the maximum report span (90 days) of raw events.
+    days = min(max(int(days), 1), 180)
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     placeholders = ",".join("?" for _ in INSIGHT_EVENT_TYPES)
     with database.get_connection() as conn:

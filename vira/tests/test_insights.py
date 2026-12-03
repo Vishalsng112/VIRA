@@ -234,6 +234,55 @@ class InsightsToolTests(unittest.TestCase):
         audit = database.list_audit_by_type("insight", limit=20)
         self.assertIn("insight.action.queued", {row["action"] for row in audit})
 
+    def test_refresh_daily_prunes_stale_window_rows(self):
+        import json
+        from datetime import datetime, timedelta, timezone
+        from vira.auth import database
+        from vira.insights.rollup import refresh_daily
+
+        day = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()
+        now = datetime.now(timezone.utc).isoformat()
+        with database.transaction() as conn:
+            conn.execute(
+                "INSERT INTO insight_daily "
+                "(device_id, day, app_ms, updated_at) VALUES (?, ?, 1, ?)",
+                (self.device_id, day, now),
+            )
+        refresh_daily(3)
+        with database.get_connection() as conn:
+            stale = conn.execute(
+                "SELECT COUNT(*) FROM insight_daily WHERE device_id = ? AND day = ?",
+                (self.device_id, day),
+            ).fetchone()[0]
+        self.assertEqual(stale, 0)
+
+    def test_event_loader_covers_the_previous_long_window(self):
+        import hashlib
+        import json
+        from datetime import datetime, timedelta, timezone
+        from vira import secrets
+        from vira.auth import database
+        from vira.insights.service import load_events
+
+        occurred = (datetime.now(timezone.utc) - timedelta(days=100)).isoformat()
+        payload = secrets.encrypt_text(json.dumps({
+            "total_foreground_ms": 1000,
+            "apps": [],
+        }))
+        with database.transaction() as conn:
+            conn.execute(
+                "INSERT INTO device_events "
+                "(event_id, device_id, source_component, event_type, event_class, "
+                "schema_version, occurred_at, received_at, correlation_id, payload, "
+                "payload_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ("old-event", self.device_id, "test", "device.app.usage",
+                 "device", 1, occurred, occurred, "corr-old", payload,
+                 hashlib.sha256(payload.encode("utf-8")).hexdigest()),
+            )
+        _, events = load_events(self.device_id, 180)
+        self.assertTrue(any(event["event_type"] == "device.app.usage"
+                            for event in events))
+
     def test_tool_summarises_selected_device(self):
         from vira.tooling import ToolContext
         from vira.tooling.servers.vira_core.tools import ViraInsightsTool

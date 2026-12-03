@@ -678,3 +678,22 @@ textarea { resize: vertical; min-height: 4rem; }
   font-size: 0.85rem;
 }
 .check input { accent-color: var(--accent); }
+
+/* ---------- Prompt history and diff ---------- */
+#prompt-history-card .form-inline { margin-bottom: 0.85rem; }
+#prompt-history-card select { min-width: 15rem; }
+.prompt-detail { border-top: 1px solid var(--border); margin-top: 0.35rem; padding-top: 1rem; }
+.prompt-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.prompt-detail-head strong { margin-right: 0.35rem; }
+.diff-block { margin-top: 1rem; }
+.diff {
+  margin-top: 0.4rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface-2); max-height: 22rem; overflow: auto;
+  font-family: var(--mono); font-size: var(--text-xs); line-height: 1.55;
+}
+.diff-line { display: flex; gap: 0.65rem; padding: 0.06rem 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-line code { font: inherit; color: inherit; white-space: pre-wrap; }
+.diff-sign { flex: none; width: 1ch; user-select: none; opacity: 0.8; }
+.diff-add { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
+.diff-del { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--bad); }
+.diff-same { color: var(--muted); }

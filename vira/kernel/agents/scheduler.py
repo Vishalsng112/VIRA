@@ -42,7 +42,8 @@ class AgentScheduler:
         self._workers: Dict[str, asyncio.Task] = {}
         self._runs: Dict[str, AgentRun] = {}
         self._scheduled: Set[str] = set()
-        self._direct_tasks: Dict[str, asyncio.Task] = {}
+        self._direct_tasks: Dict[str, Set[asyncio.Task]] = {}
+        self._reentrant_tasks: Dict[str, Set[asyncio.Task]] = {}
         self._dropped: Dict[str, int] = {}
         self._completed = 0
         self._failed = 0
@@ -52,7 +53,11 @@ class AgentScheduler:
         run_id = str(uuid.uuid4())
         if record.reentrant:
             self._scheduled.add(run_id)
-            asyncio.create_task(self._run(record, event, run_id))
+            task = asyncio.create_task(self._run(record, event, run_id))
+            self._reentrant_tasks.setdefault(record.agent_id, set()).add(task)
+            task.add_done_callback(
+                lambda done, agent_id=record.agent_id, rid=run_id:
+                self._forget_reentrant(agent_id, rid, done))
             return run_id
         queue = self._queues.setdefault(record.agent_id, deque())
         if len(queue) >= self._max_queue:
@@ -70,12 +75,31 @@ class AgentScheduler:
         return run_id
 
     @property
-    def _running_tasks(self) -> Dict[str, asyncio.Task]:
-        return dict(self._direct_tasks)
+    def _running_tasks(self) -> Dict[str, Set[asyncio.Task]]:
+        return {key: set(value) for key, value in self._direct_tasks.items()}
 
     @property
     def _running(self) -> list:
         return list(self._runs.values())
+
+    def _forget_reentrant(self, agent_id: str, run_id: str,
+                          task: asyncio.Task) -> None:
+        self._scheduled.discard(run_id)
+        tasks = self._reentrant_tasks.get(agent_id)
+        if tasks is not None:
+            tasks.discard(task)
+            if not tasks:
+                self._reentrant_tasks.pop(agent_id, None)
+
+    def _track_direct(self, agent_id: str, task: asyncio.Task) -> None:
+        self._direct_tasks.setdefault(agent_id, set()).add(task)
+
+    def _untrack_direct(self, agent_id: str, task: asyncio.Task) -> None:
+        tasks = self._direct_tasks.get(agent_id)
+        if tasks is not None:
+            tasks.discard(task)
+            if not tasks:
+                self._direct_tasks.pop(agent_id, None)
 
     @property
     def _pending(self) -> list:
@@ -147,11 +171,10 @@ class AgentScheduler:
             if epoch is None or run.epoch == epoch:
                 total += 1
         if agent_id is None:
-            total += len(self._scheduled) + len(self._direct_tasks)
+            total += len(self._scheduled) + sum(
+                len(tasks) for tasks in self._direct_tasks.values())
         else:
-            task = self._direct_tasks.get(agent_id)
-            if task is not None and not task.done():
-                total += 1
+            total += len(self._direct_tasks.get(agent_id, ()))
         return total
 
     async def run_task(self, agent: Any, request: Any,
@@ -160,11 +183,11 @@ class AgentScheduler:
         agent_id = getattr(agent, "agent_id", str(id(agent)))
         await self._semaphore.acquire()
         task = asyncio.create_task(agent.run_task(request))
-        self._direct_tasks[agent_id] = task
+        self._track_direct(agent_id, task)
         try:
             return await asyncio.wait_for(task, timeout=timeout)
         finally:
-            self._direct_tasks.pop(agent_id, None)
+            self._untrack_direct(agent_id, task)
             self._semaphore.release()
 
     async def run_agent(self, agent: Any, input_data: Any = None,
@@ -172,11 +195,11 @@ class AgentScheduler:
         agent_id = getattr(agent, "agent_id", str(id(agent)))
         await self._semaphore.acquire()
         task = asyncio.create_task(agent.run(input_data=input_data))
-        self._direct_tasks[agent_id] = task
+        self._track_direct(agent_id, task)
         try:
             return await asyncio.wait_for(task, timeout=timeout)
         finally:
-            self._direct_tasks.pop(agent_id, None)
+            self._untrack_direct(agent_id, task)
             self._semaphore.release()
 
     async def drain(self, agent_id: Optional[str] = None, *,
@@ -194,9 +217,15 @@ class AgentScheduler:
 
     def cancel(self, agent_id: Optional[str] = None) -> None:
         if agent_id is None:
-            for task in list(self._direct_tasks.values()):
-                task.cancel()
+            for tasks in list(self._direct_tasks.values()):
+                for task in tasks:
+                    task.cancel()
             self._direct_tasks.clear()
+            for tasks in list(self._reentrant_tasks.values()):
+                for task in tasks:
+                    task.cancel()
+            self._reentrant_tasks.clear()
+            self._scheduled.clear()
             for name in list(self._queues):
                 self._queues[name].clear()
             for worker in list(self._workers.values()):
@@ -210,9 +239,10 @@ class AgentScheduler:
         worker = self._workers.pop(agent_id, None)
         if worker is not None:
             worker.cancel()
-        direct = self._direct_tasks.pop(agent_id, None)
-        if direct is not None:
-            direct.cancel()
+        for task in self._direct_tasks.pop(agent_id, set()):
+            task.cancel()
+        for task in self._reentrant_tasks.pop(agent_id, set()):
+            task.cancel()
         for run in list(self._runs.values()):
             if run.agent_id == agent_id and run.task is not None:
                 run.task.cancel()
