@@ -112,13 +112,13 @@ class ApprovalStoreTests(unittest.TestCase):
         result = asyncio.run(executor.execute(
             "workspace.write_file", agent_id="agent",
             caller_user_id=self.user_id, approval_id=request["id"], **arguments))
-        self.assertFalse(result.isError, result.content[0].text)
+        self.assertFalse(result.is_error, result.content[0].text)
         self.assertEqual((self.workspace / "note.txt").read_text(), "hello")
 
         again = asyncio.run(executor.execute(
             "workspace.write_file", agent_id="agent",
             caller_user_id=self.user_id, approval_id=request["id"], **arguments))
-        self.assertTrue(again.isError)
+        self.assertTrue(again.is_error)
         self.assertIn("APPROVAL_INVALID", again.content[0].text)
 
 

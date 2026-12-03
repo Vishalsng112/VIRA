@@ -131,7 +131,7 @@ class ApprovalTests(unittest.TestCase):
         token = tool_context.workspace.set(str(self.workspace))
         self.addCleanup(tool_context.workspace.reset, token)
         blocked = asyncio.run(executor.execute("workspace.write_file", **kwargs))
-        self.assertTrue(blocked.isError)
+        self.assertTrue(blocked.is_error)
         self.assertIn("APPROVAL_REQUIRED", blocked.content[0].text)
 
         pending = approvals.list_requests(self.user_id, "pending")
@@ -139,7 +139,7 @@ class ApprovalTests(unittest.TestCase):
         approvals.decide(pending[0]["id"], True, self.user_id)
 
         allowed = asyncio.run(executor.execute("workspace.write_file", **kwargs))
-        self.assertFalse(allowed.isError, allowed.content[0].text)
+        self.assertFalse(allowed.is_error, allowed.content[0].text)
         self.assertEqual((self.workspace / "note.txt").read_text(), "hello")
 
         # The approval was consumed; the next write asks again.
@@ -157,7 +157,7 @@ class ApprovalTests(unittest.TestCase):
         result = asyncio.run(executor.execute(
             "workspace.read_file", agent_id="agent", caller_user_id=self.user_id,
             path="note.txt"))
-        self.assertFalse(result.isError, result.content[0].text)
+        self.assertFalse(result.is_error, result.content[0].text)
         self.assertIn("hello", result.content[0].text)
 
 
@@ -231,7 +231,7 @@ class ToolCallAuditTests(unittest.TestCase):
             "write_file", agent_id="agent-a", caller_user_id=self.user_id,
             correlation_id=correlation, path="note.txt",
             content="sk-abcdefghijklmnop"))
-        self.assertTrue(result.isError)
+        self.assertTrue(result.is_error)
         self.assertIn("APPROVAL_REQUIRED", result.content[0].text)
 
         row = self._row(correlation)

@@ -145,7 +145,7 @@ class McpMarketplaceTests(P4Base):
         executor = ToolExecutor(registry)
         result = asyncio.run(executor.execute(
             "demo.echo", caller_user_id=self.member_id, text="hi"))
-        self.assertTrue(result.isError)
+        self.assertTrue(result.is_error)
 
 
 class OrganizationTests(P4Base):

@@ -20,9 +20,9 @@ Register it in VIRA with the MCP marketplace/API, or add a config entry:
 """
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
-server = FastMCP("notes")
+server = MCPServer("notes")
 
 _NOTES: dict[int, dict[str, str]] = {}
 _NEXT_ID = 1

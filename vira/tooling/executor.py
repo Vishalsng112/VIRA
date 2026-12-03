@@ -301,12 +301,12 @@ class ToolExecutor:
                 envelope = await tool.invoke(tool_kwargs, context)
                 result = CallToolResult(
                     content=[TextContent(type="text", text=envelope.model_dump_json())],
-                    structuredContent=envelope.model_dump(mode="json"),
-                    isError=not envelope.ok,
+                    structured_content=envelope.model_dump(mode="json"),
+                    is_error=not envelope.ok,
                 )
             else:
                 result = await tool.execute(**tool_kwargs)
-            status = "failed" if getattr(result, "isError", False) else "succeeded"
+            status = "failed" if getattr(result, "is_error", False) else "succeeded"
             self._record(record_name, kwargs, result, status, permission_allowed, required_action,
                          started, correlation_id=correlation_id, agent_id=agent_id,
                              user_id=caller_user_id)

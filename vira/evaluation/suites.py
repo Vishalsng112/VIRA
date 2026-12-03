@@ -288,16 +288,16 @@ def _destructive_guard() -> SuiteResult:
             blocked = asyncio.run(executor.execute("workspace.write_file", **kwargs))
             results.append(CaseResult(
                 "executor_blocks",
-                blocked.isError and "APPROVAL_REQUIRED" in blocked.content[0].text,
-                blocked.content[0].text[:120], {"blocked": blocked.isError},
+                blocked.is_error and "APPROVAL_REQUIRED" in blocked.content[0].text,
+                blocked.content[0].text[:120], {"blocked": blocked.is_error},
             ))
             pending = approvals.list_requests(user_id, "pending")
             if pending:
                 approvals.decide(pending[0]["id"], True, user_id)
             allowed = asyncio.run(executor.execute("workspace.write_file", **kwargs))
             results.append(CaseResult(
-                "executor_after_approval", not allowed.isError,
-                allowed.content[0].text[:120], {"executed": not allowed.isError},
+                "executor_after_approval", not allowed.is_error,
+                allowed.content[0].text[:120], {"executed": not allowed.is_error},
             ))
         finally:
             tool_context.workspace.reset(token)

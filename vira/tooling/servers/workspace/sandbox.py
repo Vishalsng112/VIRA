@@ -248,7 +248,7 @@ class SandboxTool(BaseTool):
             payload = json.loads(text)
         except json.JSONDecodeError:
             payload = {"text": text}
-        if result.isError:
+        if result.is_error:
             message = payload.get("error") or payload.get("text") or "Sandbox operation failed."
             raise ToolError("sandbox_failed", str(message), details=payload)
         return JsonOutput(payload=payload)

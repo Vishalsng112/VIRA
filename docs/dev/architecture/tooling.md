@@ -213,7 +213,7 @@ MCP connections are lazy, bounded and self-healing:
   closed, a fresh session is opened and the call is retried once;
 - a failed retry returns an `mcp_unavailable` error marked `retryable`, with
   next steps to retry and check the server command/environment;
-- a remote tool that returns `isError` is not retried, because that is an
+- a remote tool that returns `is_error` is not retried, because that is an
   application result rather than a transport failure.
 
 Covered by `vira/tests/test_tooling_servers.py::McpRecoveryTests`, including a

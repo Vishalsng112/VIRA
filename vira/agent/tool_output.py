@@ -22,10 +22,8 @@ def tool_text(value: Any) -> str:
 
 
 def tool_error(value: Any) -> bool:
-    """True when a tool result is an error (MCP naming varies by SDK version)."""
-    flag = getattr(value, "isError", None)
-    if flag is None:
-        flag = getattr(value, "is_error", None)
+    """True when a tool result is an error."""
+    flag = getattr(value, "is_error", None)
     if flag:
         return True
     text = tool_text(value).strip().lower()

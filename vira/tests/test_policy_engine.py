@@ -244,7 +244,7 @@ class ExecutorPolicyTests(unittest.IsolatedAsyncioTestCase):
         result = await executor.execute(
             "runtime.run", agent_id="agent-1", caller_user_id=1,
             command=["date"])
-        self.assertTrue(result.isError)
+        self.assertTrue(result.is_error)
         self.assertIn("POLICY_DENIED", result.content[0].text)
 
     async def test_workspace_write_asks(self):
@@ -260,7 +260,7 @@ class ExecutorPolicyTests(unittest.IsolatedAsyncioTestCase):
         result = await executor.execute(
             "workspace.write_file", agent_id="agent-1", caller_user_id=1,
             path="note.txt", content="x")
-        self.assertTrue(result.isError)
+        self.assertTrue(result.is_error)
         self.assertIn("APPROVAL_REQUIRED", result.content[0].text)
 
     async def test_base_tool_identity_is_context_not_kwargs(self):
@@ -268,7 +268,7 @@ class ExecutorPolicyTests(unittest.IsolatedAsyncioTestCase):
         executor = self.executor(registry, {"default": "allow"})
         result = await executor.execute(
             "test.echo", agent_id="agent-1", caller_user_id=1, text="hi")
-        self.assertFalse(result.isError, result.content[0].text)
+        self.assertFalse(result.is_error, result.content[0].text)
         self.assertIn('"text":"hi"', result.content[0].text)
 
 

@@ -602,7 +602,7 @@ class NativeLoop:
                 if looks_injecting(text):
                     self._emit("check", level="warn",
                                text=f"{name} returned instruction-like text; treating it as untrusted data.")
-                failed = bool(getattr(raw, "isError", False))
+                failed = bool(getattr(raw, "is_error", False))
                 observation = ("ERROR: " if failed else "") + text
                 step = Step("tool", name, params, observation, ok=not failed)
         except asyncio.TimeoutError:

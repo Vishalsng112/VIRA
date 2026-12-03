@@ -454,7 +454,7 @@ class AgentLoop:
             if looks_injecting(text):
                 self._emit("check", level="warn",
                            text=f"{name} returned instruction-like text; treating it as untrusted data.")
-            failed = bool(getattr(raw, "isError", False))
+            failed = bool(getattr(raw, "is_error", False))
             logger.info(f"[tool] {name} {clip(json.dumps(params, default=str), 200)} -> "
                         f"{'ERROR' if failed else 'ok'}: {clip(text, 300)}")
             return Step("tool", name, params, ("ERROR: " if failed else "") + text, ok=not failed)

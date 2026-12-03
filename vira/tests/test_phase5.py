@@ -90,7 +90,7 @@ class GeneratedArtifactTests(unittest.TestCase):
         tool = registry.get("generated.weather_lookup")
         generated.disable(artifact["id"])
         result = asyncio.run(tool.execute(city="Berlin"))
-        self.assertTrue(result.isError)
+        self.assertTrue(result.is_error)
         self.assertIn("not approved and enabled", result.content[0].text)
 
     def test_agent_draft_cannot_run(self):

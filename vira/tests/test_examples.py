@@ -88,9 +88,9 @@ class ExamplePluginTests(unittest.TestCase):
         listing = registry.get("example.reading_list")
         added = asyncio.run(add.execute(title="Designing Data-Intensive Applications",
                                         url="https://example.com/ddia"))
-        self.assertFalse(added.isError)
+        self.assertFalse(added.is_error)
         result = asyncio.run(listing.execute())
-        self.assertFalse(result.isError)
+        self.assertFalse(result.is_error)
         self.assertIn("Data-Intensive", result.content[0].text)
 
     def test_documented_plugin_sdk_example_is_executable(self):

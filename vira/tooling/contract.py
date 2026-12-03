@@ -28,7 +28,7 @@ class StrictModel(BaseModel):
 
 def text_result(text: str, is_error: bool = False) -> CallToolResult:
     """Small helper for MCP-style callers and tests."""
-    return CallToolResult(content=[TextContent(type="text", text=text)], isError=is_error)
+    return CallToolResult(content=[TextContent(type="text", text=text)], is_error=is_error)
 
 
 class ToolSideEffects(str, Enum):
@@ -230,8 +230,8 @@ class BaseTool(ABC, Generic[InputT, OutputT]):
             name=cls.name,
             title=meta.title,
             description=meta.description,
-            inputSchema=cls.input_schema(),
-            outputSchema=ToolEnvelope[cls.output_model].model_json_schema(),
+            input_schema=cls.input_schema(),
+            output_schema=ToolEnvelope[cls.output_model].model_json_schema(),
         )
 
     @abstractmethod
@@ -316,8 +316,8 @@ class BaseTool(ABC, Generic[InputT, OutputT]):
         envelope = await self.invoke(arguments, context)
         return CallToolResult(
             content=[TextContent(type="text", text=envelope.model_dump_json())],
-            structuredContent=envelope.model_dump(mode="json"),
-            isError=not envelope.ok,
+            structured_content=envelope.model_dump(mode="json"),
+            is_error=not envelope.ok,
         )
 
 

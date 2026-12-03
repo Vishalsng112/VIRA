@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from mcp.client.streamable_http import streamablehttp_client
+from mcp.client.streamable_http import streamable_http_client
 
 
 class MCPConnectionError(RuntimeError):
@@ -77,8 +77,8 @@ class MCPServerConnection:
                    operation_timeout=operation_timeout)
 
         async def _connect(stack: AsyncExitStack) -> ClientSession:
-            read, write, _get_session_id = await stack.enter_async_context(
-                streamablehttp_client(url)
+            read, write = await stack.enter_async_context(
+                streamable_http_client(url)
             )
             session = await stack.enter_async_context(ClientSession(read, write))
             return session

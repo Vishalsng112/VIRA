@@ -108,7 +108,7 @@ class ReadingListPlugin(Plugin):
                 url=str(payload.get("url") or ""),
             )
             return {
-                "ok": not result.isError,
+                "ok": not result.is_error,
                 "message": result.content[0].text,
                 "items": _items(ctx),
             }

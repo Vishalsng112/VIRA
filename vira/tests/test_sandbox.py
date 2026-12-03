@@ -175,7 +175,7 @@ class SandboxFileTests(unittest.IsolatedAsyncioTestCase):
             other = await tool.execute("write", agent_id="a", user_id=2, path="x.py", content="")
             self.assertNotEqual(json.loads(other.content[0].text)["sandbox_id"], first["sandbox_id"])
             bad = await tool.execute("write", agent_id="a", user_id=1, path="../../etc/x", content="no")
-            self.assertTrue(getattr(bad, "isError", None) or getattr(bad, "is_error", False))
+            self.assertTrue(getattr(bad, "is_error", False))
             unknown = await tool.execute("frobnicate", agent_id="a", user_id=1)
             self.assertIn("Valid operations", unknown.content[0].text)
 
@@ -198,14 +198,14 @@ class SandboxWorkspaceTests(unittest.IsolatedAsyncioTestCase):
             "write", agent_id="agent-a", user_id=7, sandbox_id="default",
             path="alias.txt", content="hi")
         payload = json.loads(result.content[0].text)
-        self.assertFalse(result.isError)
+        self.assertFalse(result.is_error)
         self.assertEqual(payload["sandbox_id"], self.sandbox_id)
 
     async def test_unknown_sandbox_id_returns_guidance(self):
         result = await self.tool.execute(
             "write", agent_id="agent-a", user_id=7, sandbox_id="missing",
             path="x.txt", content="hi")
-        self.assertTrue(result.isError)
+        self.assertTrue(result.is_error)
         self.assertIn("does not exist", result.content[0].text)
         self.assertIn("omit sandbox_id", result.content[0].text)
 
@@ -256,7 +256,7 @@ class SandboxWorkspaceTests(unittest.IsolatedAsyncioTestCase):
     async def test_ownership_blocks_other_user(self):
         denied = await self.tool.execute(
             "read", agent_id="agent-a", user_id=99, sandbox_id=self.sandbox_id, path="x")
-        self.assertTrue(denied.isError)
+        self.assertTrue(denied.is_error)
 
     async def test_sandbox_registry_survives_manager_restart(self):
         from vira.sandbox import SandboxManager

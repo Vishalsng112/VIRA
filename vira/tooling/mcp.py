@@ -6,7 +6,7 @@ from typing import Iterable, Optional
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult, ListToolsResult, TextContent
 
 from .contract import BaseTool, ToolContext
 from .manifest import ServerManifest
@@ -19,22 +19,26 @@ def build_server(
     context: Optional[ToolContext] = None,
 ) -> tuple[Server, ToolRegistry]:
     registry = ToolRegistry(tools)
-    server = Server(manifest.id, version=manifest.version, instructions=manifest.instructions)
     ctx = context or ToolContext.from_env()
 
-    @server.list_tools()
-    async def list_tools():
-        return [tool.as_mcp_tool() for tool in registry.tools()]
+    async def on_list_tools(_context, _params):
+        return ListToolsResult(tools=[tool.as_mcp_tool() for tool in registry.tools()])
 
-    @server.call_tool()
-    async def call_tool(name: str, arguments: dict | None):
-        envelope = await registry.invoke(name, arguments or {}, ctx)
+    async def on_call_tool(_context, params):
+        envelope = await registry.invoke(params.name, params.arguments or {}, ctx)
         return CallToolResult(
             content=[TextContent(type="text", text=envelope.model_dump_json())],
-            structuredContent=envelope.model_dump(mode="json"),
-            isError=not envelope.ok,
+            structured_content=envelope.model_dump(mode="json"),
+            is_error=not envelope.ok,
         )
 
+    server = Server(
+        manifest.id,
+        version=manifest.version,
+        instructions=manifest.instructions,
+        on_list_tools=on_list_tools,
+        on_call_tool=on_call_tool,
+    )
     return server, registry
 
 

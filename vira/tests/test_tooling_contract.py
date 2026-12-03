@@ -105,9 +105,9 @@ class ToolContractTests(unittest.IsolatedAsyncioTestCase):
     def test_pydantic_models_generate_mcp_schemas(self):
         tool = EchoTool.as_mcp_tool()
         self.assertEqual(tool.name, "echo")
-        self.assertIn("text", tool.inputSchema["properties"])
-        self.assertIn("EchoOutput", tool.outputSchema["$defs"])
-        self.assertIn("data", tool.outputSchema["properties"])
+        self.assertIn("text", tool.input_schema["properties"])
+        self.assertIn("EchoOutput", tool.output_schema["$defs"])
+        self.assertIn("data", tool.output_schema["properties"])
 
 
 class DomainToolConformanceTests(unittest.IsolatedAsyncioTestCase):

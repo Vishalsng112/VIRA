@@ -144,26 +144,30 @@ FLAKY_SERVER = textwrap.dedent(
 
     from mcp.server import Server
     from mcp.server.stdio import stdio_server
-    from mcp.types import CallToolResult, TextContent, Tool
+    from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
 
     marker = pathlib.Path(os.environ["MCP_CRASH_MARKER"])
     always = os.environ.get("MCP_ALWAYS_CRASH") == "1"
-    server = Server("flaky", version="1.0")
 
-    @server.list_tools()
-    async def list_tools():
-        return [Tool(
+    async def list_tools(_context, _params):
+        return ListToolsResult(tools=[Tool(
             name="ping",
             description="Return pong.",
-            inputSchema={"type": "object", "properties": {}},
-        )]
+            input_schema={"type": "object", "properties": {}},
+        )])
 
-    @server.call_tool()
-    async def call_tool(name, arguments):
+    async def call_tool(_context, params):
         if always or not marker.exists():
             marker.write_text("crashed", encoding="utf-8")
             os._exit(1)
         return CallToolResult(content=[TextContent(type="text", text="pong")])
+
+    server = Server(
+        "flaky",
+        version="1.0",
+        on_list_tools=list_tools,
+        on_call_tool=call_tool,
+    )
 
     async def main():
         async with stdio_server() as (read, write):
@@ -258,7 +262,7 @@ class McpRecoveryTests(unittest.IsolatedAsyncioTestCase):
             result = await registry.get("flaky.ping").execute()
         finally:
             await connection.close()
-        self.assertFalse(result.isError, result.content[0].text)
+        self.assertFalse(result.is_error, result.content[0].text)
         self.assertEqual(result.content[0].text, "pong")
 
     async def test_failed_reconnect_returns_a_retryable_structured_error(self):
@@ -269,11 +273,11 @@ class McpRecoveryTests(unittest.IsolatedAsyncioTestCase):
             result = await registry.get("flaky.ping").execute()
         finally:
             await connection.close()
-        self.assertTrue(result.isError)
+        self.assertTrue(result.is_error)
         self.assertIn("Retry", result.content[0].text)
-        self.assertEqual(result.structuredContent["error"]["code"], "mcp_unavailable")
-        self.assertTrue(result.structuredContent["error"]["retryable"])
-        self.assertTrue(result.structuredContent["error"]["next_steps"])
+        self.assertEqual(result.structured_content["error"]["code"], "mcp_unavailable")
+        self.assertTrue(result.structured_content["error"]["retryable"])
+        self.assertTrue(result.structured_content["error"]["next_steps"])
 
     async def test_initialization_timeout_is_bounded(self):
         connection = MCPServerConnection.stdio(

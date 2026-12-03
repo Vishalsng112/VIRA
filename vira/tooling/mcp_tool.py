@@ -30,8 +30,8 @@ class MCPToolAdapter:
         self.description = tool.description or ""
         self.permissions = permissions
         self.server_name = server_name
-        self.input_schema = tool.inputSchema
-        self.output_schema = tool.outputSchema
+        self.input_schema = tool.input_schema
+        self.output_schema = tool.output_schema
         self.session = session
         self.connection = connection
 
@@ -46,7 +46,7 @@ class MCPToolAdapter:
         )
         return CallToolResult(
             content=[TextContent(type="text", text=message)],
-            structuredContent={
+            structured_content={
                 "ok": False,
                 "data": None,
                 "error": {
@@ -61,7 +61,7 @@ class MCPToolAdapter:
                 "truncated": False,
                 "next_cursor": None,
             },
-            isError=True,
+            is_error=True,
         )
 
     async def execute(self, **kwargs: Any) -> CallToolResult:
