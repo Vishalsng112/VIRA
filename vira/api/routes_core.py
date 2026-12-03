@@ -76,29 +76,34 @@ def build_core_router(kernel, auth_deps, stream_manager):
 
     @router.get("/")
     async def root(request: Request):
-        # Redirect to login or dashboard
         principal = auth.resolve_principal(request.session.get("session_id"))
         if principal:
-            return RedirectResponse(url="/dashboard" if principal.is_admin else "/chat", status_code=302)
-        if auth.admin_exists():
-            return RedirectResponse(url="/login", status_code=302)
-        else:
-            return RedirectResponse(url="/setup", status_code=302)
+            return RedirectResponse(url="/app", status_code=302)
+        return RedirectResponse(
+            url="/setup" if not auth.admin_exists() else "/login",
+            status_code=302,
+        )
+
+    def _app_index() -> FileResponse:
+        return FileResponse(
+            str(static_dir / "app" / "index.html"),
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
 
     @router.get("/login")
     async def login_page(request: Request):
         principal = auth.resolve_principal(request.session.get("session_id"))
         if principal:
-            return RedirectResponse(url="/dashboard" if principal.is_admin else "/chat", status_code=302)
+            return RedirectResponse(url="/app", status_code=302)
         if not auth.admin_exists():
             return RedirectResponse(url="/setup", status_code=302)
-        return FileResponse(str(static_dir / "login.html"))
+        return _app_index()
 
     @router.get("/setup")
     async def setup_page(request: Request):
         if auth.admin_exists():
             return RedirectResponse(url="/login", status_code=302)
-        return FileResponse(str(static_dir / "style.html"))
+        return _app_index()
 
     @router.get("/dashboard")
     async def dashboard_page(request: Request):
@@ -106,21 +111,25 @@ def build_core_router(kernel, auth_deps, stream_manager):
         if not principal:
             return RedirectResponse(url="/login", status_code=302)
         if not principal.is_admin:
-            return RedirectResponse(url="/chat", status_code=302)
-        return FileResponse(
-            str(static_dir / "dashboard.html"),
-            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
-        )
+            return RedirectResponse(url="/app/chat", status_code=302)
+        return RedirectResponse(url="/app/operations", status_code=302)
 
     @router.get("/chat")
     async def chat_page(request: Request):
         if not auth.resolve_principal(request.session.get("session_id")):
             return RedirectResponse(url="/login", status_code=302)
-        return FileResponse(str(static_dir / "chat.html"), headers={"Cache-Control": "no-cache"})
+        return RedirectResponse(url="/app/chat", status_code=302)
 
     @router.get("/forgot")
     async def forgot_page():
-        return FileResponse(str(static_dir / "forgot.html"))
+        return _app_index()
+
+    @router.get("/app")
+    @router.get("/app/{path:path}")
+    async def app_page(request: Request, path: str = ""):
+        if not auth.resolve_principal(request.session.get("session_id")):
+            return RedirectResponse(url="/login", status_code=302)
+        return _app_index()
 
     # --- Auth API endpoints ---
 

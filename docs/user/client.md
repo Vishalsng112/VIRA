@@ -20,7 +20,7 @@ which artifact is published.
   offline and drains automatically when the server returns.
 - Shows local Insights — screen time, unlocks, top apps, focus breakdown and
   rest suggestions.
-- **Agent Inbox** — proactive agent results, unread notifications, agent recipe
+- **Agent Inbox** — proactive agent results, unread notifications, schedule
   cards, schedule creation/editing, pause/resume, delete, next-run times,
   run-now and run history.
 - **Native agent notifications** — a live notification stream plus local

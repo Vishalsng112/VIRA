@@ -76,9 +76,9 @@ class VersionStoreTests(unittest.TestCase):
     def test_versions_are_scoped_per_agent(self):
         versioning.save_definition(_definition())
         versioning.save_definition(_definition(
-            agent_id="morning-brief", name="Morning Brief"))
+            agent_id="other-agent", name="Other Agent"))
         self.assertEqual(len(versioning.list_versions("chatbot")), 1)
-        self.assertEqual(len(versioning.list_versions("morning-brief")), 1)
+        self.assertEqual(len(versioning.list_versions("other-agent")), 1)
 
     def test_missing_revision_raises(self):
         with self.assertRaises(versioning.DefinitionNotFound):

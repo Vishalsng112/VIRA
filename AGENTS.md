@@ -89,9 +89,10 @@ Run from the repository root unless noted.
 | Docs strict build | `./scripts/docs.sh build` |
 | Docs preview | `./scripts/docs.sh serve` |
 | Client analyze/test | `cd client && flutter analyze && flutter test` |
+| Web console build | `cd vira/web/frontend && npm ci && npm run build` |
 | Compose validation | `docker compose config >/dev/null` |
 
-Baseline on `main` (2026-12-03, all permission levels): `751 passed`. Re-measure
+Baseline on `main` (2026-12-03, all permission levels): `718 passed`. Re-measure
 before relying on this number.
 
 ## Repository map

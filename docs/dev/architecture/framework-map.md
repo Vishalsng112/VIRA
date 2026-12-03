@@ -145,8 +145,8 @@ flowchart TB
   end
   subgraph agents["Agent plane"]
     plane["AgentPlane<br/>directory · router · scheduler"]
-    agent_layer["<b>6 configured agents</b><br/>Chatbot · MorningBriefAgent<br/>FocusCoachAgent · SecondBrainAgent<br/>ChiefOfStaffAgent · HouseholdAgent"]
-    profiles["Markdown profiles<br/>8 definitions"]
+    agent_layer["<b>1 configured agents</b><br/>Chatbot"]
+    profiles["Markdown profiles<br/>0 definitions"]
     proactive["Proactive schedules"]
   end
   subgraph runtime["Agent runtime"]
@@ -267,10 +267,5 @@ flowchart LR
 | Agent | Class | ID |
 |---|---|---|
 | Chatbot | `ChatAgent` | `chatbot` |
-| MorningBriefAgent | `MorningBriefAgent` | `morning-brief` |
-| FocusCoachAgent | `FocusCoachAgent` | `focus-coach` |
-| SecondBrainAgent | `SecondBrainAgent` | `second-brain` |
-| ChiefOfStaffAgent | `ChiefOfStaffAgent` | `chief-of-staff` |
-| HouseholdAgent | `HouseholdAgent` | `household` |
 
 <!-- END GENERATED FRAMEWORK MAP -->

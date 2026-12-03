@@ -17,7 +17,7 @@ This manual is for people who **build, extend or operate VIRA from source**.
 - [External validation kit](external-validation.md) — tester script, scorecard and feedback template
 - [Server roadmap](roadmap/server.md) — priorities from P0 to P5
 - [Client roadmap](roadmap/client.md) — VIRA Link delivery plan
-- [Agent roadmap](roadmap/agents.md) — prerequisites and the five daily-use agents
+- [Agent roadmap](roadmap/agents.md) — retired daily agents; ChatAgent only
 
 ## Design documents
 

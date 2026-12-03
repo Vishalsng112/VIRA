@@ -125,8 +125,9 @@ that data; daily summaries load from rollups; export/delete covers all stores.
   replay and resume; completed steps are never re-run. API at `/api/v1/workflows`.
 - [x] **Agent catalog and versioning**: versioned markdown definitions exposed
   at `/api/v1/agent-definitions`; registry metadata is versioned.
-- [x] **Specialist agents**: insight coach, study coach and device doctor
-  definitions over the `vira.insights` tool; security/anomaly remains next.
+- [x] **ChatAgent-only runtime**: daily-use agents and built-in Markdown
+  specialists were removed; custom agents can still be registered in
+  `config.yaml`. See the [agent roadmap](agents.md).
 - [x] **Context assembly tool**: `vira.context` returns devices, consent,
   battery/health and a compact usage summary.
 - [x] **Persistent vector store and RAG backend**: `rag_documents`, `rag_chunks`,
@@ -151,15 +152,16 @@ that data; daily summaries load from rollups; export/delete covers all stores.
   (`vira/security/approvals.py`) are implemented. Prompt injection is mitigated
   by permissions and isolation but is not solved; residual risk is documented in
   the [threat model](../security/threat-model.md).
-- [x] **Evaluation tests** for tool selection, dynamic expansion, memory ranking,
-  specialist definitions and run events; golden conversations remain next.
+- [x] **Evaluation tests** for tool selection, dynamic expansion, memory ranking
+  and run events; golden conversations remain next.
 - [x] **Agent scheduler**: daily/weekly reviews, reminders and budgeted
   background reasoning run through `vira/agent/proactive.py`, the schedule API
   and notification delivery. Anomaly checks remain tracked as P2-04 in the
   [component integration design](../designs/component-integration.md).
 
-**Exit criteria:** an agent run survives restart; every tool call is attributable
-and auditable; specialist agents answer common insight questions reliably.
+**Exit criteria:** an agent run survives restart; every tool call is
+attributable and auditable; custom agents follow the same permissions and
+runtime contract.
 
 ### P3 — Insight product
 

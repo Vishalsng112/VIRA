@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import asyncio
 
-from vira.agent.definitions import load_definitions, parse_definition
+from vira.agent.definitions import parse_definition
 from vira.agent.lessons import LessonStore, derive_lessons
 from vira.agent.loop import AgentLoop, LoopConfig
 from vira.agent.toolcalls import clip, extract_json, extract_tool_call, render_tool
@@ -269,10 +269,7 @@ class LessonAndDefinitionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rt.stored[0]["memory_type"], "lesson")
         self.assertEqual(await store.learn(None, None, "q", res), 0)  # no user -> nothing stored
 
-    def test_definitions(self):
-        defs = load_definitions()
-        self.assertIn("researcher", defs)
-        self.assertEqual(defs["critic"].expose, [])
+    def test_definition_parser(self):
         self.assertIsNone(parse_definition("no frontmatter"))
         d = parse_definition("---\nname: x\ndescription: y\n---\nbody")
         self.assertEqual((d.name, d.expose, d.prompt, d.policy), ("x", None, "body", "chat"))

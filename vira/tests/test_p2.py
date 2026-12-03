@@ -3,7 +3,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vira.agent.definitions import load_definitions
 from vira.agent.loop import AgentLoop
 from vira.agent_runtime.run_store import append, list_events
 from vira.auth import auth, database
@@ -60,15 +59,6 @@ class DynamicToolSearchTests(unittest.TestCase):
         self.assertTrue(step.ok)
         self.assertIn("photoshop.export", loop.tool_names)
         self.assertTrue(any("photoshop" in name for name in loop.tool_names))
-
-
-class SpecialistDefinitionTests(unittest.TestCase):
-    def test_specialist_agents_are_loaded(self):
-        definitions = load_definitions()
-        self.assertIn("insight_coach", definitions)
-        self.assertIn("study_coach", definitions)
-        self.assertIn("device_doctor", definitions)
-        self.assertIn("vira.insights", definitions["insight_coach"].expose or [])
 
 
 class MemoryRankingTests(unittest.TestCase):

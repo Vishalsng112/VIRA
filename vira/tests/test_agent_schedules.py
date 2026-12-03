@@ -341,9 +341,6 @@ class ScheduleApiTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_catalog_and_crud(self):
-        recipes = self.client.get("/api/v1/agent-recipes")
-        self.assertEqual(recipes.status_code, 200)
-        self.assertEqual(len(recipes.json()["agents"]), 5)
 
         status = self.client.get("/api/v1/agent-schedules/status")
         self.assertEqual(status.status_code, 200)

@@ -84,6 +84,7 @@ enforces consent, access, retention and approval.
 | `vira/evaluation/` | deterministic platform evaluation |
 | `vira/web/static/` | dashboard, chat, auth UI |
 | `client/` | VIRA Link (Flutter) |
+| `vira/web/frontend/` | VIRA Console source (Vite + Preact) |
 | `examples/plugins/`, `examples/mcp/` | copyable extension examples |
 | `docs/` | user manual, developer manual, reference |
 | `scripts/` | installers, demo, doctor, benchmarks, evaluation, release tools |
@@ -121,6 +122,7 @@ cd client && flutter test
 | Agent platform evaluation | `python3 scripts/evaluate.py` |
 | Doctor | `python3 -m vira doctor --no-docker` |
 | Client analyze/test | `cd client && flutter analyze && flutter test` |
+| Web console build | `cd vira/web/frontend && npm ci && npm run build` |
 | Docs strict build | `./scripts/docs.sh build` |
 
 Some tests need no model or network by design. Keep new tests deterministic and

@@ -8,7 +8,6 @@ from unittest import mock
 
 from vira.agent import benchmark
 from vira.agent.loop import AgentLoop, LoopConfig
-from vira.agent.definitions import load_definitions
 from vira.auth import auth, database
 from vira.evaluation import run_all
 from vira.generated import service as generated
@@ -212,14 +211,6 @@ class RunRecoveryTests(unittest.TestCase):
         self.assertEqual(timeline[0]["data"]["tool"], "workspace.write_file")
         self.assertNotIn("secret-value", text)
         self.assertNotIn("abcdefghijklmnop", text)
-
-
-class TemplateTests(unittest.TestCase):
-    def test_phase5_templates_load(self):
-        definitions = load_definitions()
-        for name in ("incident_triage", "research_brief", "data_steward"):
-            self.assertIn(name, definitions)
-            self.assertTrue(definitions[name].prompt)
 
 
 if __name__ == "__main__":

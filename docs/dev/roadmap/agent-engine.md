@@ -119,7 +119,7 @@ a pending call.
       batches when any call asks.
 - [x] Emit `approval_required` / `approval_resolved`; persist them in the run
       timeline; mark `awaiting_approval` runs interrupted on restart.
-- [x] Render the approval card in `chat.js` and rebuild it from the timeline on
+- [x] Render the approval card in `vira/web/frontend/src/pages/ChatPage.tsx` and rebuild it from the timeline on
       reload.
 - [x] Add `wait_seconds` and `poll_seconds` to `security.approvals` and docs.
 - [x] Tests: rule matrix, consume-once, approve, deny, timeout, restart,
@@ -177,7 +177,7 @@ Implement for:
   text arrived; never duplicate the final answer.
 
 Progress hub already forwards events to `/api/v1/chat/stream`. Add `token` events to
-`chat.js`: append into the pending assistant bubble, auto-scroll only when the
+`vira/web/frontend/src/pages/ChatPage.tsx`: append into the pending assistant bubble, auto-scroll only when the
 user is at the bottom, and replace with the final Markdown on `done`.
 
 ### Metrics
@@ -196,7 +196,7 @@ benchmark output.
 - [x] Consume streams in `NativeLoop`; emit `assistant_delta`; keep non-stream
       fallback.
 - [x] Throttle deltas so the progress queue and timeline stay bounded.
-- [x] Render live text in `chat.js`; keep the final `done` message authoritative.
+- [x] Render live text in `vira/web/frontend/src/pages/ChatPage.tsx`; keep the final `done` message authoritative.
 - [x] Record TTFT and tokens/sec in run metadata.
 - [x] Tests: text-only stream, tool-call argument assembled across chunks,
       mid-stream abort keeps partial text, buffered fallback yields one event.

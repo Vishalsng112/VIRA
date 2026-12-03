@@ -139,13 +139,6 @@ class ToolNameGuardTests(unittest.TestCase):
             with self.subTest(location=location):
                 self._assert_reference(location, value)
 
-    def test_agent_definition_references_are_qualified(self):
-        references = list(_definition_references())
-        self.assertTrue(references, "expected tool references in agent definitions")
-        for location, value in references:
-            with self.subTest(location=location):
-                self._assert_reference(location, value)
-
     def test_example_plugins_declare_and_reference_qualified_names(self):
         self.assertGreaterEqual(len(self.example_tools), 3, "expected example tools")
         self.assertTrue(self.example_references, "expected example agent tool references")

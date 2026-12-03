@@ -22,7 +22,7 @@ Measured on `main` (2026-12-03, after the component rewrite):
 
 ```text
 python3 -m pytest vira/tests -q
-751 passed, 32 warnings, 252 subtests passed in 9.97s
+718 passed, 32 warnings, 143 subtests passed in 11.12s
 ```
 
 > Historical note: the P0–P3 tasks below are complete. The kernel and component

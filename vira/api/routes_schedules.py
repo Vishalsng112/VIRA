@@ -1,4 +1,4 @@
-"""User-scoped proactive agent schedules and onboarding catalog."""
+"""User-scoped proactive agent schedules."""
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from vira.agent import schedules
-from vira.agent.recipes import get_recommended, list_recommended
 
 
 class ScheduleCreate(BaseModel):
@@ -87,17 +86,6 @@ def build_schedule_router(user_dep, kernel) -> APIRouter:
             if target in {metadata.agent_id.lower(), metadata.name.lower()}:
                 return True
         return False
-
-    @router.get("/agent-recipes")
-    async def recipes(user=Depends(user_dep)):
-        return {"agents": list_recommended()}
-
-    @router.get("/agent-recipes/{recipe_id}")
-    async def recipe(recipe_id: str, user=Depends(user_dep)):
-        item = get_recommended(recipe_id)
-        if not item:
-            raise HTTPException(404, "Agent recipe not found")
-        return item
 
     @router.get("/agent-schedules/agents")
     async def installed_agents(user=Depends(user_dep)):

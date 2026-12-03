@@ -71,6 +71,7 @@ nav:
           - Framework overview: dev/architecture/framework.md
           - Framework map: dev/architecture/framework-map.md
           - Kernel control plane: dev/architecture/kernel-control-plane.md
+          - Web console: dev/architecture/web-console.md
           - System design: dev/architecture/system-design.md
           - State and storage: dev/architecture/storage.md
           - Agent design: dev/architecture/agent-design.md

@@ -225,7 +225,7 @@ Rules:
 ## Web UI migration
 
 1. Add the async chat endpoints.
-2. Update `vira/web/static/chat.js` to submit, then poll or stream the run.
+2. Update `vira/web/frontend/src/pages/ChatPage.tsx` to submit, then poll or stream the run.
 3. Update all `fetch()` paths to `/api/v1/...`.
 4. Add GET-by-id endpoints where missing.
 5. Remove unversioned API aliases.

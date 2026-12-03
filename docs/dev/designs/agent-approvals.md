@@ -361,7 +361,7 @@ Clients that expect long human delays should use `/api/v1/chat/stream` or poll
 
 ## 12. Chat UI
 
-`vira/web/static/chat.js` already receives every NDJSON event and stores it in
+`vira/web/frontend/src/pages/ChatPage.tsx` already receives every NDJSON event and stores it in
 the live trace. Add an approval renderer:
 
 - on `approval_required`, render a card in the pending assistant bubble:
@@ -460,7 +460,7 @@ global policy.
 | Approvals | `vira/security/approvals.py` |
 | Runs/schema | `vira/auth/database.py`, `vira/auth/migrations.py`, `vira/db/postgres_schema.sql` |
 | API | `vira/api/routes_approvals.py` (if a run filter is needed), `vira/api/app.py` |
-| UI | `vira/web/static/chat.js`, `vira/web/static/style.css` |
+| UI | `vira/web/frontend/src/pages/ChatPage.tsx`, `vira/web/static/style.css` |
 | Config/docs | `config.yaml`, `docs/reference/configuration.md`, `docs/user/security.md` |
 | Tests | `vira/tests/test_agent_approvals.py`, extend loop/chat tests |
 

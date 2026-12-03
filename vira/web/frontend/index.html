@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <script>
+      (() => {
+        const stored = localStorage.getItem("vira-theme") || "system";
+        const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme =
+          stored === "system" ? (dark ? "dark" : "light") : stored;
+      })();
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="VIRA local AI workspace and operations console" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/branding/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/static/branding/vira-logo-192.png" />
+    <title>VIRA Console</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

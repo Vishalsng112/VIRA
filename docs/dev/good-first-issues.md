@@ -6,7 +6,7 @@ GitHub issues from this list with `python3 scripts/good_first_issues.py --gh`.
 
 | ID | Task | Area | Effort | Acceptance |
 |---|---|---|---|---|
-| `dashboard-aria-labels` | Improve keyboard and screen-reader labels on dashboard buttons<br><small>`vira/web/static/dashboard.html`, `vira/web/static/app.js`</small> | accessibility | 1–2 hours | Icon-only buttons have descriptive aria-labels and focus-visible styling; the page still works without a mouse. |
+| `console-aria-labels` | Improve keyboard and screen-reader labels in the VIRA Console<br><small>`vira/web/frontend/src/app.tsx`, `vira/web/frontend/src/pages/ChatPage.tsx`</small> | accessibility | 1–2 hours | Icon-only buttons have descriptive aria-labels and focus-visible styling; the page still works without a mouse. |
 | `client-collector-status-test` | Add a client test for collector permission and unavailable states<br><small>`client/lib/services/capture/capture_service.dart`, `client/test/`</small> | client | half a day | A Flutter unit test asserts permission_denied and unavailable are surfaced without throwing; `flutter test` passes. |
 | `plugin-sdk-typings` | Add type hints to the plugin context registration methods<br><small>`vira/plugins/api.py`</small> | developer experience | 1–2 hours | Registration methods have precise type hints and the plugin examples still load and pass `vira.tests.test_examples`. |
 | `doctor-json-schema` | Document the `vira doctor --json` schema and add a shape test<br><small>`vira/doctor.py`, `docs/user/troubleshooting.md`, `vira/tests/test_doctor.py`</small> | documentation | 1–2 hours | The JSON keys are documented and a test asserts the report contains ok/counts/checks with name/status/summary. |
