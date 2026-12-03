@@ -93,12 +93,6 @@ class HostDispatcher:
 class KernelHost:
     """Process host for VIRA."""
 
-    _sensor_factories: Dict[str, Callable] = {}
-
-    @classmethod
-    def register_sensor(cls, name: str, factory: Callable) -> None:
-        cls._sensor_factories[name] = factory
-
     def __init__(self, config_path: Optional[str] = None):
         self.config_manager = ConfigManager(config_path)
         self.security_manager = HostSecurity()
@@ -136,38 +130,8 @@ class KernelHost:
         self._sensors: List[Any] = []
         self._running = False
         self._state = "INIT"
-        self._register_builtin_sensors()
 
     # ---------------------------------------------------------------- setup
-    def _register_builtin_sensors(self) -> None:
-        from vira.sensors.filesystem_sensor import FileSystemSensor
-        from vira.sensors.hardware_sensor import HardwareSensor
-        from vira.sensors.network_sensor import NetworkSensor
-        from vira.sensors.process_sensor import ProcessSensor
-        from vira.sensors.user_activity_sensor import UserActivitySensor
-        from vira.sensors.wayland_idle_sensor import WaylandIdleSensor
-
-        self.register_sensor("hardware_sensor", lambda cfg, eb, disp, mm: HardwareSensor(
-            interval=cfg.get("interval", 5.0), event_bus=eb, dispatcher=disp))
-        self.register_sensor("process_sensor", lambda cfg, eb, disp, mm: ProcessSensor(
-            interval=cfg.get("interval", 10.0), event_bus=eb, dispatcher=disp))
-        self.register_sensor("network_sensor", lambda cfg, eb, disp, mm: NetworkSensor(
-            interval=cfg.get("interval", 5.0), event_bus=eb, dispatcher=disp))
-        self.register_sensor("user_activity_sensor", lambda cfg, eb, disp, mm: UserActivitySensor(
-            interval=cfg.get("interval", 10.0), event_bus=eb, dispatcher=disp,
-            include_content=cfg.get("include_content", False),
-            max_content_chars=cfg.get("max_content_chars", 0)))
-        self.register_sensor("wayland_idle_sensor", lambda cfg, eb, disp, mm: WaylandIdleSensor(
-            interval=cfg.get("interval", 5.0),
-            idle_threshold_seconds=cfg.get("idle_threshold_seconds", 60),
-            event_bus=eb, dispatcher=disp))
-        self.register_sensor("filesystem_sensor", lambda cfg, eb, disp, mm: FileSystemSensor(
-            watch_path=cfg.get("watch_path"), event_bus=eb, dispatcher=disp,
-            metrics_manager=mm, recursive=cfg.get("recursive", True),
-            event_types=cfg.get("event_types"),
-            include_patterns=cfg.get("include_patterns", ["*.pdf", "*.docx", "*.txt", "*.jpg", "*.png"]),
-            ignore_patterns=cfg.get("ignore_patterns", [])))
-
     def _resolve_path(self, value: str) -> str:
         path = Path(str(value))
         if path.is_absolute():
@@ -366,36 +330,20 @@ class KernelHost:
             logger.error("Sensor config missing 'name'")
             return
         try:
-            from vira.kernel.integration import builtin_sensor_component
-            component = builtin_sensor_component(
+            from vira.kernel.integration import EventBusPort, sensor_component
+            component = sensor_component(
                 sensor_config,
-                publisher=self.local_dispatcher or self.dispatcher,
+                publisher=EventBusPort(self.local_dispatcher or self.dispatcher),
             )
+        except ValueError as exc:
+            logger.warning("Unknown sensor {}: {}", sensor_name, exc)
+            return
+        try:
             self.supervisor.register(component)
             await self.supervisor.start_component(component.manifest.id)
             if component.sensor is not None:
                 self._sensors.append(component.sensor)
             logger.info("Sensor component started: {}", sensor_name)
-            return
-        except ValueError:
-            pass  # plugin-provided sensor
-        except Exception as exc:
-            logger.error("Failed to start sensor {}: {}", sensor_name, exc)
-            return
-
-        factory = self._sensor_factories.get(sensor_name)
-        if not factory:
-            logger.warning("Unknown sensor: {}", sensor_name)
-            return
-        try:
-            sensor = factory(
-                sensor_config, self.event_bus,
-                self.local_dispatcher or self.dispatcher,
-                self.metrics_manager,
-            )
-            await sensor.start()
-            self._sensors.append(sensor)
-            logger.info("Sensor started: {}", sensor_name)
         except Exception as exc:
             logger.error("Failed to start sensor {}: {}", sensor_name, exc)
 

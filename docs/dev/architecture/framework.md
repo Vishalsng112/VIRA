@@ -328,11 +328,7 @@ class MySensor(BaseSensor):
     async def _poll(self):
         while self._running:
             data = await self.read()
-            await self._publisher.publish(Event(
-                type="sensor.my_sensor.state",
-                data=data,
-                source=self.name
-            ))
+            await self._publisher.publish("sensor.my_sensor.state", data)
             await asyncio.sleep(self._interval)
 ```
 

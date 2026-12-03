@@ -47,7 +47,7 @@ sequenceDiagram
     A->>D: publish user.message
     D->>R: route by agent_id or default
     R->>C: component run (epoch scoped)
-    C->>L: native tool loop (or text fallback)
+    C->>L: native tool loop
     L->>T: tool call
     T-->>L: structured result
     L-->>C: final answer
@@ -69,7 +69,7 @@ classDiagram
     }
     class LLMAgent {
         +prompt assembly
-        +engine: auto|native|text
+        +native tool engine
         +delegation / lessons
     }
     class ConversationalAgent {
@@ -88,7 +88,7 @@ classDiagram
     BaseAgent <|-- LLMAgent
     LLMAgent <|-- ConversationalAgent
     ConversationalAgent <|-- ChatAgent
-    LLMAgent --> NativeLoop : engine=auto/native
+    LLMAgent --> NativeLoop
 ```
 
 ## Tool call path

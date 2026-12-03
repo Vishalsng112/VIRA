@@ -10,7 +10,6 @@ from typing import Callable, Dict, Iterator, List
 
 from vira.agent import benchmark
 from vira.agent.compaction import apply_plan, plan_compaction
-from vira.agent.loop import AgentLoop, LoopConfig
 from vira.agent.native_loop import NativeLoop, NativeLoopConfig
 from vira.agent_runtime import cancellation
 from vira.auth import auth, database
@@ -155,9 +154,9 @@ def _task_completion() -> SuiteResult:
 def _failure_recovery() -> SuiteResult:
     return SuiteResult(
         "failure_recovery",
-        "Recovery from tool errors, repeated calls, malformed JSON and invented tools.",
+        "Recovery from tool errors, repeated calls, parallel calls and invented tools.",
         _benchmark_cases({
-            "web_failure_recovery", "repeated_call_guard", "malformed_json",
+            "web_failure_recovery", "repeated_call_guard", "parallel_tool_calls",
             "unknown_tool_recovery",
         }),
     )

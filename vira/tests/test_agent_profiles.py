@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from vira.agent.conversational_agent import ConversationalAgent
 from vira.agent.definitions import parse_definition, load_definitions
 from vira.agent.definitions import selectable_profiles
+from vira.tests.support import tool_actions, tool_spec
 from vira.tooling import ToolPermission
 
 
@@ -87,8 +88,20 @@ class _Executor:
         self._registry = _Registry(tools)
         self._approval_config = {"enabled": True}
 
+    @property
+    def version(self):
+        return self._registry.version
+
     def list_tools(self):
         return list(self._registry._tools)
+
+    def tool_actions(self, name):
+        tool = self._registry.get(name)
+        return tool_actions(tool) if tool is not None else []
+
+    def tool_spec(self, name):
+        tool = self._registry.get(name)
+        return tool_spec(name, tool) if tool is not None else None
 
 
 class _Runtime:

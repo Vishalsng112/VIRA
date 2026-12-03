@@ -138,10 +138,15 @@ you need a user; document the routes and validate input carefully.
 ## Sensors
 
 ```python
-def factory(sensor_config, event_bus, dispatcher, metrics):
-    return MySensor(...)
+def factory(sensor_config, events):
+    return MySensor(events, interval=sensor_config["interval"])
 
-ctx.register_sensor("my_sensor", factory, {"interval": 30})
+ctx.register_sensor(
+    "my_sensor",
+    factory,
+    {"interval": 30},
+    event_types=["sensor.my_sensor.state"],
+)
 ```
 
 Plugin sensor events use the same validated ingestion path as built-in

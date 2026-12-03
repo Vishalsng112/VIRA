@@ -3,16 +3,16 @@ import asyncio
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
 from vira.agent import benchmark
-from vira.agent.loop import AgentLoop, LoopConfig
+from vira.agent.native_loop import NativeLoop, NativeLoopConfig
 from vira.auth import auth, database
 from vira.evaluation import run_all
 from vira.generated import service as generated
 from vira.generated import store as generated_store
 from vira.llm import usage
+from vira.llm.base import ChatResponse, ToolCall
 from vira.memory.manager import MemoryManager
 from vira.tooling.registry import ToolRegistry
 
@@ -22,10 +22,9 @@ class _FakeRuntime:
         self.replies = list(replies)
         self.tool_executor = None
 
-    async def call_llm(self, agent_id, prompt, **kwargs):
-        if not self.replies:
-            return SimpleNamespace(text="done")
-        return SimpleNamespace(text=self.replies.pop(0))
+    async def chat_llm(self, agent_id, messages, tools=None, **kwargs):
+        reply = self.replies.pop(0) if self.replies else ChatResponse(text="done")
+        return reply if isinstance(reply, ChatResponse) else ChatResponse(text=reply)
 
     async def use_tool(self, agent_id, name, **kwargs):
         return "ok"
@@ -130,22 +129,25 @@ class GeneratedArtifactTests(unittest.TestCase):
 class BudgetTests(unittest.TestCase):
     def test_total_tool_budget_forces_final_answer(self):
         replies = [
-            '{"tool": "web_browse", "params": {"url": "https://a"}}',
-            "best effort",
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="web_browse", arguments={"url": "https://a"})]),
+            ChatResponse(text="best effort"),
         ]
         runtime = _FakeRuntime(replies)
         tools = [{"name": "web_browse", "description": "fetch",
                   "parameters": {"properties": {"url": {"type": "string"}}}}]
-        loop = AgentLoop(runtime, "agent", "sys", tools,
-                         LoopConfig(max_steps=5, max_total_tool_chars=1))
+        loop = NativeLoop(runtime, "agent", "sys", tools,
+                          NativeLoopConfig(max_steps=5, max_total_tool_chars=1,
+                                           streaming=False))
         result = asyncio.run(loop.run("q"))
         self.assertEqual(result.stopped, "budget")
         self.assertEqual(result.text, "best effort")
 
     def test_wall_clock_budget_forces_final_answer(self):
-        runtime = _FakeRuntime(["best effort"])
-        loop = AgentLoop(runtime, "agent", "sys", [],
-                         LoopConfig(max_steps=3, max_seconds=0))
+        runtime = _FakeRuntime([ChatResponse(text="best effort")])
+        loop = NativeLoop(runtime, "agent", "sys", [],
+                          NativeLoopConfig(max_steps=3, max_seconds=0,
+                                           streaming=False))
         result = asyncio.run(loop.run("q"))
         self.assertEqual(result.stopped, "budget")
 

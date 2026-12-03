@@ -41,10 +41,9 @@ def summarize(run_id: str, limit: int = 2000) -> Dict[str, Any]:
                 ttft_values.append(int(data["ttft_ms"]))
             if data.get("tokens_per_second") is not None:
                 tps_values.append(float(data["tokens_per_second"]))
-    engine = "native" if (counts["assistant_delta"] or counts["metrics"]) else "text"
     return {
         "run_id": run_id,
-        "engine": engine,
+        "engine": "native",
         "steps": steps,
         "tool_calls": counts["tool_end"],
         "tool_ms": tool_ms,

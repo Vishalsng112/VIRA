@@ -8,7 +8,6 @@ from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 
 from vira.sensors.base_sensor import BaseSensor
-from vira.kernel.events import Event, EventPriority
 
 # logger = logging.getLogger(__name__)
 
@@ -21,8 +20,7 @@ class FileSystemSensor(BaseSensor):
     def __init__(
         self,
         watch_path: str,
-        event_bus=None,
-        dispatcher=None,
+        publisher=None,
         metrics_manager=None,
         recursive: bool = True,
         event_types: Optional[List[str]] = None,
@@ -32,11 +30,9 @@ class FileSystemSensor(BaseSensor):
     ):
         super().__init__("filesystem_sensor")
         self.watch_path = Path(watch_path).resolve()
-        self.event_bus = event_bus
-        self.dispatcher = dispatcher
-        self._publisher = dispatcher or event_bus
+        self._publisher = publisher
         if self._publisher is None:
-            raise ValueError("Either event_bus or dispatcher must be provided")
+            raise ValueError("An event publisher is required")
 
         self.metrics_manager = metrics_manager
         self.recursive = recursive
@@ -173,11 +169,5 @@ class FileSystemSensor(BaseSensor):
     async def _publish_event(self, event_type: str, data: dict):
         if not self._publisher:
             return
-        event = Event(
-            type=event_type,
-            data=data,
-            source=self.name,
-            priority=EventPriority.NORMAL
-        )
-        await self._publisher.publish(event)
+        await self._publisher.publish(event_type, data)
         logger.debug(f"Published {event_type}: {data}")

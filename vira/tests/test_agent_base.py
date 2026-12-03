@@ -33,8 +33,28 @@ class _Executor:
     def __init__(self, tools):
         self._registry = _Registry(tools)
 
+    @property
+    def version(self):
+        return self._registry.version
+
     def list_tools(self):
         return list(self._registry._tools)
+
+    def tool_actions(self, name):
+        tool = self._registry.get(name)
+        return list(getattr(getattr(tool, "permissions", None), "actions", []) or [])
+
+    def tool_spec(self, name):
+        tool = self._registry.get(name)
+        if tool is None:
+            return None
+        return {
+            "name": name,
+            "description": tool.description,
+            "parameters": tool.get_schema(),
+            "actions": self.tool_actions(name),
+            "provider": getattr(tool, "server_name", None) or "local",
+        }
 
 
 class _Runtime:
@@ -209,6 +229,35 @@ class ToolboxTests(unittest.IsolatedAsyncioTestCase):
         selected = toolbox.select("query the database", limit=2)
         self.assertTrue(selected)
         self.assertIn("workspace.sandbox", [spec["name"] for spec in toolbox.select("x", limit=8)])
+
+    def test_toolbox_fails_loudly_without_a_spec_port(self):
+        class Executor:
+            version = 1
+
+            def list_tools(self):
+                return ["vira.rag_search"]
+
+        class Runtime:
+            tool_executor = Executor()
+
+        with self.assertRaisesRegex(RuntimeError, "tool_spec"):
+            Toolbox(Runtime()).names
+
+    def test_toolbox_rejects_a_listed_tool_without_a_spec(self):
+        class Executor:
+            version = 1
+
+            def list_tools(self):
+                return ["vira.rag_search"]
+
+            def tool_spec(self, name):
+                return None
+
+        class Runtime:
+            tool_executor = Executor()
+
+        with self.assertRaisesRegex(RuntimeError, "vira.rag_search"):
+            Toolbox(Runtime()).names
 
     async def test_toolbox_passes_the_right_permission_action(self):
         runtime = self.runtime()

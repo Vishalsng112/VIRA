@@ -5,7 +5,6 @@ from loguru import logger
 from typing import Optional, Any
 
 from vira.sensors.base_sensor import BaseSensor
-from vira.kernel.events import Event, EventPriority
 
 # logger = logging.getLogger(__name__)
 
@@ -14,23 +13,18 @@ class EventSensor(BaseSensor):
     """Base implementation for event‑producing sensors."""
 
     EVENT_TYPE = "sensor.unknown"
-    PRIORITY = EventPriority.LOW
 
     def __init__(
         self,
         name: str,
         interval: float = 5.0,
-        event_bus: Optional[Any] = None,
-        dispatcher: Optional[Any] = None,
+        publisher: Optional[Any] = None,
     ):
         super().__init__(name)
         self.interval = interval
-        self.event_bus = event_bus
-        self.dispatcher = dispatcher
-        # Prefer dispatcher; fallback to event_bus
-        self._publisher = dispatcher or event_bus
+        self._publisher = publisher
         if self._publisher is None:
-            raise ValueError("Either event_bus or dispatcher must be provided")
+            raise ValueError("An event publisher is required")
 
         self._task = None
         self._running = False
@@ -62,14 +56,7 @@ class EventSensor(BaseSensor):
                 self._last_read_at = time.time()
                 self._read_count += 1
                 if self._publisher:
-                    await self._publisher.publish(
-                        Event(
-                            type=self.EVENT_TYPE,
-                            data=data,
-                            source=self.name,
-                            priority=self.PRIORITY,
-                        )
-                    )
+                    await self._publisher.publish(self.EVENT_TYPE, data)
                     self._last_event_at = time.time()
                 await asyncio.sleep(self.interval)
             except asyncio.CancelledError:

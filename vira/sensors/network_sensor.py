@@ -9,12 +9,11 @@ class NetworkSensor(EventSensor):
 
     EVENT_TYPE = "sensor.network.state"
 
-    def __init__(self, interval=5.0, event_bus=None, dispatcher=None):
+    def __init__(self, interval=5.0, publisher=None):
         super().__init__(
             name="network_sensor",
             interval=interval,
-            event_bus=event_bus,
-            dispatcher=dispatcher,
+            publisher=publisher,
         )
         self._previous_io = None
         self._previous_time = None

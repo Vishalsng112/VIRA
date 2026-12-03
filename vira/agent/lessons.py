@@ -7,7 +7,7 @@ Lessons are stored per user through the normal memory API (memory_type="lesson")
 """
 from typing import Any, Dict, List, Optional
 
-from vira.agent.loop import LoopResult
+from vira.agent.loop_result import LoopResult
 from vira.agent.toolcalls import clip
 
 try:
@@ -36,11 +36,6 @@ def derive_lessons(user_message: str, result: LoopResult, max_lessons: int = 3) 
             else:
                 lessons.append(f"Tool '{s.tool}' failed with \"{err}\" for {_brief(s.params)}; "
                                "adjust the params or use another approach.")
-        elif s.kind == "unknown_tool":
-            lessons.append(f"'{s.tool}' is not a tool; only call tools from the Tools list.")
-        elif s.kind == "invalid_tool_call":
-            lessons.append("Tool calls must be complete valid JSON; write one file "
-                           "per call instead of a large write_many payload.")
     if result.stopped == "max_steps":
         lessons.append(f"Ran out of steps on a task like \"{clip(user_message, 80)}\"; "
                        "use fewer, more targeted tool calls and answer sooner.")
@@ -49,22 +44,16 @@ def derive_lessons(user_message: str, result: LoopResult, max_lessons: int = 3) 
 
 
 class LessonStore:
-    def __init__(self, runtime_or_agent, agent_id: str = None, enabled: bool = True,
-                 recall_limit: int = 3):
-        # Accept either (runtime, agent_id) for compatibility, or the agent
-        # itself so the id stays correct when the orchestrator assigns one.
-        if agent_id is None and hasattr(runtime_or_agent, "agent_id"):
-            self._agent = runtime_or_agent
-            self.runtime = runtime_or_agent.runtime
-        else:
-            self._agent = None
-            self.runtime = runtime_or_agent
-            self._agent_id = agent_id
+    def __init__(self, agent, enabled: bool = True, recall_limit: int = 3):
+        # Keep the agent, not a copied id: the orchestrator may assign the
+        # runtime identity after construction.
+        self._agent = agent
+        self.runtime = agent.runtime
         self.enabled, self.recall_limit = enabled, recall_limit
 
     @property
     def agent_id(self) -> str:
-        return self._agent.agent_id if self._agent is not None else self._agent_id
+        return self._agent.agent_id
 
     async def recall(self, user_id: Optional[int], query: str) -> List[str]:
         if not self.enabled or user_id is None:

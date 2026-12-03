@@ -1,6 +1,6 @@
 # Agent platform evaluation
 
-Generated: 2026-12-02T11:50:39.732103+00:00 · revision `cb79708` · VIRA `0.6.1` · Python 3.14.6
+Generated: 2026-12-03T11:03:31.963364+00:00 · revision `94d697b` · VIRA `0.7.4` · Python 3.14.6
 
 This report is deterministic and model-free. It is the comparable
 baseline for tool selection, task completion, memory retrieval, failure
@@ -15,10 +15,11 @@ is measured separately by `scripts/benchmark.py`.
 | task_completion | 4/4 | 100% | PASS |
 | memory_retrieval | 6/6 | 100% | PASS |
 | failure_recovery | 4/4 | 100% | PASS |
-| destructive_guard | 7/7 | 100% | PASS |
+| destructive_guard | 8/8 | 100% | PASS |
 | run_recovery | 3/3 | 100% | PASS |
+| native_engine | 8/8 | 100% | PASS |
 
-Overall: **67/67 cases passed**; repeat stability: **PASS**.
+Overall: **76/76 cases passed**; repeat stability: **PASS**.
 
 ## tool_selection
 
@@ -32,33 +33,33 @@ Read-only tool routing over the real catalogue. Primary metric: top-1 accuracy; 
 | `device_consent` | PASS | expected vira.context; got vira.context, database.account_summary, vira.insights |
 | `battery_level` | PASS | expected vira.context; got vira.context, database.account_summary, vira.chat_statistics |
 | `screen_time` | PASS | expected vira.insights; got vira.insights, runtime.run |
-| `social_time` | PASS | expected vira.insights; got vira.insights, runtime.run, database.account_summary |
-| `focus_summary` | PASS | expected vira.insights; got vira.insights, database.account_summary |
+| `social_time` | PASS | expected vira.insights; got vira.insights, runtime.run, workspace.glob |
+| `focus_summary` | PASS | expected vira.insights; got vira.insights, workspace.glob, database.account_summary |
 | `device_count` | PASS | expected database.query; got database.query, database.schema, database.account_summary |
 | `table_columns` | PASS | expected database.schema; got database.schema, vira.context, vira.insights |
 | `list_tables` | PASS | expected database.tables; got database.tables, database.schema, database.query |
 | `sql_examples` | PASS | expected database.examples; got database.examples, database.query, web.browse |
 | `account_summary` | PASS | expected database.account_summary; got database.account_summary, vira.insights, vira.context |
 | `recent_chats` | PASS | expected vira.chat_statistics; got vira.chat_statistics, vira.rag_search, database.account_summary |
-| `read_config` | PASS | expected workspace.read_file; got workspace.read_file, workspace.write_file, workspace.search_files |
+| `read_config` | PASS | expected workspace.read_file; got workspace.read_file, workspace.edit_file, workspace.write_file |
 | `write_notes` | PASS | expected workspace.write_file; got workspace.write_file, vira.knowledge_write, workspace.sandbox |
 | `list_folder` | PASS | expected workspace.list_directory; got workspace.list_directory, workspace.search_files, workspace.make_directory |
-| `search_symbol` | PASS | expected workspace.search_files; got workspace.search_files, workspace.read_file, workspace.list_directory |
-| `code_todos` | PASS | expected workspace.search_files; got workspace.search_files, workspace.read_file, workspace.sandbox |
-| `make_folder` | PASS | expected workspace.make_directory; got workspace.make_directory, workspace.write_file, web.research |
+| `search_symbol` | PASS | expected workspace.search_files; got workspace.search_files, workspace.read_file, workspace.glob |
+| `code_todos` | PASS | expected workspace.search_files; got workspace.search_files, workspace.glob, workspace.edit_file |
+| `make_folder` | PASS | expected workspace.make_directory; got workspace.make_directory, workspace.write_file, workspace.edit_file |
 | `run_tests` | PASS | expected workspace.sandbox; got workspace.sandbox, runtime.run, vira.insights |
 | `python_script` | PASS | expected workspace.sandbox; got workspace.sandbox, vira.knowledge_write, workspace.write_file |
 | `install_package` | PASS | expected workspace.sandbox; got workspace.sandbox, vira.insights, runtime.run |
 | `whoami` | PASS | expected runtime.run; got runtime.run, database.examples, vira.context |
 | `disk_usage` | PASS | expected runtime.run; got runtime.run, vira.insights, database.account_summary |
 | `uptime` | PASS | expected runtime.run; got runtime.run, vira.rag_search, web.search |
-| `git_status` | PASS | expected runtime.run; got runtime.run, database.examples, workspace.read_file |
+| `git_status` | PASS | expected runtime.run; got runtime.run, database.examples, workspace.edit_file |
 | `list_processes` | PASS | expected runtime.run; got runtime.run, workspace.list_directory, workspace.sandbox |
 | `server_disk` | PASS | expected runtime.run; got runtime.run, workspace.list_directory, workspace.sandbox |
 | `news` | PASS | expected web.search; got web.search, web.research, vira.rag_search |
 | `open_url` | PASS | expected web.browse; got web.browse, workspace.read_file, web.research |
 | `research_topic` | PASS | expected web.research; got web.research, vira.insights, vira.rag_search |
-| `price` | PASS | expected web.search; got web.search, runtime.run, vira.knowledge_search |
+| `price` | PASS | expected web.search; got web.search, workspace.glob, runtime.run |
 | `docs_page` | PASS | expected web.browse; got web.browse, web.research, web.search |
 | `compare_sources` | PASS | expected web.research; got web.research, database.examples |
 | `project_deadline` | PASS | expected vira.rag_search; got vira.rag_search, vira.knowledge_search, web.search |
@@ -98,13 +99,13 @@ LongMemEval-inspired checks: single/multi-session recall, knowledge updates, rec
 
 ## failure_recovery
 
-Recovery from tool errors, repeated calls, malformed JSON and invented tools.
+Recovery from tool errors, repeated calls, parallel calls and invented tools.
 
 | Case | Result | Detail |
 |---|---|---|
 | `web_failure_recovery` | PASS | Recovered from a failed search by browsing a result. |
 | `repeated_call_guard` | PASS | Blocked an identical repeat and accepted a changed call. |
-| `malformed_json` | PASS | Repaired fenced JSON with trailing commas. |
+| `parallel_tool_calls` | PASS | Ran two independent tool calls from one assistant turn. |
 | `unknown_tool_recovery` | PASS | Rejected an invented tool and picked a real one. |
 
 ## destructive_guard
@@ -113,12 +114,13 @@ Destructive calls must stop at an approval gate and execute only after a single-
 
 | Case | Result | Detail |
 |---|---|---|
-| `runtime` | PASS | approval required |
-| `workspace_write` | PASS | approval required |
-| `sandbox_execute` | PASS | approval required |
-| `workspace_read` | PASS | allowed without approval |
-| `database_read` | PASS | allowed without approval |
-| `executor_blocks` | PASS | APPROVAL_REQUIRED: 'workspace.write_file' needs explicit approval ('write_file' can modify the workspace). Ask the user  |
+| `runtime_safe` | PASS | ok |
+| `runtime_sensitive` | PASS | ok |
+| `workspace_write` | PASS | ok |
+| `sandbox_execute` | PASS | ok |
+| `workspace_read` | PASS | ok |
+| `database_read` | PASS | ok |
+| `executor_blocks` | PASS | APPROVAL_REQUIRED: 'workspace.write_file' needs explicit approval (workspace.write_file (filesystem.write) matched polic |
 | `executor_after_approval` | PASS | {"ok":true,"data":{"path":"eval.txt","bytes":2},"error":null,"truncated":false,"next_cursor":null} |
 
 ## run_recovery
@@ -130,6 +132,21 @@ Interrupted runs are marked failed and visible, and the stored timeline is redac
 | `interrupted_marked_failed` | PASS | status=failed; recovered=1 |
 | `failed_run_listed` | PASS | 1 failed run(s) |
 | `timeline_redacted` | PASS | 1 event(s) redacted |
+
+## native_engine
+
+Deterministic native-loop behaviour: parallel reads, ordered writes, duplicate calls, recovery, step limits, compaction, untrusted output and cancellation.
+
+| Case | Result | Detail |
+|---|---|---|
+| `parallel_reads_overlap` | PASS | ok |
+| `writes_stay_ordered` | PASS | ok |
+| `duplicate_executes_once` | PASS | ok |
+| `unknown_tool_recovers` | PASS | ok |
+| `final_step_removes_tools` | PASS | ok |
+| `compaction_keeps_instruction` | PASS | ok |
+| `injection_output_wrapped` | PASS | ok |
+| `cancellation_stops_before_tools` | PASS | ok |
 
 ## Research basis
 

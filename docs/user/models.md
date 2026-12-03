@@ -1,18 +1,18 @@
 # Choose a local model
 
 VIRA ships with **`qwen3.5:9b`** through Ollama. That is the recommended
-first-run model: it follows the tool protocol reliably and fits an 8–16 GB
+first-run model: it follows native tool calls reliably and fits an 8–16 GB
 machine.
 
-The Chatbot drives tools by emitting small JSON calls. Very small models can
+The Chatbot drives tools through native function calls. Very small models can
 chat well and still fail that job by repeating calls, inventing tool names or
-returning malformed JSON. Use this page to pick a model that matches your
+ignoring available tools. Use this page to pick a model that matches your
 hardware before you conclude that VIRA is broken.
 
 !!! warning "Tool use below the recommended tier"
     Tool use may be unreliable below about **4 GB RAM or a 4B-parameter model**.
-    If the agent repeats calls, ignores tools or returns broken JSON, move up a
-    tier or use a cloud fallback.
+    If the agent repeats calls or ignores tools, move up a tier or use a cloud
+    fallback.
 
 ## Tiers by memory and GPU
 

@@ -51,7 +51,6 @@ class PluginManifest:
     config: Dict[str, Any] = field(default_factory=dict)
     categories: List[str] = field(default_factory=list)
     ui: Dict[str, Any] = field(default_factory=dict)
-    legacy: bool = False
     directory: str = ""
     trust: str = ""
     quotas: Dict[str, Any] = field(default_factory=dict)
@@ -68,7 +67,7 @@ class PluginManifest:
             )
         if not self.name or not self.version:
             raise ManifestError("name and version are required")
-        if not self.legacy and not self.entrypoint:
+        if not self.entrypoint:
             raise ManifestError("entrypoint is required, for example plugin.py:Plugin")
         if self.trust and not self.trust.startswith("sha256:"):
             raise ManifestError("trust must be 'sha256:<hex>' when set")
@@ -136,16 +135,3 @@ class PluginManifest:
                 raise ManifestError(f"{name} must contain an object")
             return cls.from_dict(data, str(directory))
         raise ManifestError(f"no manifest found in {directory}")
-
-    @classmethod
-    def legacy_python(cls, path: Path) -> "PluginManifest":
-        return cls(
-            id=path.stem.lower().replace("_", "-"),
-            name=path.stem.replace("_", " ").title(),
-            version="0.0.0",
-            description="Legacy single-file plugin",
-            entrypoint=f"{path.name}:auto",
-            permissions=[],
-            legacy=True,
-            directory=str(path.parent),
-        ).validate()

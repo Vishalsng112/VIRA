@@ -12,6 +12,7 @@ from vira.agent.subagents import SubagentLimits, SubagentManager
 from vira.agent_runtime import run_store
 from vira.auth import auth, database
 from vira.llm.base import ChatResponse
+from vira.tests.support import tool_actions, tool_spec
 from vira.tooling import ToolPermission, text_result
 from vira.tooling.registry import ToolRegistry
 from vira.tooling.servers.workspace.tools import ReadFileTool
@@ -46,8 +47,20 @@ class _Executor:
         self._registry = _Registry(tools)
         self._approval_config = {"enabled": True}
 
+    @property
+    def version(self):
+        return self._registry.version
+
     def list_tools(self):
         return list(self._registry._tools)
+
+    def tool_actions(self, name):
+        tool = self._registry.get(name)
+        return tool_actions(tool) if tool is not None else []
+
+    def tool_spec(self, name):
+        tool = self._registry.get(name)
+        return tool_spec(name, tool) if tool is not None else None
 
 
 class _Runtime:

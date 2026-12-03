@@ -283,7 +283,7 @@ device.battery.state             battery level, charging, temperature
 - [x] Aggregate fleet health (`/api/v1/insights/fleet`)
 - [x] Server-side aggregation of app/session/focus/battery/health events
 - [x] `insights` tool registered for ChatAgent (uses the authenticated user/device context)
-- [x] Device context threaded through ChatAgent → AgentLoop → local tools
+- [x] Device context threaded through ChatAgent → NativeLoop → local tools
 - [deferred] Server-side app catalogue and category enrichment (client categories are used today)
 - [x] Insight-aware ChatAgent (answers usage/focus/wellbeing questions via the `insights` tool)
 - [x] Dedicated specialist student/focus agent (`focus-coach`)

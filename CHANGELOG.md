@@ -8,6 +8,9 @@ All notable changes to VIRA are documented here. The format follows
 
 ### Fixed
 
+- Chat streaming works over plain-HTTP LAN addresses again: the console
+  generates its idempotency key with `crypto.getRandomValues` when
+  `crypto.randomUUID` is unavailable outside a secure context.
 - Asking for the current time no longer triggers a host-command approval.
   Read-only runtime commands are classified by request risk: `date`, `pwd`,
   `whoami` and similar run directly, while `cat`, `env`, `du` and history
@@ -25,6 +28,34 @@ All notable changes to VIRA are documented here. The format follows
 
 ### Changed
 
+- Agents now have one native tool-calling engine. The legacy text-protocol
+  loop, its JSON tool-call parser, the `engine: auto|text` setting and the
+  fallback path are removed. Generated agents and the offline benchmark now run
+  on `NativeLoop`. Providers without native tool support surface a clear error.
+- Removed the dead `think`/`plan`/`act`/`reflect` agent hooks, the
+  retry-on-miss nudge and hedge matching, the duplicate keyword tool prescorer,
+  and the per-process chat history cache. Chat history comes from durable
+  storage. Run metrics now report the native engine.
+- Multi-agent orchestration now uses native `submit_plan` and `submit_review`
+  tools instead of parsing JSON from planner/validator prose. The tolerant JSON
+  parser, the unused `LLMProvider.tool_call`/`LLMManager.tool_call` convenience
+  API and the obsolete LLM-manager tool-registry injection are gone.
+- `ToolExecutor` now exposes the `tool_spec`/`tool_actions`/`version` catalog
+  port, so the agent toolbox no longer reaches into a legacy registry.
+- Removed legacy single-file plugin discovery and the `ViraPlugin` base class.
+  Plugins now require a manifest with an explicit entrypoint and permissions;
+  loose `.py` files are ignored and no plugin receives implicit permissions.
+- Removed the kernel sensor bridge: `LegacyEventPublisher`, the host
+  `_sensor_factories` fallback and the `event_bus`/`dispatcher` sensor
+  constructors. Sensors and plugin sensors now receive the component event
+  port directly and publish `(event_type, data)`.
+- Removed the synthetic tool-spec fallback from `Toolbox`. A missing
+  `tool_spec` port or a listed tool without a spec is now a hard error instead
+  of being exposed with a placeholder description and `write` side effect.
+- Refactored the sandbox tool to return typed operation results directly instead
+  of wrapping a legacy MCP `CallToolResult` in JSON. Removed the legacy
+  `wants_agent_id` kwarg injection from the tool executor; base tools receive
+  identity through `ToolContext` only.
 - Tool approvals now come from policy decisions. Approval storage only handles
   delivery and single-use consumption. The old approval classifier, workspace
   and sandbox special cases, and `safe_tools`/`destructive_tools`/`tools`/

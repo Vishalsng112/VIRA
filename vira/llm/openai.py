@@ -188,29 +188,6 @@ class OpenAIProvider(BaseLLMProvider):
         )
         return parse_json_object(response.choices[0].message.content)
 
-    async def tool_call(self, prompt: str, tools: List[Dict], **kwargs) -> Dict:
-        params = {**self.default_params, **kwargs}
-        response = await self.client.chat.completions.create(
-            model=self.model,
-            messages=[{"role": "user", "content": prompt}],
-            tools=tools,
-            tool_choice="auto",
-            **params
-        )
-        choice = response.choices[0]
-        if not choice.message.tool_calls:
-            return {}
-        function = choice.message.tool_calls[0].function
-        arguments = function.arguments
-        if isinstance(arguments, str):
-            try:
-                arguments = json.loads(arguments) if arguments.strip() else {}
-            except ValueError:
-                arguments = {}
-        if not isinstance(arguments, dict):
-            arguments = {}
-        return {"name": function.name, "arguments": arguments}
-
     async def health_check(self) -> bool:
         try:
             await self.client.models.list()

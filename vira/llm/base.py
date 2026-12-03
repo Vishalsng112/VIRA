@@ -114,11 +114,6 @@ class BaseLLMProvider(ABC):
         pass
 
     @abstractmethod
-    async def tool_call(self, prompt: str, tools: List[Dict], **kwargs) -> Dict:
-        """Call tools with the LLM."""
-        pass
-
-    @abstractmethod
     async def health_check(self) -> bool:
         pass
 
@@ -131,8 +126,8 @@ class BaseLLMProvider(ABC):
         """Send a structured conversation.
 
         Providers with a real chat endpoint override this. The default keeps
-        text-only backends working by flattening the conversation, and refuses
-        native tools so the caller can fall back to the text protocol.
+        backends without a chat endpoint working by flattening the conversation,
+        and refuses native tools so the caller surfaces a clear error.
         """
         if tools:
             raise NativeToolsUnavailable(

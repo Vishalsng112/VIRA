@@ -502,8 +502,6 @@ agents:
       temperature: 0.1
       max_tokens: 65536
       max_steps: 6
-      # auto: native tool calling with a text fallback; native/text force one.
-      engine: auto
       max_parallel_tools: 4
       old_tool_chars: 600
       streaming: true
@@ -527,8 +525,6 @@ agents:
         workspace.sandbox: 600
       llm_timeout: 300
       history_limit: 20
-      history_fallback: true
-      history_max_conversations: 200
       learn_lessons: true
       lesson_recall_limit: 3
       policy: chat

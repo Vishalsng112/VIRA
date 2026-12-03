@@ -32,62 +32,21 @@ class Toolbox:
     def _executor(self):
         return getattr(self.runtime, "tool_executor", None)
 
-    def _legacy_registry(self):
-        """Fallback for old test doubles; the live path uses the catalog port."""
-        return getattr(self._executor(), "_registry", None)
-
     def registry_version(self) -> int:
-        executor = self._executor()
-        version = getattr(executor, "version", None)
-        if isinstance(version, int):
-            return version
-        try:
-            return int(getattr(self._legacy_registry(), "version", 0))
-        except Exception:
-            return 0
+        version = getattr(self._executor(), "version", None)
+        return int(version) if isinstance(version, int) else 0
 
-    def _spec_for(self, name: str) -> Optional[Dict[str, Any]]:
-        executor = self._executor()
-        resolver = getattr(executor, "tool_spec", None)
-        if callable(resolver):
-            spec = resolver(name)
-            if spec is not None:
+    def _spec_for(self, name: str) -> Dict[str, Any]:
+        for source in (self.runtime, self._executor()):
+            resolver = getattr(source, "tool_spec", None)
+            if callable(resolver):
+                spec = resolver(name)
+                if spec is None:
+                    raise RuntimeError(
+                        f"tool {name!r} is listed but has no tool_spec")
                 return spec
-        registry = self._legacy_registry()
-        tool = registry.get(name) if registry is not None else None
-        if tool is None:
-            return {"name": name, "title": name,
-                    "description": "No description",
-                    "parameters": {}, "provider": "local",
-                    "category": _category(name, tool), "tags": [],
-                    "aliases": [], "side_effects": "write",
-                    "capabilities": [], "environment": "host",
-                    "resource_kind": "none", "risk": "low",
-                    "actions": [], "idempotent": True}
-        return {
-            "name": name,
-            "title": getattr(tool, "title", name),
-            "description": getattr(tool, "description", "No description"),
-            "when_to_use": getattr(tool, "when_to_use", ""),
-            "when_not_to_use": getattr(tool, "when_not_to_use", ""),
-            "parameters": (tool.get_schema()
-                           if hasattr(tool, "get_schema") else {}),
-            "provider": getattr(tool, "server_name", None) or "local",
-            "category": _category(name, tool),
-            "tags": [str(item) for item in (getattr(tool, "tags", ()) or ())],
-            "aliases": [str(item) for item in (getattr(tool, "aliases", ()) or ())],
-            "side_effects": str(getattr(
-                getattr(tool, "side_effects", None), "value",
-                getattr(tool, "side_effects", None) or "write")),
-            "capabilities": [str(item) for item in
-                             (getattr(tool, "capabilities", ()) or ())],
-            "environment": str(getattr(tool, "environment", "host") or "host"),
-            "resource_kind": str(getattr(tool, "resource_kind", "none") or "none"),
-            "risk": str(getattr(tool, "risk", "low") or "low"),
-            "actions": list(getattr(
-                getattr(tool, "permissions", None), "actions", []) or []),
-            "idempotent": bool(getattr(tool, "idempotent", True)),
-        }
+        raise RuntimeError(
+            "the tool runtime does not expose a tool_spec port")
 
     def refresh(self, force: bool = False) -> bool:
         """Reload tool specs when the catalog changed. Returns True if reloaded."""
@@ -105,9 +64,7 @@ class Toolbox:
         for name in names:
             if not self.policy.exposes(name):
                 continue
-            spec = self._spec_for(name)
-            if spec is not None:
-                specs.append(spec)
+            specs.append(self._spec_for(name))
         self._names = [spec["name"] for spec in specs]
         self._specs = specs
         self._catalog = ToolCatalog(specs)
@@ -175,10 +132,6 @@ class Toolbox:
             executor = self._executor()
             resolver = getattr(executor, "tool_actions", None)
             actions = resolver(name) if callable(resolver) else None
-        if actions is None:
-            registry = self._legacy_registry()
-            tool = registry.get(name) if registry is not None else None
-            actions = getattr(getattr(tool, "permissions", None), "actions", []) or []
         return _preferred_action(actions)
 
 
@@ -188,9 +141,3 @@ def _preferred_action(actions: Any) -> Optional[str]:
         if candidate in actions:
             return candidate
     return actions[0] if actions else None
-
-
-def _category(name: str, tool) -> str:
-    if "." in name:
-        return "mcp"
-    return "local"

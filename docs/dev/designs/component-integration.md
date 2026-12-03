@@ -80,9 +80,9 @@ The tool plane now has one authority:
   constructing a registry;
 - sandbox, MCP and plugin tools register through the same service.
 
-The live agent toolbox now resolves names, descriptors, actions and versions
-through `ToolCatalogPort`. It does not read the registry in the live path;
-the registry fallback remains only for old test doubles.
+The live agent toolbox resolves names, descriptors, actions and versions
+through `ToolCatalogPort`. It does not read the registry and fails loudly if a
+tool port is missing or a listed tool has no spec.
 
 The context services now have one authority each:
 
@@ -113,12 +113,11 @@ Devices, sensors, workflows and jobs are now supervised services:
 - `service.device` and `service.ingestion` wrap the device domain with ports;
 - workflow execution is exposed by `service.workflow`;
 - durable jobs are exposed by `service.jobs`;
-- built-in sensors are components and publish through the injected local
-  ingestion dispatcher, preserving device provenance;
+- built-in and plugin sensors are components and publish through the injected
+  local ingestion dispatcher, preserving device provenance;
 - the host registers all of them and starts them in dependency order.
 
-Proactive schedules still live inside `AgentService`; plugin-provided sensors
-still use the legacy factory path. Both move during the final cleanup.
+Proactive schedules still live inside `AgentService`.
 
 The modular HTTP surface is now composed from route-provider components:
 

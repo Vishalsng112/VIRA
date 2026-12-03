@@ -19,6 +19,7 @@ from vira.agent.architectures import (
 )
 from vira.agent.base import TaskRequest
 from vira.api.routes_architectures import build_architecture_router
+from vira.llm.base import ChatResponse, ToolCall
 
 
 class _Registry:
@@ -61,6 +62,22 @@ class _Runtime:
     async def call_llm(self, agent_id, prompt, **kwargs):
         self.prompts.append(prompt)
         return SimpleNamespace(text=self.handler(prompt))
+
+    async def chat_llm(self, agent_id, messages, tools=None, **kwargs):
+        prompt = "\n".join(
+            str(message.get("content") or "") for message in messages)
+        self.prompts.append(prompt)
+        tool_name = ((tools or [{}])[0].get("function") or {}).get("name")
+        if tool_name == "submit_plan":
+            return ChatResponse(tool_calls=[ToolCall(
+                id="plan-1", name="submit_plan",
+                arguments={"subtasks": ["part A", "part B"]})])
+        if tool_name == "submit_review":
+            return ChatResponse(tool_calls=[ToolCall(
+                id="review-1", name="submit_review",
+                arguments={"ok": False, "issue": "incomplete",
+                           "revised": "fixed result"})])
+        return ChatResponse(text=self.handler(prompt))
 
     async def get_context(self, agent_id):
         return SimpleNamespace(agent_id=agent_id)

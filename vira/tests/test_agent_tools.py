@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from vira.tests.support import tool_actions, tool_spec
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -189,8 +191,20 @@ class FrameworkSpecTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self):
                 self._registry = Registry()
 
+            @property
+            def version(self):
+                return self._registry.version
+
             def list_tools(self):
                 return ["vira.rag_search"]
+
+            def tool_actions(self, name):
+                tool = self._registry.get(name)
+                return tool_actions(tool) if tool is not None else []
+
+            def tool_spec(self, name):
+                tool = self._registry.get(name)
+                return tool_spec(name, tool) if tool is not None else None
 
         class Runtime:
             tool_executor = Executor()

@@ -1,8 +1,8 @@
 """Plugin discovery, permission checks, lifecycle and SDK wiring.
 
-The manager is intentionally independent of the API layer.  It discovers
-manifest plugins (``vira-plugin.json``) and legacy single-file plugins, checks
-declared permissions and dependencies, and hands each plugin a stable
+The manager is intentionally independent of the API layer. It discovers
+manifest plugins (``vira-plugin.json``), checks declared permissions and
+dependencies, and hands each plugin a stable
 :class:`~vira.plugins.api.PluginContext` for registration.
 """
 from __future__ import annotations
@@ -12,12 +12,11 @@ import hashlib
 import importlib
 import importlib.util
 import os
-import re
 import sys
 import traceback
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from loguru import logger
 
@@ -29,13 +28,6 @@ from vira.plugins.api import (
     PermissionDenied,
 )
 from vira.plugins.manifest import ManifestError, PluginManifest
-
-
-class ViraPlugin(Plugin):
-    """Backwards-compatible legacy base class (``name`` in the constructor)."""
-
-    def __init__(self, name: Optional[str] = None):
-        self.name = name or self.__class__.__name__
 
 
 def _parse_version(value: str) -> Tuple[int, int, int]:
@@ -148,15 +140,6 @@ class PluginManager:
                                ("vira-plugin.json", "plugin.json", "vira-plugin.toml")):
                             manifest = PluginManifest.from_directory(entry)
                             found[manifest.id] = manifest
-                    elif entry.suffix == ".py" and entry.name not in ("__init__.py", "base_plugin.py", "api.py", "manifest.py", "store.py"):
-                        try:
-                            source = entry.read_text(encoding="utf-8", errors="ignore")
-                        except OSError:
-                            continue
-                        if not re.search(r"class\s+\w+\s*\([^)]*\b(?:ViraPlugin|Plugin)\b\s*[,)]", source):
-                            continue
-                        manifest = PluginManifest.legacy_python(entry)
-                        found.setdefault(manifest.id, manifest)
                 except Exception as exc:
                     logger.error("Invalid plugin at {}: {}", entry, exc)
                     self._errors[entry.name] = str(exc)
@@ -261,7 +244,7 @@ class PluginManager:
         self._check_trust(manifest)
         allowed = self._allowed_permissions()
         missing = sorted(set(manifest.permissions) - allowed)
-        if missing and not manifest.legacy:
+        if missing:
             message = f"permission(s) not allowed by server policy: {', '.join(missing)}"
             logger.error("Plugin {}: {}", manifest.id, message)
             store.set_status(manifest.id, "error", message)
@@ -271,13 +254,8 @@ class PluginManager:
         store.set_status(manifest.id, "loading")
         try:
             plugin_class = self._import_entrypoint(manifest)
-            try:
-                instance = plugin_class()
-            except TypeError:
-                instance = plugin_class(manifest.name)
+            instance = plugin_class()
             instance.manifest = manifest
-            if manifest.legacy and not manifest.permissions:
-                manifest.permissions = sorted(allowed)
             context = PluginContext(self, instance, manifest)
             await instance.setup(context)
             await instance.start()
@@ -329,8 +307,7 @@ class PluginManager:
             for name in dir(module):
                 obj = getattr(module, name)
                 if isinstance(obj, type) and issubclass(obj, Plugin) and obj is not Plugin:
-                    if obj is not ViraPlugin or name != "ViraPlugin":
-                        candidates.append(obj)
+                    candidates.append(obj)
         for candidate in candidates:
             if isinstance(candidate, type) and issubclass(candidate, Plugin):
                 return candidate
@@ -414,11 +391,15 @@ class PluginManager:
         return getattr(orchestrator, "runtime", None) if orchestrator else None
 
     def register_sensor(self, plugin_id: str, name: str, factory: Callable,
-                        config: Dict[str, Any]) -> None:
+                        config: Dict[str, Any],
+                        event_types: Optional[Sequence[str]] = None) -> None:
         qualified = f"plugin.{plugin_id}.{name}"
-        if self.kernel and hasattr(self.kernel, "register_sensor"):
-            self.kernel.register_sensor(qualified, factory)
-        sensor_config = {"name": qualified, "factory_config": config}
+        sensor_config = {
+            "name": qualified,
+            "factory": factory,
+            "factory_config": config,
+            "event_types": tuple(event_types or (f"{qualified}.event",)),
+        }
         self._sensor_configs.append(sensor_config)
 
     async def register_agent(self, plugin_id: str, agent) -> str:

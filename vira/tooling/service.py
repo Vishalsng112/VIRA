@@ -62,41 +62,13 @@ class ToolService(ServiceComponent):
 
     @property
     def version(self) -> int:
-        return self.registry.version
+        return self.executor.version
 
     def tool_actions(self, name: str) -> List[str]:
-        tool = self.registry.get(name)
-        permissions = getattr(tool, "permissions", None)
-        return list(getattr(permissions, "actions", []) or [])
+        return self.executor.tool_actions(name)
 
     def tool_spec(self, name: str) -> Optional[Dict[str, Any]]:
-        tool = self.registry.get(name)
-        if tool is None:
-            return None
-        side_effects = getattr(tool, "side_effects", None)
-        return {
-            "name": name,
-            "title": getattr(tool, "title", name),
-            "description": getattr(tool, "description", "No description"),
-            "when_to_use": getattr(tool, "when_to_use", ""),
-            "when_not_to_use": getattr(tool, "when_not_to_use", ""),
-            "parameters": (tool.get_schema()
-                           if hasattr(tool, "get_schema") else {}),
-            "provider": getattr(tool, "server_name", None) or "local",
-            "category": "mcp" if "." in name else "local",
-            "tags": [str(item) for item in (getattr(tool, "tags", ()) or ())],
-            "aliases": [str(item) for item in
-                        (getattr(tool, "aliases", ()) or ())],
-            "side_effects": str(getattr(side_effects, "value",
-                                        side_effects or "write")),
-            "capabilities": [str(item) for item in
-                             (getattr(tool, "capabilities", ()) or ())],
-            "environment": str(getattr(tool, "environment", "host") or "host"),
-            "resource_kind": str(getattr(tool, "resource_kind", "none") or "none"),
-            "risk": str(getattr(tool, "risk", "low") or "low"),
-            "actions": self.tool_actions(name),
-            "idempotent": bool(getattr(tool, "idempotent", True)),
-        }
+        return self.executor.tool_spec(name)
 
     # ----------------------------------------------------------- providers
     def register_tool(self, tool: Any, qualified_name: Optional[str] = None, *,

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from vira.agent.Agents.chat_agent import ChatAgent
 from vira.agent.base import TaskRequest, TaskResult
 from vira.llm.base import ChatResponse, NativeToolsUnavailable, ToolCall
+from vira.tests.support import tool_actions, tool_spec
 from vira.tooling import ToolPermission, text_result
 
 
@@ -32,19 +33,35 @@ class _Executor:
     def __init__(self, tools):
         self._registry = _Registry(tools)
 
+    @property
+    def version(self):
+        return self._registry.version
+
     def list_tools(self):
         return list(self._registry._tools)
+
+    def tool_actions(self, name):
+        tool = self._registry.get(name)
+        return tool_actions(tool) if tool is not None else []
+
+    def tool_spec(self, name):
+        tool = self._registry.get(name)
+        return tool_spec(name, tool) if tool is not None else None
 
 
 class _Runtime:
     def __init__(self, replies, tools=None):
-        self.replies = list(replies)
+        self.replies = [
+            reply if isinstance(reply, ChatResponse) else ChatResponse(text=reply)
+            for reply in replies
+        ]
         self.tool_executor = _Executor(tools or [
             _Tool("vira.rag_search"),
             _Tool("database.query", ("read", "execute"),
                   provider="mcp_server"),
         ])
         self.prompts = []
+        self.chat_messages = []
         self.tool_calls = []
         self.messages = []
         self.memories = []
@@ -52,9 +69,11 @@ class _Runtime:
     async def get_context(self, agent_id):
         return SimpleNamespace(agent_id=agent_id)
 
-    async def call_llm(self, agent_id, prompt, **kwargs):
-        self.prompts.append(prompt)
-        return SimpleNamespace(text=self.replies.pop(0))
+    async def chat_llm(self, agent_id, messages, tools=None, **kwargs):
+        self.chat_messages.append(messages)
+        self.prompts.append("\n".join(
+            str(message.get("content") or "") for message in messages))
+        return self.replies.pop(0)
 
     async def use_tool(self, agent_id, tool_name, required_action=None, **kwargs):
         if required_action is None:
@@ -90,7 +109,8 @@ class ChatAgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_chat_runs_tool_loop_and_emits_response(self):
         runtime = _Runtime([
-            '{"tool": "vira.rag_search", "params": {"query": "deploy"}}',
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="vira__rag_search", arguments={"query": "deploy"})]),
             "The runbook says rotate keys.",
         ])
         agent = ChatAgent(runtime, {"delegation": False, "learn_lessons": False})
@@ -111,7 +131,8 @@ class ChatAgentTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_mcp_qualified_tools_are_offered_and_called(self):
         runtime = _Runtime([
-            '{"tool": "database.query", "params": {"query": "select 1"}}',
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="database__query", arguments={"query": "select 1"})]),
             "one row",
         ])
         agent = ChatAgent(runtime, {"delegation": False, "learn_lessons": False})
@@ -130,26 +151,27 @@ class ChatAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([tool["name"] for tool in agent.available_tools],
                          ["database.query"])
 
-    async def test_history_is_used_and_remembered_per_instance(self):
-        runtime = _Runtime(["first", "second"])
+    async def test_supplied_history_is_forwarded_to_native_chat(self):
+        runtime = _Runtime(["second"])
         agent = ChatAgent(runtime, {"delegation": False, "learn_lessons": False})
-        await agent.handle(self.event("one"))
-        await agent.handle(self.event("two"))
+        history = [
+            {"role": "user", "content": "one"},
+            {"role": "assistant", "content": "first"},
+        ]
+        await agent.handle(self.event("two", history=history))
 
-        self.assertIn("User: one", runtime.prompts[0])
-        self.assertIn("User: one", runtime.prompts[1])
-        self.assertIn("Assistant: first", runtime.prompts[1])
-        self.assertEqual(len(agent._history_fallback[(3, "conv-1")]), 4)
-
-        # A different instance cannot see this conversation.
-        other = ChatAgent(_Runtime(["x"]), {"delegation": False,
-                                            "learn_lessons": False})
-        self.assertEqual(other._history_fallback, {})
+        messages = runtime.chat_messages[0]
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(
+            [(message["role"], message["content"]) for message in messages[-3:]],
+            [("user", "one"), ("assistant", "first"), ("user", "two")],
+        )
 
     async def test_workspace_is_propagated_to_tool_context(self):
         from vira.tooling import context as tool_context
         runtime = _Runtime([
-            '{"tool": "vira.rag_search", "params": {"query": "deploy"}}',
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="vira__rag_search", arguments={"query": "deploy"})]),
             "done",
         ])
         seen = {}
@@ -184,15 +206,12 @@ class ChatAgentTests(unittest.IsolatedAsyncioTestCase):
 
 
 class _NativeRuntime(_Runtime):
-    def __init__(self, turns, tools=None, unsupported=False):
+    def __init__(self, turns, tools=None):
         super().__init__([], tools)
         self.turns = list(turns)
-        self.unsupported = unsupported
         self.chats = []
 
     async def chat_llm(self, **kwargs):
-        if self.unsupported:
-            raise NativeToolsUnavailable("model does not support tools")
         self.chats.append(kwargs)
         return self.turns.pop(0)
 
@@ -204,7 +223,7 @@ class NativeChatAgentTests(unittest.IsolatedAsyncioTestCase):
             "user_id": 3, "run_id": "run-1", "history": [],
         }}
 
-    async def test_auto_engine_uses_native_chat_when_available(self):
+    async def test_native_chat_uses_structured_tool_calls(self):
         runtime = _NativeRuntime([
             ChatResponse(tool_calls=[ToolCall(
                 id="c1", name="vira__rag_search", arguments={"query": "deploy"})]),
@@ -216,29 +235,40 @@ class NativeChatAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.tool_calls, 1)
         self.assertEqual(runtime.tool_calls[0][0], "vira.rag_search")
         self.assertEqual(len(runtime.chats), 2)
-        self.assertEqual(runtime.prompts, [])  # no text-protocol prompt
+        self.assertEqual(runtime.prompts, [])  # no schema dump in the prompt
 
-    async def test_engine_text_skips_native_chat(self):
-        runtime = _NativeRuntime([])
-        runtime.replies = [
-            '{"tool": "vira.rag_search", "params": {"query": "deploy"}}',
-            "Text loop answer",
-        ]
-        agent = ChatAgent(runtime, {
-            "delegation": False, "learn_lessons": False, "engine": "text"})
-        result = await agent.handle(self.event("deploy?"))
-        self.assertEqual(result.text, "Text loop answer")
-        self.assertEqual(runtime.chats, [])
-        self.assertEqual(len(runtime.prompts), 2)
+    async def test_unsupported_native_tools_surface_an_error(self):
+        class Unsupported(_NativeRuntime):
+            async def chat_llm(self, **kwargs):
+                raise NativeToolsUnavailable("model does not support tools")
 
-    async def test_auto_engine_falls_back_when_the_model_has_no_tool_support(self):
-        runtime = _NativeRuntime([], unsupported=True)
-        runtime.replies = ["Answered by the text loop."]
-        agent = ChatAgent(runtime, {"delegation": False, "learn_lessons": False})
+        agent = ChatAgent(Unsupported([]), {
+            "delegation": False, "learn_lessons": False})
         result = await agent.handle(self.event("hello"))
-        self.assertEqual(result.text, "Answered by the text loop.")
-        self.assertFalse(result.error)
-        self.assertEqual(len(runtime.prompts), 1)
+        self.assertIn("NativeToolsUnavailable", result.text)
+        self.assertTrue(result.error)
+
+    async def test_failed_tool_call_becomes_a_lesson(self):
+        runtime = _NativeRuntime([
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="vira__rag_search", arguments={"query": "bad"})]),
+            ChatResponse(tool_calls=[ToolCall(
+                id="c2", name="vira__rag_search", arguments={"query": "good"})]),
+            ChatResponse(text="recovered"),
+        ])
+        original = runtime.use_tool
+
+        async def flaky(agent_id, tool_name, **kwargs):
+            if kwargs.get("query") == "bad":
+                raise RuntimeError("empty query")
+            return await original(agent_id, tool_name, **kwargs)
+
+        runtime.use_tool = flaky
+        agent = ChatAgent(runtime, {"delegation": False, "learn_lessons": True})
+        result = await agent.handle(self.event("search the runbook"))
+        self.assertEqual(result.text, "recovered")
+        self.assertTrue(any(
+            stored.get("memory_type") == "lesson" for stored in runtime.memories))
 
 
 if __name__ == "__main__":

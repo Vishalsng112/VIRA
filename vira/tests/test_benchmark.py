@@ -5,7 +5,7 @@ from vira.agent.benchmark import (
     run_offline,
     scenario_database_question,
     scenario_device_question,
-    scenario_malformed_json,
+    scenario_parallel_calls,
     scenario_rag_question,
     scenario_repeated_call,
     scenario_unknown_tool,
@@ -38,7 +38,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertTrue(scenario_rag_question().passed)
         self.assertTrue(scenario_web_failure_recovery().passed)
         self.assertTrue(scenario_repeated_call().passed)
-        self.assertTrue(scenario_malformed_json().passed)
+        self.assertTrue(scenario_parallel_calls().passed)
         self.assertTrue(scenario_unknown_tool().passed)
 
 

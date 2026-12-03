@@ -8,12 +8,11 @@ class ProcessSensor(EventSensor):
 
     EVENT_TYPE = "sensor.process.state"
 
-    def __init__(self, interval=10.0, event_bus=None, dispatcher=None):
+    def __init__(self, interval=10.0, publisher=None):
         super().__init__(
             name="process_sensor",
             interval=interval,
-            event_bus=event_bus,
-            dispatcher=dispatcher,
+            publisher=publisher,
         )
 
     async def read(self):

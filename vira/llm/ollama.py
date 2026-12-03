@@ -260,15 +260,6 @@ class OllamaProvider(BaseLLMProvider):
                 data = self._check(await resp.json())
                 return json.loads(data["response"])
 
-    async def tool_call(self, prompt: str, tools: List[Dict], **kwargs) -> Dict:
-        # Kept for the legacy interface; new code uses ``chat`` with tools.
-        response = await self.chat(
-            [{"role": "user", "content": prompt}], tools=tools, **kwargs)
-        if not response.tool_calls:
-            return {}
-        call = response.tool_calls[0]
-        return {"name": call.name, "arguments": call.arguments}
-
     async def health_check(self) -> bool:
         try:
             async with aiohttp.ClientSession() as session:

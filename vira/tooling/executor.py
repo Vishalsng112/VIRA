@@ -36,6 +36,45 @@ class ToolExecutor:
     def _serialize(result):
         return result.model_dump() if hasattr(result, "model_dump") else str(result)
 
+    @property
+    def version(self) -> int:
+        return int(getattr(self._registry, "version", 0))
+
+    def tool_actions(self, name: str) -> List[str]:
+        tool = self._registry.get(name)
+        permissions = getattr(tool, "permissions", None)
+        return list(getattr(permissions, "actions", []) or [])
+
+    def tool_spec(self, name: str) -> Optional[dict]:
+        """Canonical metadata for the catalog and tool-search ports."""
+        tool = self._registry.get(name)
+        if tool is None:
+            return None
+        side_effects = getattr(tool, "side_effects", None)
+        return {
+            "name": name,
+            "title": getattr(tool, "title", name),
+            "description": getattr(tool, "description", "No description"),
+            "when_to_use": getattr(tool, "when_to_use", ""),
+            "when_not_to_use": getattr(tool, "when_not_to_use", ""),
+            "parameters": (tool.get_schema()
+                           if hasattr(tool, "get_schema") else {}),
+            "provider": getattr(tool, "server_name", None) or "local",
+            "category": "mcp" if "." in name else "local",
+            "tags": [str(item) for item in (getattr(tool, "tags", ()) or ())],
+            "aliases": [str(item) for item in
+                        (getattr(tool, "aliases", ()) or ())],
+            "side_effects": str(getattr(side_effects, "value",
+                                        side_effects or "write")),
+            "capabilities": [str(item) for item in
+                             (getattr(tool, "capabilities", ()) or ())],
+            "environment": str(getattr(tool, "environment", "host") or "host"),
+            "resource_kind": str(getattr(tool, "resource_kind", "none") or "none"),
+            "risk": str(getattr(tool, "risk", "low") or "low"),
+            "actions": self.tool_actions(name),
+            "idempotent": bool(getattr(tool, "idempotent", True)),
+        }
+
     def _record(
         self,
         tool_name: str,
@@ -283,13 +322,8 @@ class ToolExecutor:
                     return result
 
         try:
-            # Base tools receive identity through ToolContext, not kwargs.
-            # Duck-typed/plugin tools that explicitly ask for it keep the
-            # legacy injection.
+            # Base tools receive identity through ToolContext, never kwargs.
             tool_kwargs = dict(kwargs)
-            if (agent_id is not None and not isinstance(tool, BaseTool)
-                    and getattr(tool, "wants_agent_id", False)):
-                tool_kwargs["agent_id"] = agent_id
             if isinstance(tool, BaseTool):
                 context = ToolContext(
                     user_id=caller_user_id,

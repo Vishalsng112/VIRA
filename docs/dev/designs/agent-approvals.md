@@ -284,11 +284,6 @@ Emit:
 
 Do not emit arguments that redaction removes.
 
-### AgentLoop (text fallback)
-
-The same flow in `_run_tool_inner`, using the shared decision helper. The text
-protocol continues unchanged otherwise.
-
 ### Parallel calls
 
 `ask` is treated as unsafe: a batch containing an approval request runs

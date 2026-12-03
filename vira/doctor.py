@@ -324,7 +324,7 @@ def check_model(config: Dict[str, Any], base_url: str, ollama_ok: bool) -> Check
     if billions is not None and billions < 4:
         return Check(
             "model", "warn", f"'{model}' is very small ({parameter_size})",
-            detail="Tool use may be unreliable below about 4B parameters. Chat works, but multi-step tools can loop or return malformed JSON.",
+            detail="Tool use may be unreliable below about 4B parameters. Chat works, but multi-step tools can loop or be ignored.",
             fix="Use qwen3.5:9b or larger for reliable tool use, or configure a cloud provider.",
         )
     wanted = configured_context(config)

@@ -52,6 +52,6 @@ Replace the keyword ranker with a two-stage retriever:
    - periodically rebuild app/domain bundles
    - evaluate retrieval recall on a golden task set
 
-The interfaces are already separated (`ToolCatalog.search/select`, AgentLoop
+The interfaces are already separated (`ToolCatalog.search/select`, NativeLoop
 dynamic expansion), so a vector or hybrid retriever can replace the scorer
 without changing agents or the MCP wire contract.

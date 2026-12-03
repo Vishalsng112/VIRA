@@ -36,8 +36,8 @@ Node.js to run the server.
 
 ## Design rules
 
-- Apple-inspired neutral Bento system: translucent chrome, rounded cards,
-  system typography and restrained system-blue accents.
+- GitHub Primer-inspired Bento system: flat surfaces, 1px borders, compact
+  radii, neutral grays and restrained blue/green accents.
 - Appearance follows `prefers-color-scheme` by default; System, Light and Dark
   are selectable in Settings.
 - Chat is the default surface.

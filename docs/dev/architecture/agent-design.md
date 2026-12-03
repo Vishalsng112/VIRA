@@ -6,7 +6,7 @@ layer for most agents and the middle layer for LLM/tool agents.
 | Layer | File | Responsibility |
 |---|---|---|
 | `BaseAgent` | `vira/agent/base.py` | lifecycle, task contract, per-task identity, tool/memory/knowledge/progress/response helpers, safe concurrency |
-| `LLMAgent` | `vira/agent/llm_agent.py` | prompt construction, engine selection, tool selection, retry, specialist delegation, lesson learning |
+| `LLMAgent` | `vira/agent/llm_agent.py` | prompt construction, tool selection, specialist delegation, lesson learning |
 | `NativeLoop` | `vira/agent/native_loop.py` | structured chat loop with native tool calls, parallel safe calls, compaction and guards |
 | `ChatAgent` | `vira/agent/Agents/chat_agent.py` | chat event mapping, conversation history, `agent.response` emission |
 
@@ -15,20 +15,19 @@ Supporting pieces:
 | Piece | File | What it does |
 |---|---|---|
 | Native loop | `vira/agent/native_loop.py` | Structured messages, native function schemas, parallel read-only calls, step/time budgets, duplicate and unknown-tool guards, context compaction |
-| Text loop (fallback) | `vira/agent/loop.py` | The old think -> one JSON tool call -> observe loop. Used only when the provider or model cannot accept native tools |
 | Provider chat | `vira/llm/{base,ollama,openai,anthropic}.py` | `chat(messages, tools)` returning text **and** structured `tool_calls`; `NativeToolsUnavailable` when a model has no tool support |
 | Prompt assembly | `vira/agent/prompt.py` | Stable system prompt: environment facts, operating rules, optional instruction files. Tool schemas are **not** duplicated here |
 | Tool policy + discovery | `vira/agent/toolbox.py` | allow/deny/pinned globs, local **and** qualified MCP tools, catalog selection, correct permission action and side-effect metadata per tool |
-| Tolerant parsing | `vira/agent/toolcalls.py` | Text fallback only: accepts fenced/quoted/trailing-comma JSON and common key variants |
+| Shared result types | `vira/agent/loop_result.py` | `LoopResult`, `Step` and tool-result text extraction used by the native loop and lesson learning |
 | Sub-agents | `vira/agent/definitions/*.md` | One markdown file per specialist: `mode`, `steps`, `tools`, `permissions`, `hidden`, model and prompt. Delegation runs a fresh context |
 | Self-improvement | `vira/agent/lessons.py` | Failed/recovered tool calls become per-user `lesson` memories, recalled into the next prompt. No extra LLM call |
 
-## Why the engine changed
+## Why the engine is native
 
-The previous design was a text protocol: every step rebuilt one large prompt
+The earlier design used a text protocol: every step rebuilt one large prompt
 containing all selected tool schemas and a scratchpad, and the model had to
 reply with JSON such as `{"tool": "...", "params": {...}}`. It then ran one
-tool per reply and started again. That has four costs:
+tool per reply and started again. Native tool calling removes those costs:
 
 | Cost | Text protocol | Native tool calling |
 |---|---|---|
@@ -39,14 +38,14 @@ tool per reply and started again. That has four costs:
 
 OpenCode's design avoids those costs by sending tools out-of-band, keeping a
 message list with explicit `assistant` and `tool` roles, running independent
-calls together, and giving sub-agents a fresh context. VIRA now follows the same
+calls together, and giving sub-agents a fresh context. VIRA follows the same
 principles while keeping its own safety model (server-side permissions,
-approvals, audit, user/device scoping) and a text fallback for small local
-models that do not support tools.
+approvals, audit, user/device scoping). The text loop has been removed; there is
+one engine.
 
 ## Native engine
 
-`NativeLoop` is the default for every agent that has tools:
+`NativeLoop` runs every agent that has tools:
 
 1. Build `[system, ...history, user]` once.
 2. Send the selected tool schemas as native function definitions.
@@ -59,7 +58,7 @@ models that do not support tools.
 6. Keep the prompt inside `max_prompt_chars`: older tool results shrink first,
    then the oldest complete turns are dropped at a user-message boundary.
 
-Guards match the old loop where they still matter:
+Guards protect small local models:
 
 - unknown tool -> error result so the model can choose a valid one;
 - identical call in one run -> rejected without re-executing side effects;
@@ -67,22 +66,12 @@ Guards match the old loop where they still matter:
 - repeated failure -> the model sees the error and can change approach;
 - hard step, wall-clock and tool-output budgets.
 
-### Provider and model fallback
+### Provider support
 
-`vira/llm/base.py` adds `chat(messages, tools=...)` and a `ChatResponse` with
-`tool_calls`. Ollama, OpenAI and Anthropic implement it natively. Any provider
-that does not raises `NativeToolsUnavailable`.
-
-`LLMAgent.engine` controls selection:
-
-| Value | Behaviour |
-|---|---|
-| `auto` (default) | Native when the runtime/provider supports it; one-time fallback to the text loop otherwise |
-| `native` | Require native tools; surface the error if unavailable |
-| `text` | Always use the legacy text loop |
-
-The fallback only happens **before** any tool has run. If native tools fail
-mid-run after a side effect, the error is surfaced rather than repeating it.
+`vira/llm/base.py` provides `chat(messages, tools=...)` and a `ChatResponse`
+with `tool_calls`. Ollama, OpenAI and Anthropic implement it natively. A
+provider that cannot accept native tools raises `NativeToolsUnavailable`; the
+run surfaces that error instead of switching to a second protocol.
 
 ### Streaming
 
@@ -230,8 +219,9 @@ and run the error hook on failure.
 
 ## Chat-facing agents
 
-`ConversationalAgent` owns the `user.message` -> `agent.response` protocol,
-history fallback and routing. Subclass it for a chat-selectable specialist:
+`ConversationalAgent` owns the `user.message` -> `agent.response` protocol and
+routing. Conversation history comes from the chat API and durable storage.
+Subclass it for a chat-selectable specialist:
 
 ```python
 class MyChatAgent(ConversationalAgent):
@@ -335,7 +325,6 @@ Tuning for small contexts: lower `max_prompt_chars`, `max_tool_chars`,
 
 | Key | Default | Effect |
 |---|---|---|
-| `engine` | `auto` | `auto`, `native` or `text` |
 | `max_parallel_tools` | `4` | Concurrent read-only/network calls per turn |
 | `streaming` | `true` | Stream text/tool deltas to the chat UI |
 | `background_subagents` | `true` | Expose the `subagent` tool |
@@ -355,8 +344,9 @@ Tuning for small contexts: lower `max_prompt_chars`, `max_tool_chars`,
 | `old_tool_chars` | `600` | Size older tool results shrink to before turns are dropped |
 | `instructions` | `[]` | Extra instruction files added to the system prompt |
 
-If a local model produces unreliable native calls, set `engine: text` for that
-agent; the old loop remains fully supported and tested.
+Agents require a provider that supports native tool calling. If a local model
+cannot emit structured calls, choose a different model rather than a second
+agent engine.
 
 ## Versioned prompts and rollback
 

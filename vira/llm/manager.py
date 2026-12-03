@@ -14,11 +14,6 @@ class LLMManager:
     def __init__(self):
         self._providers: Dict[str, BaseLLMProvider] = {}
         self._routing_config: Dict[str, List[str]] = {}  # model -> list of provider names
-        self._tool_registry = None   # will be injected later
-
-
-    def set_tool_registry(self, tool_registry):
-        self._tool_registry = tool_registry
 
     def register_provider(self, name: str, provider: BaseLLMProvider, models: List[str]):
         self._providers[name] = provider
@@ -187,32 +182,3 @@ class LLMManager:
                 f"Native tool calling is unavailable: {last_error}"
             )
         raise RuntimeError(f"All LLM providers failed for streaming: {last_error}")
-
-
-    async def get_tool_schemas(self) -> List[dict]:
-        if not self._tool_registry:
-            return []
-        schemas = []
-        for tool_name in self._tool_registry.list():
-            tool = self._tool_registry.get(tool_name)
-            schemas.append({
-                "type": "function",
-                "function": {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "parameters": tool.get_schema()
-                }
-            })
-        return schemas
-
-    async def tool_call(self, prompt: str, model: Optional[str] = None, **kwargs) -> Dict:
-        providers = self._routing_config.get(model, list(self._providers.keys()))
-        for provider_name in providers:
-            try:
-                provider = self._providers[provider_name]
-                tools = await self.get_tool_schemas()
-                return await provider.tool_call(prompt, tools, **kwargs)
-            except Exception as e:
-                logger.warning(f"Provider {provider_name} tool_call failed: {e}")
-                continue
-        raise RuntimeError("All LLM providers failed for tool call")

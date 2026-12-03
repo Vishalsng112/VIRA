@@ -15,8 +15,8 @@ Design rules:
 """
 from __future__ import annotations
 
-import json
 import shlex
+from dataclasses import dataclass
 from typing import Any, Dict
 
 from typing import Optional, Union
@@ -30,7 +30,6 @@ from ...contract import (
     ToolError,
     ToolPermission,
     ToolSideEffects,
-    text_result,
 )
 from ..common import JsonOutput
 
@@ -59,8 +58,14 @@ ALIASES = {
     "snapshot": "archive", "export": "archive", "import": "restore",
 }
 
-def _json(payload: Dict[str, Any], is_error: bool = False):
-    return text_result(json.dumps(payload, default=str, ensure_ascii=False), is_error=is_error)
+@dataclass
+class _Result:
+    payload: Dict[str, Any]
+    is_error: bool = False
+
+
+def _json(payload: Dict[str, Any], is_error: bool = False) -> _Result:
+    return _Result(payload=payload, is_error=is_error)
 
 
 class SandboxInput(StrictModel):
@@ -242,18 +247,13 @@ class SandboxTool(BaseTool):
             kwargs["_workspace_root"] = context.workspace_root
         if context.user_id is not None:
             kwargs["user_id"] = context.user_id
-        result = await self._execute_legacy(operation, context.agent_id, **kwargs)
-        text = result.content[0].text if result.content else "{}"
-        try:
-            payload = json.loads(text)
-        except json.JSONDecodeError:
-            payload = {"text": text}
+        result = await self._run_operation(operation, context.agent_id, **kwargs)
         if result.is_error:
-            message = payload.get("error") or payload.get("text") or "Sandbox operation failed."
-            raise ToolError("sandbox_failed", str(message), details=payload)
-        return JsonOutput(payload=payload)
+            message = result.payload.get("error") or "Sandbox operation failed."
+            raise ToolError("sandbox_failed", str(message), details=result.payload)
+        return JsonOutput(payload=result.payload)
 
-    async def _execute_legacy(self, operation: str = "", agent_id: str = "", **kwargs: Any):
+    async def _run_operation(self, operation: str = "", agent_id: str = "", **kwargs: Any):
         if not agent_id:
             return _json({"error": "Sandbox operations require an agent identity"}, is_error=True)
         pinned = kwargs.pop("_workspace_root", None)

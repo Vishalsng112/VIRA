@@ -105,9 +105,12 @@ class PluginContext:
         registry.register(tool, qualified_name=qualified_name, owner=self.id)
         return qualified_name or tool.name
 
-    def register_sensor(self, name: str, factory: Callable, config: Optional[Dict[str, Any]] = None) -> None:
+    def register_sensor(self, name: str, factory: Callable,
+                        config: Optional[Dict[str, Any]] = None,
+                        event_types: Optional[List[str]] = None) -> None:
         self.require(PERM_SENSORS)
-        self._manager.register_sensor(self.id, name, factory, config or {})
+        self._manager.register_sensor(
+            self.id, name, factory, config or {}, event_types=event_types)
 
     async def register_agent(self, agent) -> str:
         self.require(PERM_AGENTS)

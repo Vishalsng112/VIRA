@@ -74,7 +74,9 @@ class Brainstorm(IndependentAgentSystem):
 
 The orchestrator decomposes the task, workers run independently, the
 orchestrator validates/corrects each output, then synthesizes. This is the
-best default when a task decomposes into parallel analysis pieces.
+best default when a task decomposes into parallel analysis pieces. Planning and
+validation use native structured tools (`submit_plan`, `submit_review`); no
+JSON is parsed from prose.
 
 ```python
 class Analyst(CentralizedAgentSystem):

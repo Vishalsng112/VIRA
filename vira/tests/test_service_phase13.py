@@ -77,18 +77,14 @@ class FakeSensor(BaseSensor):
         return {"value": 1}
 
     async def publish_once(self):
-        await self.publisher.publish_event("sensor.fake.state", {"value": 1})
+        await self.publisher.publish("sensor.fake.state", {"value": 1})
 
 
 class Publisher:
     def __init__(self):
         self.events = []
 
-    async def publish(self, event):
-        self.events.append((event.type, event.data))
-        return 1
-
-    async def publish_event(self, event_type, data=None):
+    async def publish(self, event_type, data=None):
         self.events.append((event_type, data))
         return 1
 

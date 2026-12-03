@@ -5,7 +5,7 @@ Two complementary modes:
 
 * **Offline (default, no server needed).** Runs deterministic agent-loop
   scenarios for device questions, database questions, RAG, web failure
-  recovery, repeated calls, malformed JSON and unknown tools. This is the
+  recovery, repeated calls, parallel calls and unknown tools. This is the
   baseline recorded in ``docs/dev/benchmarks/tool-use.md`` and it also runs in
   CI through ``vira/tests/test_benchmark.py``.
 * **Live (``--url`` + credentials).** Sends representative questions to a

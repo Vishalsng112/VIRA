@@ -15,12 +15,11 @@ class HardwareSensor(EventSensor):
 
     EVENT_TYPE = "sensor.hardware.state"
 
-    def __init__(self, interval: float = 5.0, event_bus=None, dispatcher=None):
+    def __init__(self, interval: float = 5.0, publisher=None):
         super().__init__(
             name="hardware_sensor",
             interval=interval,
-            event_bus=event_bus,
-            dispatcher=dispatcher,
+            publisher=publisher,
         )
 
     async def read(self) -> Dict[str, Any]:

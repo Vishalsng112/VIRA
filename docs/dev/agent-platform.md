@@ -72,7 +72,7 @@ Generated tools are intentionally narrow:
 ```
 
 An enabled agent runs through `POST /api/v1/generated/{id}/run` with a bounded
-`AgentLoop`, the allow-listed tools and the configured step budget.
+`NativeLoop`, the allow-listed tools and the configured step budget.
 
 ### Review and enable (administrator)
 

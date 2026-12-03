@@ -51,7 +51,6 @@ from loguru import logger
 
 from vira.agent.base import TaskRequest, TaskResult
 from vira.agent.llm_agent import LLMAgent
-from vira.agent.toolcalls import extract_json
 
 
 class Architecture(str, Enum):
@@ -293,18 +292,52 @@ WORKER_PROMPT = (
 ORCHESTRATOR_PROMPT = (
     "You are the orchestrator. Break the task into at most {max_subtasks} "
     "independent, non-overlapping subtasks that can be executed in parallel. "
-    "If the task is inherently sequential, return one subtask instead of forcing "
-    "a split. Return ONLY JSON: {{\"subtasks\": [\"...\"]}}.\n\n"
-    "TASK:\n{task}"
+    "If the task is inherently sequential, submit one subtask instead of forcing "
+    "a split. Use the submit_plan tool.\n\nTASK:\n{task}"
 )
 
 VALIDATION_PROMPT = (
     "You are the orchestrator validating one worker result. Check relevance, "
-    "completeness and obvious factual or logical errors. Return ONLY JSON: "
-    "{{\"ok\": true, \"issue\": \"\", \"revised\": \"\"}}. Set ok to false and "
-    "put a corrected answer in revised only when the result is wrong or "
-    "incomplete.\n\nTASK:\n{task}\n\nWORKER RESULT:\n{output}"
+    "completeness and obvious factual or logical errors. Use the submit_review "
+    "tool. Set ok to false and put a corrected answer in revised only when the "
+    "result is wrong or incomplete.\n\nTASK:\n{task}\n\nWORKER RESULT:\n{output}"
 )
+
+PLAN_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "submit_plan",
+        "description": "Submit the ordered subtasks for the workers.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "subtasks": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Independent subtasks; one item if the task is sequential.",
+                }
+            },
+            "required": ["subtasks"],
+        },
+    },
+}
+
+REVIEW_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "submit_review",
+        "description": "Submit the validation result for one worker answer.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "ok": {"type": "boolean"},
+                "issue": {"type": "string"},
+                "revised": {"type": "string"},
+            },
+            "required": ["ok"],
+        },
+    },
+}
 
 DEBATE_PROMPT = (
     "You are peer {peer} of {total} in a decentralized debate (round {round}). "
@@ -363,7 +396,7 @@ class ArchitectureAgent(LLMAgent):
             merged.get("debate_rounds", 1), 0, 3, 1)
         self.validate_outputs = bool(merged.get("validate_outputs", True))
         self.architecture_timeout = float(
-            merged.get("architecture_timeout", self.loop_config.max_seconds))
+            merged.get("architecture_timeout", self.native_config.max_seconds))
         self.worker_prompt = str(merged.get("worker_prompt") or WORKER_PROMPT)
         self.worker_max_tokens = _clamp_int(
             merged.get("worker_max_tokens", 0), 0, 100000, 0)
@@ -462,6 +495,35 @@ class ArchitectureAgent(LLMAgent):
                 f"{self.name}: {role} timed out after "
                 f"{self.architecture_timeout:.0f}s") from exc
         return str(response or "").strip()
+
+    async def _structured_llm(self, prompt: str, *, role: str, tool: Dict[str, Any],
+                              max_tokens: Optional[int] = None):
+        """One native tool-calling turn that must return structured arguments."""
+        counter = self._calls.get()
+        if counter is not None:
+            counter[0] += 1
+        messages = []
+        if self.system_prompt:
+            messages.append({"role": "system", "content": self.system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        self.emit_progress("architecture.llm", architecture=self.architecture,
+                           role=role)
+        try:
+            return await asyncio.wait_for(
+                self.runtime.chat_llm(
+                    agent_id=self.agent_id,
+                    messages=messages,
+                    tools=[tool],
+                    model=self.model,
+                    temperature=self.temperature,
+                    max_tokens=max_tokens or self._worker_tokens(),
+                ),
+                timeout=self.architecture_timeout,
+            )
+        except asyncio.TimeoutError as exc:
+            raise TimeoutError(
+                f"{self.name}: {role} timed out after "
+                f"{self.architecture_timeout:.0f}s") from exc
 
     # ------------------------------------------------------------- worker pools
     async def _run_workers(self, tasks: Sequence[str],
@@ -568,19 +630,22 @@ class ArchitectureAgent(LLMAgent):
         }
 
     async def _plan(self, message: str, request: TaskRequest) -> List[str]:
-        raw = await self._llm(
+        response = await self._structured_llm(
             self.orchestrator_prompt.format(
                 max_subtasks=self.max_subtasks, task=message),
-            role="orchestrator", max_tokens=min(512, self.max_tokens))
-        plan = extract_json(raw) or {}
-        values = plan.get("subtasks") or plan.get("tasks") or []
+            role="orchestrator", tool=PLAN_TOOL,
+            max_tokens=min(512, self.max_tokens))
+        call = next((call for call in (response.tool_calls or [])
+                     if call.name == "submit_plan"), None)
+        values = (call.arguments if call else {}).get("subtasks") or []
         subtasks = []
         for value in values if isinstance(values, list) else []:
             text = str(value).strip()
             if text and text not in subtasks:
                 subtasks.append(text)
         if not subtasks:
-            logger.info("[{}] planner returned no JSON; using one subtask", self.name)
+            logger.info("[{}] planner did not submit a plan; using one subtask",
+                        self.name)
             subtasks = [message]
         return subtasks[:self.max_subtasks]
 
@@ -590,10 +655,13 @@ class ArchitectureAgent(LLMAgent):
             return item
         if item.get("error") or not item.get("output"):
             return item
-        raw = await self._llm(
+        response = await self._structured_llm(
             self.validation_prompt.format(task=task, output=item["output"]),
-            role="validator", max_tokens=min(512, self.max_tokens))
-        review = extract_json(raw) or {}
+            role="validator", tool=REVIEW_TOOL,
+            max_tokens=min(512, self.max_tokens))
+        call = next((call for call in (response.tool_calls or [])
+                     if call.name == "submit_review"), None)
+        review = call.arguments if call else {}
         revised = str(review.get("revised") or "").strip()
         ok = review.get("ok")
         failed = ok is False or str(ok).strip().lower() in {"false", "no", "0"}

@@ -8,7 +8,6 @@ from typing import Any, Optional
 
 from loguru import logger
 
-from vira.kernel.events import Event, EventPriority
 from vira.sensors.base_sensor import BaseSensor
 
 
@@ -21,21 +20,19 @@ class WaylandIdleSensor(BaseSensor):
     """
 
     EVENT_TYPE = "sensor.session.state"
-    PRIORITY = EventPriority.LOW
 
     def __init__(
         self,
         interval: float = 5.0,
-        event_bus: Optional[Any] = None,
-        dispatcher: Optional[Any] = None,
+        publisher: Optional[Any] = None,
         idle_threshold_seconds: int = 60,
     ):
         super().__init__("wayland_idle_sensor")
         self.interval = interval
         self.idle_threshold_seconds = idle_threshold_seconds
-        self._publisher = dispatcher or event_bus
+        self._publisher = publisher
         if self._publisher is None:
-            raise ValueError("Either event_bus or dispatcher must be provided")
+            raise ValueError("An event publisher is required")
         self._task: Optional[asyncio.Task] = None
         self._last_state: Optional[dict] = None
 
@@ -65,14 +62,7 @@ class WaylandIdleSensor(BaseSensor):
                 state = await self.read()
                 comparable_state = {key: value for key, value in state.items() if key != "timestamp"}
                 if comparable_state != self._last_state:
-                    await self._publisher.publish(
-                        Event(
-                            type=self.EVENT_TYPE,
-                            data=state,
-                            source=self.name,
-                            priority=self.PRIORITY,
-                        )
-                    )
+                    await self._publisher.publish(self.EVENT_TYPE, state)
                     self._last_state = comparable_state
                 await asyncio.sleep(self.interval)
             except asyncio.CancelledError:

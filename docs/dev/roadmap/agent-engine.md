@@ -1,7 +1,7 @@
 # Native agent engine — remaining layers
 
 Status: all seven layers implemented
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 Scope: complete the native tool-calling engine so VIRA agents match the
 operating model of modern coding agents (OpenCode, Claude Code, Codex) while
 keeping VIRA's server-side permissions, approvals, audit and local-first
@@ -13,7 +13,7 @@ The first implementation layer is already shipped:
 - [x] Structured `NativeLoop` with native tool calls, parallel read-only calls,
   step/time budgets, duplicate and unknown-tool guards, context compaction and
   a forced final answer.
-- [x] One-time fallback to the text loop when a model has no tool support.
+- [x] Removed the legacy text-protocol loop; the native engine is the only path.
 - [x] Tool metadata in the agent catalog (tags, aliases, side effects, actions).
 - [x] `workspace.edit_file` and `workspace.glob`.
 - [x] OpenCode-style `mode`, `hidden`, `steps` and ordered `permissions` in
@@ -36,8 +36,8 @@ Related documents:
 2. **Server is the authority.** Permissions, approvals, user/device scoping,
    retention and audit stay server-side. A provider or model never becomes the
    security boundary.
-3. **Native first, text fallback.** Every capability must degrade safely for
-   models without native tool calling.
+3. **Native tool calling only.** Providers or models without native tool
+   support surface a clear error; there is no second agent protocol.
 4. **Bounded by default.** Every run has step, time, token, tool-output and
    concurrency limits. Background work has its own limits.
 5. **Observable.** Every new state transition produces a progress event and a
@@ -115,15 +115,15 @@ a pending call.
       `use_tool(approval_id=...)` to `AgentRuntime`.
 - [x] Add atomic `consume()` to `approvals.py`; make the executor accept and
       validate `approval_id`.
-- [x] Handle allow/ask/deny in `NativeLoop` and `AgentLoop`, including sequential
-      batches when any call asks.
+- [x] Handle allow/ask/deny in `NativeLoop`, including sequential batches when
+      any call asks.
 - [x] Emit `approval_required` / `approval_resolved`; persist them in the run
       timeline; mark `awaiting_approval` runs interrupted on restart.
 - [x] Render the approval card in `vira/web/frontend/src/pages/ChatPage.tsx` and rebuild it from the timeline on
       reload.
 - [x] Add `wait_seconds` and `poll_seconds` to `security.approvals` and docs.
 - [x] Tests: rule matrix, consume-once, approve, deny, timeout, restart,
-      cross-user, no double execution, text-loop parity.
+      cross-user and no double execution.
 
 **Acceptance:** a rule with `ask` blocks the call, shows one card, executes the
 approved call exactly once, and leaves the file unchanged on deny or timeout.
@@ -165,7 +165,7 @@ Implement for:
   `content_block_start/stop`.
 
 `BaseLLMProvider.stream_chat` defaults to a single `done` event by calling
-`chat()`, so text-only providers keep working.
+`chat()`, so providers without a streaming endpoint keep working.
 
 ### Loop integration
 
@@ -504,7 +504,7 @@ Extend `vira/evaluation/` with deterministic, model-free cases:
 - unknown tool produces a recoverable error;
 - step limit forces a tool-free final answer;
 - compaction preserves the last user instruction and recent tool results;
-- native unsupported falls back exactly once;
+- native unsupported raises a clear error;
 - `ask` creates one approval and does not execute;
 - subagent depth and concurrency limits hold;
 - cancellation stops further tool calls.
@@ -576,5 +576,4 @@ output cannot change the system instructions.
 - Multi-provider load balancing beyond the existing `LLMManager` failover.
 - A visual workflow builder.
 - Arbitrary code execution outside the existing sandbox and approval model.
-- Replacing the text loop; it remains the compatibility path.
 - Cloud-hosted agent sessions; VIRA stays local-first.

@@ -52,11 +52,6 @@ class MetricsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(metrics["ttft_ms"], 90)
         self.assertEqual(metrics["completion_tokens"], 40)
 
-    async def test_text_run_has_text_engine(self):
-        run_store.append(self.run_id, "tool_end", {"tool": "a", "ms": 5})
-        self.assertEqual(summarize(self.run_id)["engine"], "text")
-
-
 class CancellationTests(unittest.IsolatedAsyncioTestCase):
     async def test_cancelled_run_stops_before_tools(self):
         class Runtime:

@@ -2,19 +2,14 @@
 
 This is the OpenCode-style engine: the conversation is a structured message
 list, tools are sent as native function definitions, and each assistant turn
-can request several calls at once. Compared with the legacy text protocol in
-:mod:`vira.agent.loop` it avoids:
-
-* pasting every tool schema into the prompt on every step,
-* asking the model to serialise JSON as prose,
-* throwing away the previous assistant/tool structure between steps,
-* running independent read-only calls one at a time.
+can request several calls at once. The model therefore never has to serialise
+tool calls as JSON prose, and independent read-only calls can run concurrently.
 
 Small local models still get guard rails: duplicate-call detection, errors fed
 back as tool results, a hard step budget, a forced final answer, and context
 compaction for 8k windows. If the provider or model cannot accept native tools,
-:class:`~vira.llm.base.NativeToolsUnavailable` is raised so the caller can fall
-back to the text loop.
+:class:`~vira.llm.base.NativeToolsUnavailable` is raised for the caller to
+surface.
 """
 from __future__ import annotations
 
@@ -28,7 +23,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 from loguru import logger
 
 from vira.security.policy import Decision
-from vira.agent.loop import LoopResult, Step, tool_result_text
+from vira.agent.loop_result import LoopResult, Step, tool_result_text
 from vira.agent.compaction import (
     apply_plan,
     estimate_tokens,
@@ -749,10 +744,12 @@ class NativeLoop:
             if cancellation.is_cancelled(self._run_id):
                 return self._cancelled_result()
             if time.monotonic() - started > self.cfg.max_seconds:
+                self._stopped = "budget"
                 self._emit("check", level="warn",
                            text="Time budget reached; writing the best answer so far.")
                 break
             if total_tool_chars > self.cfg.max_total_tool_chars:
+                self._stopped = "budget"
                 self._emit("check", level="warn",
                            text="Tool output budget reached; writing the best answer so far.")
                 break
@@ -801,8 +798,8 @@ class NativeLoop:
             # If the model ended its turn with calls but no follow-up text, it
             # will see the tool results on the next iteration.
 
-        self._stopped = "budget" if time.monotonic() - started > self.cfg.max_seconds \
-            else "max_steps"
+        if self._stopped == "final":
+            self._stopped = "max_steps"
         self._emit("check", level="warn",
                    text="Step limit reached; writing the best answer from what I found.")
         return await self._final(

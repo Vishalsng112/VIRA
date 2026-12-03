@@ -6,7 +6,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from vira.agent.definitions import parse_definition
-from vira.agent.loop import AgentLoop, LoopConfig
 from vira.agent.native_loop import NativeLoop, NativeLoopConfig
 from vira.agent_runtime.runtime import AgentRuntime
 from vira.auth import auth, database
@@ -250,24 +249,6 @@ class LoopApprovalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.text, "not written")
         self.assertFalse((self.workspace / "note.txt").exists())
         self.assertIn("approval denied", result.steps[0].observation.lower())
-
-    async def test_text_loop_uses_the_same_gate(self):
-        runtime = self.runtime([
-            '{"tool": "workspace.write_file", "params": '
-            '{"path": "note.txt", "content": "hello"}}',
-            "written",
-        ])
-        loop = AgentLoop(
-            runtime, "agent-1", "Write files.", [self.spec], LoopConfig(max_steps=3),
-        )
-        import vira.tooling.context as tool_context
-        token = tool_context.workspace.set(str(self.workspace))
-        self.addCleanup(tool_context.workspace.reset, token)
-        result = await loop.run("write note.txt", user_id=self.user_id,
-                                workspace=str(self.workspace))
-        self.assertEqual(result.text, "written")
-        self.assertEqual((self.workspace / "note.txt").read_text(), "hello")
-
 
 class RuntimeApprovalTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):

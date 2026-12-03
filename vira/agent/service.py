@@ -250,12 +250,6 @@ class AgentService(ServiceComponent):
                     self._memory_service.manager
                     if self._memory_service is not None else MemoryManager())
                 llm_manager = LLMManager()   # create before tool_registry?
-                # tool_registry = ToolRegistry()
-                # tool_executor = ToolExecutor(tool_registry, self._security_manager)
-
-                # Set tool registry in LLM manager
-                llm_manager.set_tool_registry(self.tool_registry)
-
                 # Load LLM configuration
                 llm_config = self._config_manager.get("llm", {})
                 logger.debug(f"LLM configuration: {llm_config}")

@@ -1,13 +1,14 @@
 """Shared behaviour for agents that talk through the chat webpage.
 
-Maps ``user.message`` events to tasks, keeps a bounded per-instance history
-fallback, guarantees a response even on failure, and selects which chat agent
-should answer a request.  `ChatAgent` is the shipped thin subclass.
+Maps ``user.message`` events to tasks, guarantees a response even on failure,
+and selects which chat agent should answer a request. Conversation history is
+supplied by the chat API from durable storage. `ChatAgent` is the shipped thin
+subclass.
 """
 from __future__ import annotations
 
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from vira.agent.base import TaskRequest, TaskResult
 from vira.agent.llm_agent import LLMAgent
@@ -53,12 +54,6 @@ class ConversationalAgent(LLMAgent):
                                "properties": {"response": {"type": "string"}}},
             )
         ]
-        self._history_fallback: Optional[Dict[tuple, List[Dict[str, Any]]]] = (
-            {} if merged.get("history_fallback", True) else None)
-        self._history_cap = max(2, int(merged.get("history_limit", 20)))
-        self._history_max_conversations = max(
-            8, int(merged.get("history_max_conversations", 200)))
-
     # ------------------------------------------------------------ event routing
     async def accepts(self, event: Any) -> bool:
         """Route a chat request to one agent.
@@ -83,28 +78,7 @@ class ConversationalAgent(LLMAgent):
         request = super().request_from_event(event)
         request.conversation_id = request.conversation_id or (
             f"ephemeral-{request.run_id or uuid.uuid4()}")
-        if not request.history and self._history_fallback is not None:
-            request.history = list(
-                self._history_fallback.get(self._history_key(request), []))
         return request
-
-    def _history_key(self, request: TaskRequest) -> tuple:
-        return (request.user_id, request.conversation_id)
-
-    def _remember_history(self, request: TaskRequest,
-                          result: TaskResult) -> None:
-        store = self._history_fallback
-        if store is None or not request.message:
-            return
-        key = self._history_key(request)
-        history = list(store.get(key, []))
-        history += [
-            {"role": "user", "content": request.message},
-            {"role": "assistant", "content": result.text},
-        ]
-        store[key] = history[-self._history_cap:]
-        while len(store) > self._history_max_conversations:
-            store.pop(next(iter(store)), None)
 
     # --------------------------------------------------------------- execution
     async def execute(self, request: TaskRequest) -> TaskResult:
@@ -141,7 +115,6 @@ class ConversationalAgent(LLMAgent):
 
     async def after_run(self, request: TaskRequest, result: TaskResult) -> None:
         await super().after_run(request, result)
-        self._remember_history(request, result)
         await self.respond(
             conversation_id=request.conversation_id,
             response=result.text,

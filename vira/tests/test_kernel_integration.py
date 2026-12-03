@@ -1,7 +1,6 @@
 """Sensors and tool providers as supervised components."""
 import asyncio
 import unittest
-from types import SimpleNamespace
 
 from vira.kernel.controller import KernelController
 from vira.kernel.events import ContractRegistry, EventBus
@@ -42,8 +41,7 @@ class FakeSensor(BaseSensor):
         return self.data
 
     async def publish_once(self):
-        await self.publisher.publish(SimpleNamespace(
-            type=self.EVENT_TYPE, data=await self.read()))
+        await self.publisher.publish(self.EVENT_TYPE, await self.read())
 
 
 class SensorComponentTests(unittest.IsolatedAsyncioTestCase):
@@ -103,6 +101,34 @@ class SensorComponentTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_sensor_manifest_is_rejected(self):
         with self.assertRaises(ValueError):
             sensor_manifest("bad", ["not-qualified"])
+
+    async def test_builtin_process_sensor_publishes_through_event_port(self):
+        from vira.kernel.integration import builtin_sensor_component
+
+        seen = []
+
+        async def handler(event):
+            seen.append(event.type)
+
+        self.bus.subscribe("sensor.process.state", handler)
+        component = builtin_sensor_component({
+            "name": "process_sensor",
+            "enabled": True,
+            "interval": 0.02,
+        }, contracts=self.contracts)
+        supervisor = ComponentSupervisor(
+            context_factory=lambda cid, state: component_context(
+                cid, bus=self.bus))
+        supervisor.register(component)
+        await supervisor.start_all()
+        try:
+            for _ in range(50):
+                if seen:
+                    break
+                await asyncio.sleep(0.02)
+        finally:
+            await supervisor.stop_all()
+        self.assertEqual(seen[:1], ["sensor.process.state"])
 
     async def test_builtin_sensor_components_from_config(self):
         from vira.kernel.integration import (

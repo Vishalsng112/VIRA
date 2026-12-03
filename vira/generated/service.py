@@ -5,7 +5,7 @@ import hashlib
 import json
 from typing import Any, Dict, List, Optional
 
-from vira.agent.loop import AgentLoop, LoopConfig
+from vira.agent.native_loop import NativeLoop, NativeLoopConfig
 from vira.generated import store
 from vira.generated.tools import (
     GeneratedHttpTool,
@@ -154,12 +154,12 @@ async def run_agent(artifact: Dict[str, Any], task: str, runtime, *,
         item for item in _available_tool_specs(runtime)
         if item["name"] in allowed or item["name"].split(".")[-1] in allowed
     ]
-    loop = AgentLoop(
+    loop = NativeLoop(
         runtime,
         f"generated-{artifact['name']}",
         spec.get("system_prompt", ""),
         specs,
-        LoopConfig(
+        NativeLoopConfig(
             max_steps=int(spec.get("max_steps", 4)),
             max_prompt_chars=12000,
             max_tool_chars=3000,

@@ -6,6 +6,7 @@ import unittest
 from vira.sandbox.bubblewrap import BubblewrapBackend
 from vira.sandbox.models import SandboxPolicy
 from vira.tooling.servers.workspace.sandbox import SandboxTool
+from vira.tests.support import tool_spec
 from vira.tooling import ToolContext, text_result
 
 
@@ -301,8 +302,15 @@ class ChatAgentToolPermissionTests(unittest.TestCase):
         class _Executor:
             def __init__(self):
                 self._registry = _Registry()
+            @property
+            def version(self):
+                return 1
             def list_tools(self):
                 return ["sandbox", "web", "mcp_server.database_query"]
+            def tool_actions(self, name):
+                return []
+            def tool_spec(self, name):
+                return tool_spec(name, self._registry.get(name))
 
         class _Runtime:
             tool_executor = _Executor()
@@ -321,7 +329,7 @@ class ChatAgentToolPermissionTests(unittest.TestCase):
 
     def test_tool_timeout_overrides_are_parsed(self):
         agent = self._agent(tool_timeouts={"sandbox": 600})
-        self.assertEqual(agent.loop_config.tool_timeouts["sandbox"], 600.0)
+        self.assertEqual(agent.native_config.tool_timeouts["sandbox"], 600.0)
 
 
 def test_shipped_config_allows_sandbox_but_gates_host_writes():

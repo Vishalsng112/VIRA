@@ -5,4 +5,4 @@ from .dispatch import EventDispatcher
 
 
 class EventBus(EventDispatcher):
-    """The new event plane; intentionally separate from the legacy bus."""
+    """The single event plane used by the kernel."""

@@ -11,8 +11,8 @@ from typing import Any, Dict, Optional
 
 TOOL_USE_WARNING = (
     "Tool use may be unreliable below about 4 GB RAM or a 4B-parameter model. "
-    "If the agent repeats calls, ignores tools or returns malformed JSON, move "
-    "to a larger local model or use a cloud fallback."
+    "If the agent repeats calls or ignores tools, move to a larger local model "
+    "or use a cloud fallback."
 )
 
 TIERS = [
@@ -30,7 +30,7 @@ TIERS = [
         "model": "qwen3.5:9b",
         "label": "9B · recommended default",
         "tool_reliability": "good",
-        "note": "The default VIRA model. Reliable at VIRA's JSON tool protocol on an 8–16 GB machine.",
+        "note": "The default VIRA model. Reliable at native tool calling on an 8–16 GB machine.",
     },
     {
         "id": "comfortable",

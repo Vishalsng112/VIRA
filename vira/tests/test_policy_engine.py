@@ -46,7 +46,6 @@ class _EchoTool(BaseTool):
     permissions = ToolPermission(actions=["read"])
     input_model = _EchoInput
     output_model = _EchoOutput
-    wants_agent_id = True
 
     async def run(self, params: _EchoInput, context: ToolContext) -> _EchoOutput:
         assert context.agent_id == "agent-1"

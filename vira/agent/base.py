@@ -341,19 +341,6 @@ class BaseAgent:
         raise NotImplementedError(
             f"{type(self).__name__} must implement async execute(request)")
 
-    # Legacy pipeline (override as needed; not required for task-style agents)
-    async def think(self, context: Optional[AgentContext], **kwargs) -> Dict[str, Any]:
-        return {"input": kwargs.get("input") or kwargs.get("event")}
-
-    async def plan(self, thought: Dict[str, Any], **kwargs) -> List[Dict[str, Any]]:
-        return []
-
-    async def act(self, plan: List[Dict[str, Any]], **kwargs) -> Any:
-        return plan
-
-    async def reflect(self, result: Any, **kwargs) -> Dict[str, Any]:
-        return {"result": result}
-
     def normalize(self, raw: Any, started: float) -> TaskResult:
         """Convert any execute/act return value into a TaskResult."""
         duration = (time.perf_counter() - started) * 1000
@@ -361,7 +348,7 @@ class BaseAgent:
             raw.duration_ms = raw.duration_ms or duration
             raw.raw = raw.raw if raw.raw is not None else raw.data
             return raw
-        # Duck-type LoopResult without importing the loop here.
+        # Duck-type the loop result to avoid an import cycle.
         if hasattr(raw, "steps") and hasattr(raw, "text"):
             return TaskResult(
                 text=str(getattr(raw, "text", "") or ""),

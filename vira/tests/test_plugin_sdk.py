@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from vira.kernel.integration import sensor_component
 from vira.kernel.scope import QuotaExceeded
 from vira.plugins.manager import PluginManager
 from vira.plugins.manifest import ManifestError, PluginManifest
@@ -15,6 +16,39 @@ class PluginSdkTests(unittest.IsolatedAsyncioTestCase):
     def test_sdk_exports_plugin_surface(self):
         self.assertIs(SdkPluginManifest, PluginManifest)
         self.assertTrue(hasattr(Plugin, "setup"))
+
+    def test_manifest_requires_an_entrypoint(self):
+        with self.assertRaises(ManifestError):
+            PluginManifest(id="acme.test", name="Test", version="1.0.0").validate()
+
+    async def test_discovery_ignores_loose_python_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "loose_plugin.py").write_text(
+                "from vira.sdk import Plugin\n"
+                "class LoosePlugin(Plugin):\n"
+                "    pass\n",
+                encoding="utf-8",
+            )
+            manager = PluginManager(str(root))
+            self.assertEqual(manager.discover(), {})
+
+    async def test_plugin_sensor_becomes_a_component(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = PluginManager(tmp)
+
+            def factory(config, events):
+                return None
+
+            manager.register_sensor(
+                "acme.demo", "demo", factory, {"interval": 1},
+                event_types=["sensor.demo.state"])
+            configs = manager.pending_sensors()
+            self.assertEqual(len(configs), 1)
+            component = sensor_component(configs[0])
+            self.assertEqual(component.manifest.id, "sensor.plugin.acme.demo.demo")
+            self.assertEqual(component.manifest.produces_events,
+                             ("sensor.demo.state",))
 
     def test_manifest_trust_and_quota_fields(self):
         manifest = PluginManifest(

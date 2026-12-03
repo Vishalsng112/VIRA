@@ -3,7 +3,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vira.agent.loop import AgentLoop
 from vira.agent_runtime.run_store import append, list_events
 from vira.auth import auth, database
 from vira.memory.manager import MemoryManager
@@ -40,25 +39,6 @@ class CatalogTests(unittest.TestCase):
         catalog = ToolCatalog(SPECS)
         result = catalog.search("something unrelated", 3)
         self.assertTrue(result)
-
-
-class _Runtime:
-    pass
-
-
-class DynamicToolSearchTests(unittest.TestCase):
-    def test_tool_search_expands_loop_specs(self):
-        catalog = ToolCatalog(SPECS)
-        loop = AgentLoop(
-            _Runtime(), "agent", "system", catalog.select("web", limit=1),
-            catalog=catalog,
-        )
-        step = __import__("asyncio").run(
-            loop._run_tool_inner("tool_search", {"query": "photoshop"}, {}, None)
-        )
-        self.assertTrue(step.ok)
-        self.assertIn("photoshop.export", loop.tool_names)
-        self.assertTrue(any("photoshop" in name for name in loop.tool_names))
 
 
 class MemoryRankingTests(unittest.TestCase):

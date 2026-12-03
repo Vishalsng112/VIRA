@@ -250,22 +250,6 @@ class AnthropicProvider(BaseLLMProvider):
         resp = await self.generate(prompt + instruction, **kwargs)
         return parse_json_object(resp.text)
 
-    async def tool_call(self, prompt: str, tools: List[Dict], **kwargs) -> Dict:
-        # Anthropic's tool use is similar; we pass tools in the request.
-        params = {**self.default_params, **kwargs}
-        response = await self.client.messages.create(
-            model=self.model,
-            messages=[{"role": "user", "content": prompt}],
-            tools=tools,
-            tool_choice={"type": "auto"},
-            **params
-        )
-        # Extract tool call from content
-        for block in response.content:
-            if block.type == "tool_use":
-                return {"name": block.name, "arguments": block.input}
-        return {}
-
     async def health_check(self) -> bool:
         try:
             await self.client.models.list()

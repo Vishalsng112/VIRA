@@ -9,9 +9,7 @@ from vira.kernel.events import ContractRegistry, EventContract
 from vira.kernel.manifest import Manifest
 from vira.sensors.base_sensor import BaseSensor
 
-from .events import LegacyEventPublisher
-
-SensorFactory = Callable[[Mapping[str, Any], LegacyEventPublisher], BaseSensor]
+SensorFactory = Callable[[Mapping[str, Any], Any], BaseSensor]
 
 
 def sensor_manifest(name: str, event_types: Iterable[str], *,
@@ -35,11 +33,10 @@ def sensor_manifest(name: str, event_types: Iterable[str], *,
 
 
 class SensorComponent:
-    """Run a legacy sensor under the supervisor.
+    """Run one sensor under the supervisor.
 
-    The sensor keeps its own polling/watchdog loop. It publishes legacy
-    ``Event`` objects through an adapter onto the new event plane, so the
-    component does not need the legacy bus.
+    The sensor keeps its own polling/watchdog loop and publishes through the
+    component event port.
     """
 
     def __init__(self, manifest: Manifest, factory: SensorFactory, *,
@@ -72,11 +69,10 @@ class SensorComponent:
             raise TypeError(f"{self.manifest.id}: factory must be callable")
 
     async def start(self, ctx: ComponentContext) -> None:
-        if ctx.events is None:
+        publisher = self._publisher or ctx.events
+        if publisher is None:
             raise RuntimeError(f"{self.manifest.id}: no event port")
         self._register_contracts()
-        publisher = self._publisher or LegacyEventPublisher(
-            ctx.events, source=self.manifest.id)
         sensor = self._factory(dict(self._config or ctx.config), publisher)
         if sensor is None:
             raise RuntimeError(f"{self.manifest.id}: factory returned no sensor")
@@ -128,11 +124,7 @@ def builtin_sensor_component(config: Mapping[str, Any],
                              *, contracts: Optional[ContractRegistry] = None,
                              version: str = "1.0.0",
                              publisher: Any = None) -> SensorComponent:
-    """Build a supervised component for one configured built-in sensor.
-
-    The legacy constructors still take ``event_bus``/``dispatcher``; the
-    component hands them a publisher that writes to the new plane.
-    """
+    """Build a supervised component for one configured built-in sensor."""
     name = str(config.get("name") or "")
 
     if name == "hardware_sensor":
@@ -140,32 +132,28 @@ def builtin_sensor_component(config: Mapping[str, Any],
 
         def factory(cfg, publisher):
             return HardwareSensor(
-                interval=cfg.get("interval", 5.0),
-                event_bus=publisher, dispatcher=publisher)
+                interval=cfg.get("interval", 5.0), publisher=publisher)
         events = ("sensor.hardware.state",)
     elif name == "process_sensor":
         from vira.sensors.process_sensor import ProcessSensor
 
         def factory(cfg, publisher):
             return ProcessSensor(
-                interval=cfg.get("interval", 10.0),
-                event_bus=publisher, dispatcher=publisher)
+                interval=cfg.get("interval", 10.0), publisher=publisher)
         events = ("sensor.process.state",)
     elif name == "network_sensor":
         from vira.sensors.network_sensor import NetworkSensor
 
         def factory(cfg, publisher):
             return NetworkSensor(
-                interval=cfg.get("interval", 5.0),
-                event_bus=publisher, dispatcher=publisher)
+                interval=cfg.get("interval", 5.0), publisher=publisher)
         events = ("sensor.network.state",)
     elif name == "user_activity_sensor":
         from vira.sensors.user_activity_sensor import UserActivitySensor
 
         def factory(cfg, publisher):
             return UserActivitySensor(
-                interval=cfg.get("interval", 2.0),
-                event_bus=publisher, dispatcher=publisher,
+                interval=cfg.get("interval", 2.0), publisher=publisher,
                 storage_dir=cfg.get("storage_dir", "data/user_activity"),
                 include_content=cfg.get("include_content", False),
                 max_content_chars=cfg.get("max_content_chars", 0))
@@ -177,15 +165,14 @@ def builtin_sensor_component(config: Mapping[str, Any],
             return WaylandIdleSensor(
                 interval=cfg.get("interval", 5.0),
                 idle_threshold_seconds=cfg.get("idle_threshold_seconds", 60),
-                event_bus=publisher, dispatcher=publisher)
+                publisher=publisher)
         events = ("sensor.session.state",)
     elif name == "filesystem_sensor":
         from vira.sensors.filesystem_sensor import FileSystemSensor
 
         def factory(cfg, publisher):
             return FileSystemSensor(
-                watch_path=cfg.get("watch_path"),
-                event_bus=publisher, dispatcher=publisher,
+                watch_path=cfg.get("watch_path"), publisher=publisher,
                 recursive=cfg.get("recursive", True),
                 event_types=cfg.get("event_types"),
                 include_patterns=cfg.get("include_patterns"),
@@ -211,3 +198,22 @@ def builtin_sensor_components(configs: Iterable[Mapping[str, Any]],
                               ) -> list[SensorComponent]:
     return [builtin_sensor_component(config, contracts=contracts)
             for config in configs if config.get("enabled", False)]
+
+
+def sensor_component(config: Mapping[str, Any], *,
+                     contracts: Optional[ContractRegistry] = None,
+                     version: str = "1.0.0", publisher: Any = None) -> SensorComponent:
+    """Build a supervised component for a built-in or plugin sensor."""
+    factory = config.get("factory")
+    if callable(factory):
+        name = str(config.get("name") or "plugin_sensor")
+        event_types = tuple(config.get("event_types") or (f"{name}.event",))
+        return SensorComponent(
+            sensor_manifest(name, event_types, version=version),
+            factory,
+            contracts=contracts,
+            config=dict(config.get("factory_config") or {}),
+            publisher=publisher,
+        )
+    return builtin_sensor_component(
+        config, contracts=contracts, version=version, publisher=publisher)

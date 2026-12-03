@@ -6,7 +6,6 @@ import os
 import subprocess
 
 from vira.sensors.base_sensor import BaseSensor
-from vira.kernel.events import Event, EventPriority
 
 # logger = logging.getLogger(__name__)
 
@@ -23,8 +22,7 @@ class UserActivitySensor(BaseSensor):
     def __init__(
         self,
         interval: float = 0.5,
-        event_bus=None,
-        dispatcher=None,
+        publisher=None,
         storage_dir: str = "data/user_activity",
         include_content: bool = False,
         max_content_chars: int = 0,
@@ -33,11 +31,9 @@ class UserActivitySensor(BaseSensor):
         super().__init__("user_activity_sensor")
 
         self.poll_interval = interval
-        self.event_bus = event_bus
-        self.dispatcher = dispatcher
-        self._publisher = dispatcher or event_bus
+        self._publisher = publisher
         if self._publisher is None:
-            raise ValueError("Either event_bus or dispatcher must be provided")
+            raise ValueError("An event publisher is required")
 
         self.storage_dir = Path(storage_dir)
         self.include_content = include_content
@@ -91,13 +87,7 @@ class UserActivitySensor(BaseSensor):
                             data["content"] = current[:self.max_content_chars]
 
                         await self._publisher.publish(
-                            Event(
-                                type="sensor.clipboard.changed",
-                                data=data,
-                                source=self.name,
-                                priority=EventPriority.LOW,
-                            )
-                        )
+                            "sensor.clipboard.changed", data)
                         logger.debug("Clipboard changed (content suppressed)")
 
                 await asyncio.sleep(self.poll_interval)

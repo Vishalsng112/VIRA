@@ -16,7 +16,7 @@ machine that will serve users.
 | `rag_question` | rag | PASS | rag_search | 1 | Retrieved a note with RAG before answering. |
 | `web_failure_recovery` | web | PASS | mcp_server.web_search, mcp_server.web_browse | 2 | Recovered from a failed search by browsing a result. |
 | `repeated_call_guard` | robustness | PASS | insights, insights | 3 | Blocked an identical repeat and accepted a changed call. |
-| `malformed_json` | robustness | PASS | database_query.database_query | 1 | Repaired fenced JSON with trailing commas. |
+| `parallel_tool_calls` | robustness | PASS | insights, insights | 2 | Ran two independent tool calls from one assistant turn. |
 | `unknown_tool_recovery` | robustness | PASS | insights | 2 | Rejected an invented tool and picked a real one. |
 
 Offline result: **7/7 scenarios passed**.
