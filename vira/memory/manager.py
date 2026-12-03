@@ -4,6 +4,7 @@ from .base import MemoryItem
 from vira.auth import database
 from .ranking import rank_memories
 from . import vector_store
+from .types import normalize_memory_type
 
 
 class MemoryManager:
@@ -28,6 +29,8 @@ class MemoryManager:
     ) -> List[MemoryItem]:
         if user_id is None:
             raise ValueError("user_id is required for scoped memory")
+        if memory_type is not None:
+            memory_type = normalize_memory_type(memory_type)
         vector_scores = {}
         try:
             vector_items = await vector_store.search(
@@ -84,6 +87,8 @@ class MemoryManager:
         """Return a deterministic, scoped memory digest for prompt injection."""
         if user_id is None:
             raise ValueError("user_id is required for scoped memory")
+        if memory_type is not None:
+            memory_type = normalize_memory_type(memory_type)
         items = database.search_memories(
             user_id=user_id,
             query=None,
@@ -106,6 +111,12 @@ class MemoryManager:
 
     async def delete(self, memory_id: str, user_id: Optional[int] = None) -> bool:
         return database.delete_memory(memory_id, user_id)
+
+    async def export(self, user_id: int, limit: int = 10000) -> List[Dict[str, Any]]:
+        return database.export_memories(user_id, limit)
+
+    async def delete_all(self, user_id: int) -> int:
+        return database.delete_memories_for_user(user_id)
 
     async def compact(self, user_id: Optional[int] = None) -> int:
         return database.compact_memories(user_id)

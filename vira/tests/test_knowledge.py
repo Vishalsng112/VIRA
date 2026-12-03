@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 
 from vira.auth import auth, database
-from vira.knowledge import consolidation, policy, service
+from vira.knowledge import consolidation, events, policy, ranking, service
+from vira.knowledge.event_bridge import KnowledgeEventBridge
 from vira.knowledge.models import KnowledgeItem
 from vira.knowledge.store import SqliteKnowledgeStore, get_store
 from vira.tooling import ToolContext
@@ -183,6 +184,27 @@ class KnowledgeBaseTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(store.get(original["id"])["status"], "deprecated")
         self.assertEqual(len(store.revisions(newer["id"])), 2)
 
+    async def test_system_scope_is_explicit_and_server_scoped(self):
+        item = await service.write(
+            "This VIRA server uses the SQLite knowledge backend.",
+            user_id=None, scope="system", system_id="server-1",
+        )
+        self.assertEqual(item["scope"], "system")
+        self.assertEqual(item["scope_id"], "server-1")
+
+        # System knowledge is not visible through a normal user search.
+        normal = await service.search("SQLite backend", user_id=self.user_id)
+        self.assertFalse([row for row in normal if row.get("id") == item["id"]])
+
+        system = await service.search(
+            "SQLite backend", user_id=None, scopes=["system"],
+            system_id="server-1")
+        self.assertTrue([row for row in system if row.get("id") == item["id"]])
+
+        listed = await service.list_items(
+            user_id=None, scopes=["system"], system_id="server-1")
+        self.assertTrue([row for row in listed if row.get("id") == item["id"]])
+
     async def test_org_scope_requires_the_organization(self):
         item = await service.write(
             "Team runbook: rotate keys every quarter.",
@@ -225,15 +247,153 @@ class KnowledgeBaseTest(unittest.IsolatedAsyncioTestCase):
                                        conversation_id="c1"),
             "conversation")
 
-    async def test_consolidation_reports_candidates_without_promoting(self):
+    async def test_knowledge_events_publish_to_the_event_plane(self):
+        published = []
+
+        class Bus:
+            async def publish(self, event):
+                published.append(event)
+                return 1
+
+        bridge = KnowledgeEventBridge(Bus())
+        bridge.seed(events.latest_cursor())
+        await service.write(
+            "Published knowledge", user_id=self.user_id,
+            requested_by_user=True)
+        await bridge.poll_once()
+        self.assertTrue(any(event.type == "knowledge.written"
+                            for event in published))
+        self.assertTrue(any(event.data.get("item_id")
+                            for event in published
+                            if event.type == "knowledge.written"))
+
+    async def test_event_bridge_does_not_replay_history(self):
+        published = []
+
+        class Bus:
+            async def publish(self, event):
+                published.append(event)
+                return 1
+
+        await service.write("Old event", user_id=self.user_id,
+                            requested_by_user=True)
+        bridge = KnowledgeEventBridge(Bus())
+        bridge.seed(events.latest_cursor())
+        await service.write("New event", user_id=self.user_id,
+                            requested_by_user=True)
+        await bridge.poll_once()
+        contents = [event.data.get("item_id") for event in published]
+        self.assertEqual(len(contents), 1)
+        self.assertTrue(contents[0])
+
+    async def test_search_tracks_usage_and_feedback(self):
+        item = await service.write(
+            "The release train leaves on Thursday.",
+            user_id=self.user_id, requested_by_user=True)
+        await service.search("release train", user_id=self.user_id)
+        stored = service.get_store().get(item["id"])
+        self.assertGreaterEqual(int(stored.get("use_count") or 0), 1)
+        self.assertTrue(stored.get("last_used_at"))
+
+        self.assertTrue(service.record_feedback(
+            item["id"], self.user_id, useful=True))
+        self.assertEqual(
+            service.get_store().get(item["id"])["feedback"], "useful")
+        self.assertTrue(service.record_feedback(
+            item["id"], self.user_id, muted=True))
+        results = await service.search("release train", user_id=self.user_id)
+        self.assertNotIn(item["id"], [row.get("id") for row in results])
+
+    def test_ranking_blends_recency_importance_and_usage(self):
+        baseline = ranking.blend(
+            0.8, 0.8, 0.8, "personal", importance=0.0,
+            recency=0.0, usage=0.0)
+        boosted = ranking.blend(
+            0.8, 0.8, 0.8, "personal", importance=0.9,
+            recency=1.0, usage=1.0, feedback="useful")
+        self.assertGreater(boosted, baseline)
+        self.assertEqual(
+            ranking.blend(0.8, 0.8, 0.8, "personal", feedback="muted"), 0.0)
+
+    async def test_consolidation_resolves_claim_contradictions(self):
+        old = await service.write(
+            "The staging database is in eu-west-1.",
+            user_id=self.user_id, agent_role="ops", confidence=0.55,
+            metadata={"claim_key": "staging-db-region", "confirmations": 1})
+        new = await service.write(
+            "The staging database is in us-east-1.",
+            user_id=self.user_id, agent_role="ops", confidence=0.95,
+            metadata={"claim_key": "staging-db-region", "confirmations": 4})
+        summary = await consolidation.consolidate({})
+        self.assertEqual(summary["contradictions"], 1)
+        stored_old = service.get_store().get(old["id"])
+        self.assertEqual(stored_old["status"], "deprecated")
+        self.assertEqual(stored_old["superseded_by"], new["id"])
+        self.assertTrue(any(
+            event["event"] == "knowledge.contradicted"
+            for event in events.list_events(old["id"])))
+
+    async def test_consolidation_honors_explicit_conflicts(self):
+        winner = await service.write(
+            "The office moved to floor five.",
+            user_id=self.user_id, requested_by_user=True, confidence=0.95)
+        loser = await service.write(
+            "The office is on floor three.",
+            user_id=self.user_id, requested_by_user=True, confidence=0.4,
+            metadata={"conflicts_with": winner["id"]})
+        summary = await consolidation.consolidate({})
+        self.assertEqual(summary["contradictions"], 1)
+        self.assertEqual(service.get_store().get(loser["id"])["status"],
+                         "deprecated")
+
+    async def test_consolidation_promotes_eligible_knowledge(self):
         item = await service.write(
             "Consolidation candidate fact.",
             user_id=self.user_id, agent_role="researcher",
             confidence=0.99, metadata={"confirmations": 4})
-        summary = consolidation.run_consolidation({})
-        self.assertIn("candidates=", summary)
+        summary = await consolidation.consolidate({})
+        self.assertEqual(summary["candidates"], 1)
+        self.assertEqual(summary["promoted"], 1)
         stored = service.get_store().get(item["id"])
         self.assertEqual(stored["scope"], "agent")
+        global_items = service.get_store().list_items(scope="global", limit=10)
+        self.assertTrue(any(row["content"] == "Consolidation candidate fact."
+                            for row in global_items))
+
+    async def test_consolidation_skips_low_confidence(self):
+        item = await service.write(
+            "Unconfirmed idea.", user_id=self.user_id, agent_role="researcher",
+            confidence=0.2, metadata={"confirmations": 1})
+        summary = await consolidation.consolidate({})
+        self.assertEqual(summary["promoted"], 0)
+        self.assertEqual(service.get_store().get(item["id"])["scope"], "agent")
+
+    async def test_duplicate_write_increments_confirmations(self):
+        await service.write(
+            "Repeated fact.", user_id=self.user_id, agent_role="researcher",
+            confidence=0.8)
+        item = await service.write(
+            "Repeated fact.", user_id=self.user_id, agent_role="researcher",
+            confidence=0.8)
+        self.assertGreaterEqual(
+            int((item.get("metadata") or {}).get("confirmations", 0)), 2)
+        summary = await consolidation.consolidate({})
+        self.assertEqual(summary["promoted"], 1)
+
+    async def test_system_target_requires_system_id(self):
+        item = await service.write(
+            "Server fact.", user_id=self.user_id, agent_role="ops",
+            confidence=0.99, metadata={
+                "confirmations": 4, "promotion_target": "system"})
+        summary = await consolidation.consolidate({})
+        self.assertEqual(summary["promoted"], 0)
+        self.assertEqual(summary["skipped"], 1)
+        summary = await consolidation.consolidate({"system_id": "server-1"})
+        self.assertEqual(summary["promoted"], 1)
+        systems = service.get_store().list_items(scope="system", limit=10)
+        self.assertTrue(any(row["id"] and row["scope_id"] == "server-1"
+                            for row in systems))
+        self.assertEqual(service.get_store().get(item["id"])["scope"], "agent")
 
     async def test_account_deletion_removes_knowledge(self):
         await service.write("Delete me", user_id=self.user_id,

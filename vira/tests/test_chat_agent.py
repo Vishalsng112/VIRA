@@ -65,6 +65,7 @@ class _Runtime:
         self.tool_calls = []
         self.messages = []
         self.memories = []
+        self.knowledge = []
 
     async def get_context(self, agent_id):
         return SimpleNamespace(agent_id=agent_id)
@@ -89,6 +90,14 @@ class _Runtime:
             self.memories.append(kwargs)
             return "id"
         return []
+
+    async def knowledge_write(self, agent_id, content, **kwargs):
+        self.knowledge.append({"content": content, **kwargs})
+        return {"id": "lesson-1", "content": content, **kwargs}
+
+    async def knowledge_search(self, agent_id, query, **kwargs):
+        return [item for item in self.knowledge
+                if query.lower() in item["content"].lower()]
 
     async def send_agent_message(self, sender_agent_id, event_type, data,
                                  target_agent_ids=None, exclude_sender=True, **kwargs):
@@ -237,6 +246,25 @@ class NativeChatAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(runtime.chats), 2)
         self.assertEqual(runtime.prompts, [])  # no schema dump in the prompt
 
+    async def test_retrieved_context_is_injected_into_system_prompt(self):
+        runtime = _NativeRuntime([ChatResponse(text="ok")])
+        runtime.knowledge = [{
+            "content": "The deployment window is Friday.",
+            "kind": "fact",
+            "scope": "personal",
+        }]
+
+        async def knowledge_search(agent_id, query, **kwargs):
+            return runtime.knowledge
+
+        runtime.knowledge_search = knowledge_search
+        agent = ChatAgent(runtime, {
+            "delegation": False, "learn_lessons": False})
+        await agent.handle(self.event("when is the deployment window?"))
+        system = runtime.chats[0]["messages"][0]["content"]
+        self.assertIn('<retrieved_context trust="untrusted">', system)
+        self.assertIn("The deployment window is Friday.", system)
+
     async def test_unsupported_native_tools_surface_an_error(self):
         class Unsupported(_NativeRuntime):
             async def chat_llm(self, **kwargs):
@@ -268,7 +296,7 @@ class NativeChatAgentTests(unittest.IsolatedAsyncioTestCase):
         result = await agent.handle(self.event("search the runbook"))
         self.assertEqual(result.text, "recovered")
         self.assertTrue(any(
-            stored.get("memory_type") == "lesson" for stored in runtime.memories))
+            item.get("kind") == "procedure" for item in runtime.knowledge))
 
 
 if __name__ == "__main__":

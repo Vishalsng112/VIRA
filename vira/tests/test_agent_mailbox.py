@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from vira.agent_orchestration import mailbox_store
 from vira.agent_orchestration.mailbox import AgentMailbox
 from vira.agent_orchestration.message_bus import AgentMessageBus
 from vira.auth import database
@@ -103,6 +104,28 @@ class AgentMailboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(handled, [message.message_id])
         self.assertEqual(self.mailbox.inbox("b", status="acked")[0].status,
                          "acked")
+
+    async def test_export_delete_and_retention_are_user_scoped(self):
+        self.mailbox.set_local_agents(lambda: ["b"])
+        message = await self.mailbox.send(
+            sender_agent_id="a", event_type="agent.task", data={"x": 1},
+            target_agent_ids=["b"], actor_user_id=1, device_id="dev-1")
+        exported = mailbox_store.export_user(1)
+        self.assertEqual([row["message_id"] for row in exported],
+                         [message.message_id])
+        self.assertEqual(mailbox_store.export_user(2), [])
+        self.assertEqual(mailbox_store.delete_for_user(1), 1)
+        self.assertEqual(mailbox_store.export_user(1), [])
+
+        old = await self.mailbox.send(
+            sender_agent_id="a", event_type="agent.task", data={},
+            target_agent_ids=["b"], actor_user_id=2)
+        with database.transaction() as conn:
+            conn.execute(
+                "UPDATE agent_messages SET created_at = ? WHERE message_id = ?",
+                ("2000-01-01T00:00:00+00:00", old.message_id))
+        self.assertEqual(mailbox_store.purge_older_than(7), 1)
+        self.assertEqual(mailbox_store.export_user(2), [])
 
     async def test_request_receives_a_reply(self):
         self.record("b", "agent.ask")

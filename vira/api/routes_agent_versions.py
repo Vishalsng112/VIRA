@@ -11,8 +11,22 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from loguru import logger
 from pydantic import BaseModel, Field
 
-from vira.agent import versioning
+from vira.agent import profiles as agent_profiles, versioning
 from vira.auth import database
+
+
+class AgentProfileWrite(BaseModel):
+    name: str
+    description: str = ""
+    mode: str = "primary"
+    policy: str = "chat"
+    max_steps: int = 5
+    expose: Optional[List[str]] = None
+    prompt: str
+    model: Optional[str] = None
+    temperature: Optional[float] = None
+    color: Optional[str] = None
+    hidden: bool = False
 
 
 class AgentDefinitionWrite(BaseModel):
@@ -58,6 +72,57 @@ async def _apply_live(kernel: Any, agent_id: str) -> bool:
 
 def build_agent_version_router(kernel: Any, admin_dep) -> APIRouter:
     router = APIRouter(prefix="/api/v1/agents")
+
+    @router.get("/catalog")
+    async def profile_catalog(actor=Depends(admin_dep)):
+        return agent_profiles.catalog(kernel)
+
+    @router.post("/profiles")
+    async def save_profile(
+        body: AgentProfileWrite,
+        actor=Depends(admin_dep),
+    ):
+        try:
+            path = agent_profiles.save_profile(
+                kernel, body.name,
+                description=body.description,
+                mode=body.mode,
+                policy=body.policy,
+                max_steps=body.max_steps,
+                expose=body.expose,
+                prompt=body.prompt,
+                model=body.model,
+                temperature=body.temperature,
+                color=body.color,
+                hidden=body.hidden,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        orchestrator = getattr(kernel, "agent_service", None)
+        applied = False
+        if orchestrator is not None and hasattr(orchestrator, "reload_profiles"):
+            try:
+                await orchestrator.reload_profiles()
+                applied = True
+            except Exception as exc:
+                logger.warning("Profile saved but reload failed: {}", exc)
+        _audit("agent.profile.save", actor, body.name,
+               details=f"path={path} applied={applied}")
+        return {"name": body.name, "path": str(path), "applied": applied}
+
+    @router.delete("/profiles/{name:path}", status_code=204)
+    async def delete_profile(name: str, actor=Depends(admin_dep)):
+        if not agent_profiles.delete_profile(kernel, name):
+            raise HTTPException(status_code=404, detail="Profile not found")
+        orchestrator = getattr(kernel, "agent_service", None)
+        if orchestrator is not None and hasattr(orchestrator, "reload_profiles"):
+            try:
+                await orchestrator.reload_profiles()
+            except Exception as exc:
+                logger.warning("Profile deleted but reload failed: {}", exc)
+        _audit("agent.profile.delete", actor, name)
+        from fastapi import Response
+        return Response(status_code=204)
 
     @router.get("/{agent_id}")
     async def get_definition(agent_id: str, actor=Depends(admin_dep)):

@@ -11,6 +11,7 @@ Scoping rules (see ``policy``):
 * ``personal``     - a user's private knowledge, visible to all their agents.
 * ``agent``        - learnings of a stable agent *role* for one user.
 * ``org``          - organization knowledge shared by its members.
+* ``system``       - VIRA's operational self-model for this server.
 * ``global``       - the curated AGI knowledge base. Only promotion writes here.
 
 Nothing is ever hard-updated.  A correction creates a new revision that
@@ -38,6 +39,7 @@ class Scope(str, Enum):
     PERSONAL = "personal"
     AGENT = "agent"
     ORG = "org"
+    SYSTEM = "system"
     GLOBAL = "global"
 
 
@@ -68,10 +70,18 @@ _NORMALIZE = re.compile(r"\s+")
 
 
 def content_hash(content: str, scope: str, scope_id: Optional[str],
-                 agent_role: Optional[str]) -> str:
-    """Stable deduplication key for an item within its scope."""
+                 agent_role: Optional[str],
+                 user_id: Optional[int] = None) -> str:
+    """Stable deduplication key for an item within its scope.
+
+    Agent scope is per-user *and* per-role, so the user id participates in the
+    hash even though the visible scope id is the stable role name.
+    """
     normalized = _NORMALIZE.sub(" ", (content or "").strip().lower())
-    seed = "\x1f".join([normalized, scope, scope_id or "", agent_role or ""])
+    seed = "\x1f".join([
+        normalized, scope, scope_id or "", agent_role or "",
+        "" if user_id is None else str(user_id),
+    ])
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 
 
@@ -119,7 +129,8 @@ class KnowledgeItem(BaseModel):
         self.importance = min(1.0, max(0.0, float(self.importance)))
         if not self.content_hash:
             self.content_hash = content_hash(
-                self.content, self.scope, self.scope_id, self.agent_role)
+                self.content, self.scope, self.scope_id, self.agent_role,
+                self.user_id)
 
     def to_row(self) -> Dict[str, Any]:
         import json

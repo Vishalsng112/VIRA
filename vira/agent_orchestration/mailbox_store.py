@@ -30,10 +30,35 @@ def _decode(row: Any) -> Dict[str, Any]:
     return data
 
 
+def export_user(user_id: int, limit: int = 10000) -> List[Dict[str, Any]]:
+    with database.get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM agent_messages WHERE actor_user_id = ? "
+            "ORDER BY created_at LIMIT ?",
+            (user_id, max(1, min(int(limit), 50000))),
+        ).fetchall()
+    return [_decode(row) for row in rows]
+
+
+def delete_for_user(user_id: int) -> int:
+    with database.transaction() as conn:
+        cursor = conn.execute(
+            "DELETE FROM agent_messages WHERE actor_user_id = ?", (user_id,))
+        return cursor.rowcount
+
+
+def purge_older_than(days: int) -> int:
+    cutoff = (datetime.now(timezone.utc)
+              - timedelta(days=max(0, int(days)))).isoformat()
+    return purge_before(cutoff)
+
+
 def create_message(*, event_type: str, data: Any, sender_agent_id: Optional[str],
                    recipients: Sequence[str], correlation_id: Optional[str] = None,
                    reply_to: Optional[str] = None,
                    broadcast: bool = False,
+                   actor_user_id: Optional[int] = None,
+                   device_id: Optional[str] = None,
                    expires_in_seconds: Optional[float] = None
                    ) -> Dict[str, Any]:
     """Persist one message plus one delivery row per recipient."""
@@ -49,12 +74,14 @@ def create_message(*, event_type: str, data: Any, sender_agent_id: Optional[str]
         conn.execute(
             "INSERT INTO agent_messages "
             "(message_id, type, data, sender_agent_id, correlation_id, reply_to, "
-            " target_agent_ids, broadcast, created_at, expires_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " target_agent_ids, broadcast, actor_user_id, device_id, created_at, "
+            " expires_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (message_id, event_type,
              json.dumps(data, default=str, ensure_ascii=False),
              sender_agent_id, correlation_id, reply_to,
-             json.dumps(targets), 1 if broadcast else 0, now, expires_at),
+             json.dumps(targets), 1 if broadcast else 0,
+             actor_user_id, device_id, now, expires_at),
         )
         for recipient in targets:
             conn.execute(
@@ -192,3 +219,20 @@ def purge_before(before_iso: str) -> int:
         )
         conn.commit()
         return cursor.rowcount
+
+
+def stats() -> Dict[str, Any]:
+    with database.get_connection() as conn:
+        messages = conn.execute(
+            "SELECT COUNT(*) AS c FROM agent_messages").fetchone()["c"]
+        by_status = {
+            row["status"]: row["c"] for row in conn.execute(
+                "SELECT status, COUNT(*) AS c FROM agent_message_deliveries "
+                "GROUP BY status").fetchall()
+        }
+        oldest = conn.execute(
+            "SELECT MIN(created_at) AS value FROM agent_messages").fetchone()["value"]
+        newest = conn.execute(
+            "SELECT MAX(created_at) AS value FROM agent_messages").fetchone()["value"]
+    return {"messages": int(messages or 0), "by_status": by_status,
+            "oldest": oldest, "newest": newest}

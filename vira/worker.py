@@ -26,19 +26,26 @@ from vira.devices import commands as command_store
 from vira.devices import pairing as pairing_store
 from vira.ops.backup import create_backup
 from vira.knowledge.consolidation import run_consolidation
+from vira.memory.reindex import run_reindex
 from vira import notifications
 from vira.agent import schedules as agent_schedules
 
 
 def _purge_retention(payload: Dict[str, Any]) -> str:
+    from vira.agent_orchestration import mailbox_store
+
     events = device_store.purge_expired()
     finished = jobs.purge_finished(int(payload.get("job_days", 14)))
     sessions = database.purge_expired_sessions()
     commands = command_store.purge_expired()
     pairing = pairing_store.purge_expired()
     schedule_runs = agent_schedules.purge_runs(int(payload.get("schedule_run_days", 30)))
+    memories = database.purge_expired_memories()
+    mailbox_days = int(_section("agent_mailbox").get("retention_days", 7))
+    messages = mailbox_store.purge_older_than(mailbox_days)
     return (f"events={events} jobs={finished} sessions={sessions} "
-            f"commands={commands} pairing={pairing} schedule_runs={schedule_runs}")
+            f"commands={commands} pairing={pairing} schedule_runs={schedule_runs} "
+            f"memories={memories} messages={messages}")
 
 
 def _deliver_notifications(payload: Dict[str, Any]) -> str:
@@ -82,6 +89,7 @@ HANDLERS: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "insights.rollup": _rollup,
     "backup.database": _backup,
     "knowledge.consolidate": run_consolidation,
+    "embeddings.reindex": run_reindex,
     "notifications.deliver": _deliver_notifications,
 }
 
@@ -103,6 +111,7 @@ def _section(name: str) -> Dict[str, Any]:
 
 def _periodic_jobs() -> list:
     cfg = _job_config()
+    knowledge_cfg = _section("knowledge")
     return [
         ("insights.rollup", {"days": int(cfg.get("rollup_days", 3))}, 300),
         ("retention.purge", {
@@ -110,7 +119,14 @@ def _periodic_jobs() -> list:
             "schedule_run_days": int(cfg.get("schedule_run_retention_days", 30)),
         }, 3600),
         ("backup.database", {"keep": int(cfg.get("backup_keep", 7))}, 86400),
-        ("knowledge.consolidate", {}, 21600),
+        ("knowledge.consolidate", {
+            "system_id": knowledge_cfg.get("system_id"),
+            "min_confidence": knowledge_cfg.get(
+                "promotion_min_confidence", 0.7),
+            "min_confirmations": knowledge_cfg.get(
+                "promotion_min_confirmations", 2),
+            "scan_limit": knowledge_cfg.get("promotion_scan_limit", 500),
+        }, 21600),
         ("notifications.deliver", {"limit": 50}, 60),
     ]
 
@@ -165,6 +181,11 @@ def main() -> None:
     parser.add_argument("--interval", type=float, default=None, help="idle poll interval")
     args = parser.parse_args()
     database.init_db()
+    try:
+        from vira.memory.embeddings import configure_from_mapping
+        configure_from_mapping(_section("knowledge"))
+    except Exception as exc:
+        logger.warning("Embedding provider configuration failed: {}", exc)
     worker = Worker()
     if args.once:
         processed = worker.run_once()

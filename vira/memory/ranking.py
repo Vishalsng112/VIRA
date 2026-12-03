@@ -50,10 +50,16 @@ def score_memory(item: Dict[str, Any], query: str, *, relevance: Optional[float]
         importance = 0.0
     importance = min(max(importance, 0.0), 1.0)
     freshness = recency(item.get("last_used_at") or item.get("created_at"), now)
+    try:
+        uses = max(0, int(item.get("use_count") or 0))
+    except (TypeError, ValueError):
+        uses = 0
+    usage = min(1.0, math.log1p(uses) / math.log1p(10))
     return (
-        0.55 * rel
+        0.50 * rel
         + 0.20 * importance
         + 0.15 * freshness
+        + 0.05 * usage
         + 0.10 * max(0.0, min(1.0, (rel + freshness) / 2))
         + feedback_bonus(item.get("feedback"))
     )

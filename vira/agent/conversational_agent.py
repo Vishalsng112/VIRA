@@ -42,6 +42,8 @@ class ConversationalAgent(LLMAgent):
         merged.setdefault("system_prompt", self.default_system_prompt)
         super().__init__(runtime, **merged)
 
+        self.capability_name = str(
+            merged.get("capability_name") or self.capability_name)
         self._subscribed_events = list(
             merged.get("subscribed_events") or ["user.message"])
         self._capabilities = [

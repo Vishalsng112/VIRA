@@ -31,6 +31,8 @@ def _message(row: dict) -> AgentMessage:
         correlation_id=row.get("correlation_id"),
         reply_to=row.get("reply_to"),
         created_at=row.get("created_at"),
+        actor_user_id=row.get("actor_user_id"),
+        device_id=row.get("device_id"),
         status=row.get("status"),
         attempts=int(row.get("attempts") or 0),
         last_error=row.get("last_error"),
@@ -88,6 +90,8 @@ class AgentMailbox:
                    exclude_sender: bool = True,
                    correlation_id: Optional[str] = None,
                    reply_to: Optional[str] = None,
+                   actor_user_id: Optional[int] = None,
+                   device_id: Optional[str] = None,
                    expires_in_seconds: Optional[float] = None
                    ) -> AgentMessage:
         targets = self._targets(event_type, target_agent_ids,
@@ -100,6 +104,8 @@ class AgentMailbox:
             correlation_id=correlation_id,
             reply_to=reply_to,
             broadcast=target_agent_ids is None,
+            actor_user_id=actor_user_id,
+            device_id=device_id,
             expires_in_seconds=expires_in_seconds,
         )
         message = _message(row)
@@ -132,7 +138,9 @@ class AgentMailbox:
                       target_agent_ids: Optional[Sequence[str]] = None,
                       exclude_sender: bool = True,
                       timeout: float = 30.0,
-                      poll_interval: float = 0.1
+                      poll_interval: float = 0.1,
+                      actor_user_id: Optional[int] = None,
+                      device_id: Optional[str] = None,
                       ) -> Optional[AgentMessage]:
         message = await self.send(
             sender_agent_id=sender_agent_id,
@@ -140,6 +148,8 @@ class AgentMailbox:
             data=data,
             target_agent_ids=target_agent_ids,
             exclude_sender=exclude_sender,
+            actor_user_id=actor_user_id,
+            device_id=device_id,
             expires_in_seconds=max(1.0, timeout),
         )
         deadline = time.monotonic() + max(0.0, float(timeout))

@@ -6,6 +6,8 @@ multi-device design is applied here, exactly once, and recorded in
 ``schema_migrations``.  The module is stdlib-only and independent of
 ``database`` so it can be unit-tested against any sqlite3 connection.
 """
+import hashlib
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -1266,6 +1268,100 @@ def _m027_agent_mailbox(conn: sqlite3.Connection) -> None:
     )
 
 
+def _m028_knowledge_system_scope(conn: sqlite3.Connection) -> None:
+    """Allow the ``system`` scope on knowledge items (SQLite table rebuild)."""
+    columns = [
+        "id", "user_id", "organization_id", "scope", "scope_id", "agent_role",
+        "kind", "content", "summary", "metadata", "source", "tags",
+        "confidence", "importance", "status", "revision", "supersedes",
+        "superseded_by", "valid_from", "valid_until", "expires_at",
+        "content_hash", "created_at", "updated_at",
+    ]
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("DROP TABLE IF EXISTS knowledge_items_new")
+    conn.execute(
+        """
+        CREATE TABLE knowledge_items_new (
+            id TEXT PRIMARY KEY,
+            user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+            organization_id TEXT,
+            scope TEXT NOT NULL
+                CHECK (scope IN ('conversation', 'personal', 'agent', 'org', 'system', 'global')),
+            scope_id TEXT,
+            agent_role TEXT,
+            kind TEXT NOT NULL DEFAULT 'fact'
+                CHECK (kind IN ('fact', 'preference', 'procedure', 'observation', 'document')),
+            content TEXT NOT NULL,
+            summary TEXT,
+            metadata TEXT NOT NULL DEFAULT '{}',
+            source TEXT NOT NULL DEFAULT '{}',
+            tags TEXT NOT NULL DEFAULT '[]',
+            confidence REAL NOT NULL DEFAULT 0.5,
+            importance REAL NOT NULL DEFAULT 0.0,
+            status TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'candidate', 'verified', 'promoted', 'deprecated')),
+            revision INTEGER NOT NULL DEFAULT 1,
+            supersedes TEXT,
+            superseded_by TEXT,
+            valid_from TIMESTAMP,
+            valid_until TIMESTAMP,
+            expires_at TIMESTAMP,
+            content_hash TEXT NOT NULL,
+            created_at TIMESTAMP NOT NULL,
+            updated_at TIMESTAMP NOT NULL
+        )
+        """
+    )
+    names = ", ".join(columns)
+    conn.execute(
+        f"INSERT INTO knowledge_items_new ({names}) "
+        f"SELECT {names} FROM knowledge_items")
+    conn.execute("DROP TABLE knowledge_items")
+    conn.execute("ALTER TABLE knowledge_items_new RENAME TO knowledge_items")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_knowledge_scope "
+        "ON knowledge_items(scope, scope_id, status, created_at)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_knowledge_user "
+        "ON knowledge_items(user_id, updated_at)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_knowledge_org "
+        "ON knowledge_items(organization_id, updated_at)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_knowledge_hash "
+        "ON knowledge_items(content_hash)")
+    conn.execute("PRAGMA foreign_keys = ON")
+
+
+def _m029_rehash_agent_knowledge(conn: sqlite3.Connection) -> None:
+    """Include user_id in agent-scope knowledge deduplication hashes."""
+    normalize = re.compile(r"\s+")
+    rows = conn.execute(
+        "SELECT id, content, scope, scope_id, agent_role, user_id "
+        "FROM knowledge_items").fetchall()
+    for row in rows:
+        normalized = normalize.sub(" ", (row[1] or "").strip().lower())
+        seed = "\x1f".join([
+            normalized, row[2] or "", row[3] or "", row[4] or "",
+            "" if row[5] is None else str(row[5]),
+        ])
+        digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+        conn.execute(
+            "UPDATE knowledge_items SET content_hash = ? WHERE id = ?",
+            (digest, row[0]))
+
+
+def _m030_agent_message_provenance(conn: sqlite3.Connection) -> None:
+    _add_column(conn, "agent_messages", "actor_user_id", "INTEGER")
+    _add_column(conn, "agent_messages", "device_id", "TEXT")
+
+
+def _m031_knowledge_usage_feedback(conn: sqlite3.Connection) -> None:
+    _add_column(conn, "knowledge_items", "use_count", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(conn, "knowledge_items", "last_used_at", "TIMESTAMP")
+    _add_column(conn, "knowledge_items", "feedback", "TEXT")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (0, "baseline_schema", _m000_baseline),
     (1, "users_public_id_and_status", _m001_users),
@@ -1295,6 +1391,10 @@ MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (25, "run_cancel_requests", _m025_run_cancel_requests),
     (26, "family_household", _m026_family_household),
     (27, "agent_mailbox", _m027_agent_mailbox),
+    (28, "knowledge_system_scope", _m028_knowledge_system_scope),
+    (29, "rehash_agent_knowledge", _m029_rehash_agent_knowledge),
+    (30, "agent_message_provenance", _m030_agent_message_provenance),
+    (31, "knowledge_usage_feedback", _m031_knowledge_usage_feedback),
 ]
 
 

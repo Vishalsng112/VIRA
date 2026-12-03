@@ -6,8 +6,9 @@ from vira.auth.principals import UserPrincipal
 from vira.devices import store as device_store
 from vira.devices import consent as consent_store
 from vira.devices import commands as command_store
+from vira.agent_orchestration import mailbox_store
 from vira.insights.rollup import list_daily
-from vira.knowledge.store import get_store as get_knowledge_store
+from vira.knowledge import service as knowledge_service
 
 MAX_EVENTS_PER_DEVICE = 5000
 
@@ -47,7 +48,7 @@ def export_user(user: UserPrincipal) -> Dict[str, Any]:
             **conversation,
             "messages": _messages(user.user_id, conversation["id"]),
         })
-    memories = database.search_memories(user.user_id, query=None, limit=1000)
+    memories = database.export_memories(user.user_id, limit=10000)
     with database.get_connection() as conn:
         notifications = [dict(row) for row in conn.execute(
             "SELECT * FROM user_notifications WHERE user_id = ? ORDER BY created_at DESC",
@@ -68,7 +69,8 @@ def export_user(user: UserPrincipal) -> Dict[str, Any]:
         "devices": device_items,
         "conversations": conversations,
         "memories": memories,
-        "knowledge": get_knowledge_store().export_user(user.user_id),
+        "knowledge": knowledge_service.export_user(user.user_id),
+        "agent_messages": mailbox_store.export_user(user.user_id),
         "notifications": notifications,
         "audit": audit,
     }
@@ -81,7 +83,7 @@ def delete_user_data(user: UserPrincipal, delete_devices: bool = True) -> Dict[s
             "SELECT id FROM devices WHERE created_by_user_id = ?", (user_id,)
         ).fetchall()]
         counts = {"devices": len(device_ids), "events": 0, "conversations": 0,
-                  "memories": 0, "knowledge": 0}
+                  "memories": 0, "knowledge": 0, "agent_messages": 0}
         if device_ids:
             placeholders = ",".join("?" for _ in device_ids)
             for table in ("device_events", "device_latest_state", "insight_daily",
@@ -97,11 +99,11 @@ def delete_user_data(user: UserPrincipal, delete_devices: bool = True) -> Dict[s
         cur = conn.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))
         counts["conversations"] = cur.rowcount
         conn.execute("DELETE FROM incognito_conversations WHERE user_id = ?", (user_id,))
-        cur = conn.execute("DELETE FROM memories WHERE user_id = ?", (user_id,))
-        counts["memories"] = cur.rowcount
         conn.execute("DELETE FROM user_notifications WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM device_pairing_codes WHERE created_by_user_id = ?", (user_id,))
     # Knowledge deletion goes through the storage port, not raw SQL. It runs
     # after the transaction above because the adapter owns its own transaction.
-    counts["knowledge"] = get_knowledge_store().delete_for_user(user_id)
+    counts["memories"] = database.delete_memories_for_user(user_id)
+    counts["knowledge"] = knowledge_service.delete_user_data(user_id)
+    counts["agent_messages"] = mailbox_store.delete_for_user(user_id)
     return counts

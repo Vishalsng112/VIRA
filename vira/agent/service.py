@@ -29,7 +29,7 @@ from vira.tooling import ToolPermission
 from vira.sandbox import SandboxManager
 from vira.sandbox import SandboxPolicy
 from vira.tooling.servers.workspace.sandbox import SandboxTool
-from vira.knowledge import events as knowledge_events
+from vira.knowledge.event_bridge import KnowledgeEventBridge
 from vira.auth import database
 from vira.mcp import store as mcp_store
 
@@ -88,13 +88,13 @@ class AgentService(ServiceComponent):
         # MCP connections (managed by the registry)
         self._mcp_connections = []
         self._mcp_by_name = {}
+        self.knowledge_event_bridge = None
 
     # ---- Component lifecycle ----
     async def start(self, ctx):
         ctx.services.provide("agent.control", self, owner=ctx.component_id)
         ctx.services.provide("agent.runtime", self, owner=ctx.component_id)
         try:
-            knowledge_events.set_event_bus(self._event_bus)
             if self._tool_service is not None:
                 self.tool_registry = self._tool_service.registry
                 self.tool_executor = self._tool_service
@@ -327,7 +327,10 @@ class AgentService(ServiceComponent):
                 or self._config_manager.get("workspace.root")
                 or os.getcwd()
             )
-            available_definitions = load_definitions(workspace=str(workspace))
+            profiles_dir = self._config_manager.get("agent_policy.profiles_dir")
+            available_definitions = load_definitions(
+                extra_dirs=[profiles_dir] if profiles_dir else [],
+                workspace=str(workspace))
             load_persisted = bool(
                 self._config_manager.get("agent_policy.load_persisted_agents",
                                          False))
@@ -432,6 +435,12 @@ class AgentService(ServiceComponent):
                     notification_config=self._config_manager.get("notifications", {}) or {},
                 )
                 await self.proactive_scheduler.start()
+            knowledge_cfg = self._config_manager.get("knowledge", {}) or {}
+            self.knowledge_event_bridge = KnowledgeEventBridge(
+                self._event_bus,
+                poll_interval=float(knowledge_cfg.get(
+                    "event_poll_seconds", 1.0)))
+            await self.knowledge_event_bridge.start()
             self._running = True
             await super().start(ctx)
             logger.info("Agent service started")
@@ -450,8 +459,10 @@ class AgentService(ServiceComponent):
             or self._config_manager.get("workspace.root")
             or os.getcwd()
         )
-        await self._register_profiles(
-            load_definitions(workspace=str(workspace)))
+        profiles_dir = self._config_manager.get("agent_policy.profiles_dir")
+        await self._register_profiles(load_definitions(
+            extra_dirs=[profiles_dir] if profiles_dir else [],
+            workspace=str(workspace)))
 
     async def reload_agent(self, agent_id: str) -> bool:
         """Reload one persisted definition through the supervised agent plane.
@@ -493,34 +504,50 @@ class AgentService(ServiceComponent):
             agent.version = record["version"]
         return agent
 
+    def _profile_config(self, definition, agent_id: str) -> Dict[str, Any]:
+        config = {
+            "name": definition.name,
+            "description": definition.description,
+            "system_prompt": definition.prompt,
+            "agent_id": agent_id,
+            "profile_name": definition.name,
+            "role": "profile",
+            "capability_name": f"chat.{definition.name}",
+            "policy": definition.policy,
+            "model": definition.model,
+            "max_steps": definition.max_steps,
+            "learn_lessons": True,
+            "delegation": True,
+            "background_subagents": True,
+        }
+        if definition.temperature is not None:
+            config["temperature"] = definition.temperature
+        config.update(profile_expose_config(definition))
+        return config
+
     async def _register_profiles(self, definitions: dict) -> None:
-        """Register primary markdown profiles as selectable chat agents."""
-        existing = {agent.agent_id for agent in
-                    self.registry._agent_instances.values()}
-        existing_names = {agent.name for agent in
-                          self.registry._agent_instances.values()}
-        for name, definition in selectable_profiles(definitions).items():
+        """Create, update and remove primary markdown profiles live."""
+        instances = self.registry._agent_instances.values()
+        existing = {agent.agent_id for agent in instances}
+        existing_names = {agent.name for agent in instances}
+        existing_profiles = {
+            agent.agent_id: agent for agent in instances
+            if getattr(agent, "profile_name", None)}
+        selected = selectable_profiles(definitions)
+        for name, definition in selected.items():
             agent_id = f"profile:{name}"
-            if agent_id in existing or definition.name in existing_names:
-                continue
-            config = {
-                "name": definition.name,
-                "description": definition.description,
-                "system_prompt": definition.prompt,
-                "agent_id": agent_id,
-                "profile_name": definition.name,
-                "role": "profile",
-                "policy": definition.policy,
-                "model": definition.model,
-                "max_steps": definition.max_steps,
-                "learn_lessons": True,
-                "delegation": True,
-                "background_subagents": True,
-            }
-            if definition.temperature is not None:
-                config["temperature"] = definition.temperature
-            config.update(profile_expose_config(definition))
+            config = self._profile_config(definition, agent_id)
             try:
+                if agent_id in existing_profiles:
+                    agent = ConversationalAgent(self.runtime, config)
+                    agent.profile_name = definition.name
+                    if self.plane is not None:
+                        await self.plane.update_agent(agent_id, agent)
+                    existing_profiles.pop(agent_id, None)
+                    logger.info("Profile agent refreshed: {} ({})", definition.name, agent_id)
+                    continue
+                if agent_id in existing or definition.name in existing_names:
+                    continue
                 agent = ConversationalAgent(self.runtime, config)
                 agent.profile_name = definition.name
                 await self.registry.register(agent)
@@ -528,6 +555,13 @@ class AgentService(ServiceComponent):
                 logger.info("Profile agent loaded: {} ({})", definition.name, agent_id)
             except Exception as exc:
                 logger.error("Failed to load profile agent {}: {}", name, exc)
+
+        for agent_id in list(existing_profiles):
+            try:
+                await self.unregister(agent_id)
+                logger.info("Profile agent removed: {}", agent_id)
+            except Exception as exc:
+                logger.warning("Failed to remove stale profile {}: {}", agent_id, exc)
 
         default_name = str(
             self._config_manager.get("agent_policy.default_agent", "chatbot"))
@@ -604,6 +638,11 @@ class AgentService(ServiceComponent):
         mailbox = getattr(self, "agent_mailbox", None)
         if mailbox is not None:
             await mailbox.stop()
+
+        bridge = getattr(self, "knowledge_event_bridge", None)
+        if bridge is not None:
+            await bridge.stop()
+            self.knowledge_event_bridge = None
 
         if self.proactive_scheduler:
             await self.proactive_scheduler.stop()

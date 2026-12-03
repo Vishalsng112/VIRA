@@ -20,7 +20,7 @@ Supporting pieces:
 | Tool policy + discovery | `vira/agent/toolbox.py` | allow/deny/pinned globs, local **and** qualified MCP tools, catalog selection, correct permission action and side-effect metadata per tool |
 | Shared result types | `vira/agent/loop_result.py` | `LoopResult`, `Step` and tool-result text extraction used by the native loop and lesson learning |
 | Sub-agents | `vira/agent/definitions/*.md` | One markdown file per specialist: `mode`, `steps`, `tools`, `permissions`, `hidden`, model and prompt. Delegation runs a fresh context |
-| Self-improvement | `vira/agent/lessons.py` | Failed/recovered tool calls become per-user `lesson` memories, recalled into the next prompt. No extra LLM call |
+| Self-improvement | `vira/agent/lessons.py` | Failed/recovered tool calls become per-user `procedure` knowledge in the stable agent-role scope, recalled into the next prompt. No extra LLM call |
 
 ## Why the engine is native
 
@@ -185,6 +185,21 @@ no-target chat profile. Profile prompts, models, policy, visibility and steps
 refresh at the start of each run; new profile files appear when the chat picker
 reloads `/api/v1/chat/agents` (no restart).
 
+Administrators can manage custom profiles from the Agents console **Catalog**
+tab or through:
+
+```text
+GET    /api/v1/agents/catalog
+POST   /api/v1/agents/profiles
+DELETE /api/v1/agents/profiles/{name}
+```
+
+Custom files are written under `agent_policy.profiles_dir`
+(default `~/.config/vira/agents`). Built-in profiles are read-only in the UI but
+can be duplicated as templates. Saving or deleting a profile triggers live
+reconciliation: new/changed primary profiles are added or hot-swapped, stale
+profiles are unregistered, and subagent definitions refresh on the next run.
+
 ## System prompt
 
 `vira/agent/prompt.py` keeps the system message short and stable: the agent's
@@ -234,15 +249,25 @@ The API includes `agent_id` in the event and validates it; without a target,
 only the default `ChatAgent` answers. This prevents duplicate replies when
 several chat agents are registered.
 
-## Shipped agent
+## Shipped agent catalog
 
-| Agent | Selection | Purpose |
+| Agent / profile | Selection | Purpose |
 |---|---|---|
 | `ChatAgent` | default, `agent_id: chatbot` | general assistant |
+| `CuratorAgent` | `agent_id: curator`, schedule/run explicitly | deterministic consolidation, contradiction resolution and promotion |
+| `researcher` | `profile:researcher`, also delegable | web/RAG research with citations |
+| `coder` | `profile:coder`, also delegable | inspect, edit, run and test code |
+| `analyst` | `profile:analyst` | structured data and database analysis |
+| `writer` | `profile:writer` | drafting, rewriting and summaries |
+| `assistant` | `profile:assistant` | personal planning, notes and device context |
 
-Everything else is an extension point: create a `BaseAgent`/`LLMAgent`/
-`ConversationalAgent` subclass and register it in `config.yaml`. Tool access is
-decided by the agent's `policy`; `expose` only controls what is visible.
+Reusable subagents live in `vira/agent/definitions/`: `explorer`, `reviewer`,
+`tester`, `summarizer`, `critic` and `planner`.
+
+Profiles are markdown definitions using the same native loop, not separate
+agent classes. Tool access is decided by the profile's `policy`; `expose` only
+controls what is visible. Add your own by extending `BaseAgent`/`LLMAgent`/
+`ConversationalAgent` or dropping a markdown file into the agent directories.
 
 ### Workspaces and host tools
 
@@ -298,7 +323,9 @@ notification. Depth defaults to 1, so children cannot fan out further.
 | `agent_inbox` / `ack_message` | Inspect and acknowledge durable messages |
 
 See [Agent messaging](agent-messaging.md) for targeting, broadcast,
-request/reply and delivery guarantees.
+request/reply and delivery guarantees, and
+[Memory, knowledge and context](memory-model.md) for the boundary between
+working context, episodic memory and scoped knowledge.
 
 ## Rules
 
@@ -346,6 +373,13 @@ Tuning for small contexts: lower `max_prompt_chars`, `max_tool_chars`,
 | `questions` | `true` | Expose the interactive `question` tool |
 | `question_timeout_seconds` | `300` | How long a question waits |
 | `old_tool_chars` | `600` | Size older tool results shrink to before turns are dropped |
+| `context_assembly` | `true` | Retrieve memories/knowledge into the system prompt |
+| `context_max_chars` | `3200` | Hard cap for the retrieved context block |
+| `context_memory_limit` | `6` | Episodic memories retrieved per run |
+| `context_knowledge_limit` | `6` | Knowledge items retrieved per run |
+| `context_include_global` | `true` | Include curated global knowledge |
+| `context_include_system` | `false` | Include server-scoped system knowledge |
+| `context_system_id` | `knowledge.system_id` | Server id for system knowledge |
 | `instructions` | `[]` | Extra instruction files added to the system prompt |
 
 Agents require a provider that supports native tool calling. If a local model

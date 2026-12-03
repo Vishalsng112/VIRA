@@ -3,8 +3,10 @@
 VIRA can run any registered agent on a schedule, not only when you send a chat
 message. Schedules are opt-in, user-scoped and durable across restarts.
 
-VIRA ships one agent, `ChatAgent` (`agent_id: chatbot`). Custom agents registered
-in `config.yaml` can be scheduled through the same API.
+VIRA ships `ChatAgent` (`agent_id: chatbot`) plus a deterministic
+`CuratorAgent` (`agent_id: curator`) and selectable profiles such as
+`researcher`, `coder`, `analyst`, `writer` and `assistant`. Any registered agent
+can be scheduled through the same API.
 
 ## Where results appear
 

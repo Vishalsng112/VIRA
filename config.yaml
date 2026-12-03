@@ -432,6 +432,18 @@ knowledge:
   backend: sql        # sql | memory
   cache: memory       # memory | none
   cache_ttl_seconds: 30
+  # Stable identity for this server's system-scoped self-knowledge.
+  system_id: vira
+  # Consolidation thresholds for promoting scoped knowledge to global.
+  promotion_min_confidence: 0.7
+  promotion_min_confirmations: 2
+  promotion_scan_limit: 500
+  event_poll_seconds: 1.0
+  # hash (no external model) | ollama
+  embedding_provider: hash
+  embedding_model: hashed-256
+  embedding_base_url: ""
+  embedding_timeout_seconds: 30
 
 # ---------------------------------------------------------------------------
 # Local and MCP tools
@@ -510,6 +522,13 @@ agents:
       keep_recent_tokens: 1200
       max_summary_tokens: 512
       # compaction_model: "qwen3.5:9b"
+      context_assembly: true
+      context_max_chars: 3200
+      context_memory_limit: 6
+      context_knowledge_limit: 6
+      context_include_global: true
+      context_include_system: false
+      # context_system_id: vira
       todos: true
       skills: true
       # skills_dirs: ["~/.vira/skills"]
@@ -537,6 +556,13 @@ agents:
         pinned: ["workspace.sandbox"]
       # definitions_dir: "~/.vira/agents"
 
+  # Deterministic background steward. Schedule it, or run it by agent_id.
+  - name: Curator
+    module: vira.agent.Agents.curator_agent
+    class: CuratorAgent
+    agent_id: curator
+    enabled: true
+
 agent_policy:
   # When true, durable definitions from the API/dashboard are loaded at boot and
   # take precedence over a config.yaml agent with the same agent_id or
@@ -546,6 +572,8 @@ agent_policy:
   # Primary chat profile used when a request names no agent. A markdown profile
   # can be selected here by name; "chatbot" is the built-in assistant.
   default_agent: chatbot
+  # Where the console writes custom markdown profiles.
+  profiles_dir: "~/.config/vira/agents"
   allowed_modules:
     - "vira.agent"
     - "vira.modules"

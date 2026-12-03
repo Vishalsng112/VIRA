@@ -80,14 +80,19 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
     name = "ollama"
 
     def __init__(self, model: str = "nomic-embed-text",
-                 base_url: str = "http://localhost:11434"):
+                 base_url: str = "http://localhost:11434",
+                 timeout: float = 30.0):
         self.model = model
         self.base_url = base_url.rstrip("/")
+        self.timeout = max(1.0, float(timeout))
+        self.last_error: Optional[str] = None
+        self.fallback_count = 0
+        self.last_fallback_at: Optional[str] = None
 
     async def embed(self, text: str) -> List[float]:
         try:
             async with aiohttp.ClientSession(
-                timeout=aiohttp.ClientTimeout(total=30)
+                timeout=aiohttp.ClientTimeout(total=self.timeout)
             ) as session:
                 async with session.post(
                     f"{self.base_url}/api/embeddings",
@@ -100,6 +105,10 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
                     if isinstance(vector, list) and vector:
                         return [float(value) for value in vector]
         except Exception as exc:
+            from datetime import datetime, timezone
+            self.last_error = str(exc)
+            self.fallback_count += 1
+            self.last_fallback_at = datetime.now(timezone.utc).isoformat()
             logger.warning("Ollama embedding failed; falling back to hashed: {}", exc)
         return embed(text)
 
@@ -107,19 +116,99 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
 _provider: Optional[EmbeddingProvider] = None
 
 
-def get_embedding_provider() -> EmbeddingProvider:
+def configure_embedding_provider(
+    kind: Optional[str] = None,
+    model: Optional[str] = None,
+    base_url: Optional[str] = None,
+    timeout: Optional[float] = None,
+) -> EmbeddingProvider:
+    """Configure the process-wide embedding provider.
+
+    Config wins over environment; environment is kept as a deployment fallback.
+    """
     global _provider
-    if _provider is not None:
-        return _provider
-    kind = os.environ.get("VIRA_EMBEDDING_PROVIDER", "hash").lower()
-    if kind == "ollama":
+    selected = str(
+        kind or os.environ.get("VIRA_EMBEDDING_PROVIDER", "hash")
+    ).strip().lower()
+    if selected == "ollama":
         _provider = OllamaEmbeddingProvider(
-            model=os.environ.get("VIRA_EMBEDDING_MODEL", "nomic-embed-text"),
-            base_url=os.environ.get("VIRA_OLLAMA_URL", "http://localhost:11434"),
+            model=model or os.environ.get(
+                "VIRA_EMBEDDING_MODEL", "nomic-embed-text"),
+            base_url=base_url or os.environ.get(
+                "VIRA_OLLAMA_URL", "http://localhost:11434"),
+            timeout=float(timeout or 30.0),
         )
     else:
         _provider = HashedEmbeddingProvider()
     return _provider
+
+
+def configure_from_mapping(config: Optional[dict]) -> EmbeddingProvider:
+    config = config or {}
+    return configure_embedding_provider(
+        kind=config.get("embedding_provider"),
+        model=config.get("embedding_model"),
+        base_url=config.get("embedding_base_url"),
+        timeout=config.get("embedding_timeout_seconds"),
+    )
+
+
+def get_embedding_provider() -> EmbeddingProvider:
+    global _provider
+    if _provider is not None:
+        return _provider
+    return configure_embedding_provider()
+
+
+def reset_embedding_provider() -> None:
+    global _provider
+    _provider = None
+
+
+def embedding_status() -> dict:
+    provider = get_embedding_provider()
+    status = {
+        "provider": provider.name,
+        "model": provider.model,
+        "dimensions": 256 if isinstance(provider, HashedEmbeddingProvider) else None,
+        "fallback": False,
+        "last_error": None,
+        "fallback_count": 0,
+        "last_fallback_at": None,
+    }
+    if isinstance(provider, OllamaEmbeddingProvider):
+        status.update({
+            "base_url": provider.base_url,
+            "timeout_seconds": provider.timeout,
+            "fallback": bool(provider.fallback_count),
+            "last_error": provider.last_error,
+            "fallback_count": provider.fallback_count,
+            "last_fallback_at": provider.last_fallback_at,
+        })
+    return status
+
+
+async def embedding_health(sample: str = "retrieval health check") -> dict:
+    import time
+    provider = get_embedding_provider()
+    started = time.perf_counter()
+    ok = False
+    error = None
+    dimensions = None
+    try:
+        vector = await provider.embed(sample)
+        dimensions = len(vector)
+        ok = bool(vector)
+    except Exception as exc:
+        error = str(exc)
+    status = embedding_status()
+    status.update({
+        "ok": ok,
+        "dimensions": dimensions,
+        "latency_ms": round((time.perf_counter() - started) * 1000, 3),
+        "error": error,
+    })
+    return status
 
 
 def cosine_any(a: Sequence[float], b: Sequence[float]) -> float:

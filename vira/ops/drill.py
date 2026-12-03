@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional
 
 from vira.auth import database
 from vira.ops import backup as backup_ops
+from vira.ops.embedding_backup import audit_connection
 
 RPO_TARGET_HOURS = 24
 
@@ -88,6 +89,7 @@ def run_drill(backup_dir: Optional[str] = None,
             integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
             counts = _table_counts(conn)
             restored_version = _schema_version(conn)
+            embedding_audit = audit_connection(conn)
         finally:
             conn.close()
     restore_seconds = round(time.perf_counter() - restore_started, 3)
@@ -104,7 +106,8 @@ def run_drill(backup_dir: Optional[str] = None,
     # mismatches are reported but do not fail the drill. Missing tables and a
     # failed integrity check are hard failures.
     schema_match = restored_version == live_version
-    ok = integrity == "ok" and not missing and schema_match
+    embedding_ok = bool(embedding_audit.get("ok"))
+    ok = integrity == "ok" and not missing and schema_match and embedding_ok
 
     return {
         "ok": ok,
@@ -123,6 +126,8 @@ def run_drill(backup_dir: Optional[str] = None,
         "rto_seconds": restore_seconds,
         "missing_tables": missing,
         "row_mismatch_tables": mismatched,
+        "embedding_audit": embedding_audit,
+        "embedding_ok": embedding_ok,
         "checked_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -150,6 +155,11 @@ def render_markdown(report: Dict[str, Any]) -> str:
         f"- Tables/rows restored: {report.get('tables')} / {report.get('rows')}",
         f"- Missing tables: {report.get('missing_tables') or 'none'}",
         f"- Row-count mismatches: {report.get('row_mismatch_tables') or 'none'}",
+        f"- Embedding index: {'healthy' if report.get('embedding_ok') else 'CHECK REQUIRED'}",
+        f"- Memory vectors: {report.get('embedding_audit', {}).get('memory_vectors', 0)} "
+        f"({report.get('embedding_audit', {}).get('memory_bad_vectors', 0)} bad)",
+        f"- Knowledge chunks: {report.get('embedding_audit', {}).get('knowledge_chunks', 0)} "
+        f"({report.get('embedding_audit', {}).get('knowledge_bad_vectors', 0)} bad)",
         "",
         "## Recovery objectives",
         "",

@@ -22,6 +22,10 @@ from typing import Any, Dict, List, Optional
 from loguru import logger
 
 from vira.agent.base import BaseAgent, TaskRequest, TaskResult
+from vira.agent.context_assembler import (
+    ContextAssembler,
+    ContextAssemblyConfig,
+)
 from vira.agent.definitions import (
     AgentDefinition,
     definitions_version,
@@ -73,6 +77,8 @@ class LLMAgent(BaseAgent):
         self.temperature = float(merged.get("temperature", 0.7))
         self.max_tokens = int(merged.get("max_tokens", 1024))
 
+        self.context_config = ContextAssemblyConfig.from_config(merged)
+        self.context_assembler = ContextAssembler(self.context_config)
         self.tool_policy = ToolPolicy.from_config(merged)
         self._toolbox = Toolbox(runtime, self.tool_policy)
         self.pinned_tools = self._toolbox.pinned
@@ -193,6 +199,19 @@ class LLMAgent(BaseAgent):
             self._toolbox = Toolbox(self.runtime, self.tool_policy)
 
     # ------------------------------------------------------------------ prompt
+    async def _assemble_context(self, request: TaskRequest, query: str,
+                                agent_role: Optional[str]) -> str:
+        if self.runtime is None or not self.context_config.enabled:
+            return ""
+        return await self.context_assembler.assemble(
+            self.runtime, self.agent_id,
+            query=query,
+            user_id=request.user_id,
+            agent_role=agent_role,
+            conversation_id=request.conversation_id,
+            organization_id=request.organization_id,
+        )
+
     def _delegable(self) -> Dict[str, AgentDefinition]:
         """Sub-agents that may be launched from this agent."""
         return {
@@ -366,8 +385,13 @@ class LLMAgent(BaseAgent):
         emit = on_event or self._progress
         child_run_id = run_id if run_id is not None else request.run_id
 
+        context_text = await self._assemble_context(
+            request, task, definition.name)
+        system_prompt = definition.prompt
+        if context_text:
+            system_prompt += "\n\n" + context_text
         loop = NativeLoop(
-            self.runtime, self.agent_id, definition.prompt, selected,
+            self.runtime, self.agent_id, system_prompt, selected,
             NativeLoopConfig(
                 max_steps=definition.max_steps,
                 max_tool_chars=self.native_config.max_tool_chars,
@@ -435,13 +459,15 @@ class LLMAgent(BaseAgent):
 
     def _make_native_loop(self, message: str, request: TaskRequest,
                           history: List[Dict[str, Any]],
-                          lessons: List[str]) -> NativeLoop:
+                          lessons: List[str], *, context_text: str = "") -> NativeLoop:
         selected = self._toolbox.select(message, limit=10)
         extra_tools, extra_specs = self._framework_tools(request)
+        system_prompt = self.build_native_prompt(message, selected)
+        if context_text:
+            system_prompt += "\n\n" + context_text
 
         return NativeLoop(
-            self.runtime, self.agent_id,
-            self.build_native_prompt(message, selected), selected,
+            self.runtime, self.agent_id, system_prompt, selected,
             self.native_config,
             model=self.model, temperature=self.temperature,
             max_tokens=self.max_tokens,
@@ -453,9 +479,10 @@ class LLMAgent(BaseAgent):
 
     async def _run_engine(self, message: str, request: TaskRequest,
                           history: List[Dict[str, Any]],
-                          lessons: List[str]) -> LoopResult:
+                          lessons: List[str], *, context_text: str = "") -> LoopResult:
         """Run the native tool-calling engine."""
-        loop = self._make_native_loop(message, request, history, lessons)
+        loop = self._make_native_loop(
+            message, request, history, lessons, context_text=context_text)
         return await loop.run(
             message, history, lessons, request.user_id, request.device_id,
             request.organization_id, run_id=request.run_id,
@@ -473,8 +500,11 @@ class LLMAgent(BaseAgent):
         self._refresh_capabilities()
         history = request.history or []
         lessons = await self.lessons.recall(request.user_id, message)
+        context_text = await self._assemble_context(
+            request, message, self.role or self.profile_name or self.name)
 
-        result = await self._run_engine(message, request, history, lessons)
+        result = await self._run_engine(
+            message, request, history, lessons, context_text=context_text)
 
         text = (result.text or "").strip()
         if not text:

@@ -1,9 +1,11 @@
-"""Self-improvement: turn mistakes the loop made into lessons the next run sees.
+"""Self-improvement: turn mistakes the loop made into reusable procedures.
 
-No extra LLM call is needed (cheap for local models): lessons are derived
-from the run trace.  Most valuable is the "recovery" lesson - a tool call that
-failed and was later fixed - because it records exactly which params work.
-Lessons are stored per user through the normal memory API (memory_type="lesson").
+No extra LLM call is needed (cheap for local models): lessons are derived from
+the run trace. Most valuable is the "recovery" lesson - a tool call that failed
+and was later fixed - because it records exactly which params work.
+
+Lessons are stored as ``procedure`` knowledge in the stable agent-role scope,
+so they survive runtime agent-id changes and remain isolated per user and role.
 """
 from typing import Any, Dict, List, Optional
 
@@ -16,7 +18,8 @@ except ImportError:
     import logging
     logger = logging.getLogger(__name__)
 
-LESSON_TYPE = "lesson"
+LESSON_KIND = "procedure"
+LESSON_SCOPE = "agent"
 
 
 def _brief(params: Dict[str, Any]) -> str:
@@ -45,8 +48,6 @@ def derive_lessons(user_message: str, result: LoopResult, max_lessons: int = 3) 
 
 class LessonStore:
     def __init__(self, agent, enabled: bool = True, recall_limit: int = 3):
-        # Keep the agent, not a copied id: the orchestrator may assign the
-        # runtime identity after construction.
         self._agent = agent
         self.runtime = agent.runtime
         self.enabled, self.recall_limit = enabled, recall_limit
@@ -55,16 +56,28 @@ class LessonStore:
     def agent_id(self) -> str:
         return self._agent.agent_id
 
+    @property
+    def agent_role(self) -> str:
+        return str(getattr(self._agent, "role", None)
+                   or getattr(self._agent, "profile_name", None)
+                   or getattr(self._agent, "name", "agent"))
+
     async def recall(self, user_id: Optional[int], query: str) -> List[str]:
         if not self.enabled or user_id is None:
             return []
         try:
-            items = await self.runtime.memory_operation(
-                self.agent_id, "retrieve", query=query, user_id=user_id,
-                memory_type=LESSON_TYPE, limit=self.recall_limit,
+            items = await self.runtime.knowledge_search(
+                self.agent_id,
+                query,
+                user_id=user_id,
+                agent_role=self.agent_role,
+                scopes=[LESSON_SCOPE],
+                kinds=[LESSON_KIND],
+                limit=self.recall_limit,
             )
-            return [getattr(i, "content", str(i)) for i in (items or [])][: self.recall_limit]
-        except Exception as exc:  # memory must never break a chat turn
+            return [str(item.get("content") or "") for item in (items or [])
+                    if item.get("content")][: self.recall_limit]
+        except Exception as exc:  # knowledge must never break a chat turn
             logger.debug(f"lesson recall skipped: {exc}")
             return []
 
@@ -78,10 +91,16 @@ class LessonStore:
             if any(lesson[:60] == k[:60] for k in known):
                 continue  # already learned
             try:
-                await self.runtime.memory_operation(
-                    self.agent_id, "store", content=lesson, user_id=user_id,
-                    conversation_id=conversation_id, memory_type=LESSON_TYPE,
-                    metadata={"type": "agent_lesson", "stopped": result.stopped}, importance=0.6,
+                await self.runtime.knowledge_write(
+                    self.agent_id, lesson,
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                    agent_role=self.agent_role,
+                    scope=LESSON_SCOPE,
+                    kind=LESSON_KIND,
+                    metadata={"type": "agent_lesson", "stopped": result.stopped},
+                    confidence=0.6,
+                    importance=0.6,
                 )
                 stored += 1
             except Exception as exc:

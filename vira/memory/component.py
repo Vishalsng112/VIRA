@@ -53,6 +53,15 @@ class MemoryService(ServiceComponent):
                 "memory_id": memory_id, "user_id": kwargs.get("user_id")})
         return deleted
 
+    async def export(self, user_id: int, limit: int = 10000) -> List[Any]:
+        return await self.manager.export(user_id, limit=limit)
+
+    async def delete_all(self, user_id: int) -> int:
+        count = await self.manager.delete_all(user_id)
+        await self._emit("memory.deleted_all", {
+            "user_id": user_id, "count": count})
+        return count
+
     async def compact(self, **kwargs) -> int:
         count = await self.manager.compact(**kwargs)
         await self._emit("memory.compacted", {

@@ -25,6 +25,7 @@ WRITABLE_SCOPES: Tuple[str, ...] = (
     Scope.PERSONAL.value,
     Scope.AGENT.value,
     Scope.ORG.value,
+    Scope.SYSTEM.value,
 )
 
 # More specific scopes win when merging equally relevant results.
@@ -33,6 +34,7 @@ SCOPE_PRECEDENCE = {
     Scope.PERSONAL.value: 0.97,
     Scope.AGENT.value: 0.94,
     Scope.ORG.value: 0.91,
+    Scope.SYSTEM.value: 0.90,
     Scope.GLOBAL.value: 0.88,
 }
 
@@ -41,6 +43,7 @@ READ_SCOPE_WEIGHT = {
     Scope.ORG.value: 0.98,
     Scope.AGENT.value: 0.96,
     Scope.PERSONAL.value: 0.94,
+    Scope.SYSTEM.value: 0.93,
     Scope.CONVERSATION.value: 0.92,
 }
 
@@ -59,7 +62,10 @@ def promote_action(scope: str) -> str:
 
 def default_read_scopes(user_id: Optional[int], agent_role: Optional[str],
                         conversation_id: Optional[str],
-                        organization_id: Optional[str]) -> List[Tuple[str, Optional[str]]]:
+                        organization_id: Optional[str],
+                        *, include_system: bool = False,
+                        system_id: Optional[str] = None
+                        ) -> List[Tuple[str, Optional[str]]]:
     """Return ``(scope, scope_id)`` pairs a caller may read by default.
 
     ``global`` is always readable.  Even without an agent role or
@@ -74,6 +80,8 @@ def default_read_scopes(user_id: Optional[int], agent_role: Optional[str],
         pairs.append((Scope.AGENT.value, agent_role))
     if organization_id:
         pairs.append((Scope.ORG.value, organization_id))
+    if include_system and system_id:
+        pairs.append((Scope.SYSTEM.value, system_id))
     pairs.append((Scope.GLOBAL.value, None))
     return pairs
 
@@ -112,7 +120,9 @@ def validate_scopes(scopes: Iterable[str]) -> List[str]:
 
 def scope_pairs(scopes: Iterable[str], user_id: Optional[int],
                 agent_role: Optional[str], conversation_id: Optional[str],
-                organization_id: Optional[str]) -> List[Tuple[str, Optional[str]]]:
+                organization_id: Optional[str],
+                system_id: Optional[str] = None
+                ) -> List[Tuple[str, Optional[str]]]:
     """Resolve scope names into ``(scope, scope_id)`` filters.
 
     Missing identifiers drop the scope instead of widening access.
@@ -127,6 +137,8 @@ def scope_pairs(scopes: Iterable[str], user_id: Optional[int],
             pairs.append((scope, agent_role))
         elif scope == Scope.ORG.value and organization_id:
             pairs.append((scope, organization_id))
+        elif scope == Scope.SYSTEM.value and system_id:
+            pairs.append((scope, system_id))
         elif scope == Scope.GLOBAL.value:
             pairs.append((scope, None))
     return pairs

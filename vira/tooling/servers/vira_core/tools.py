@@ -195,6 +195,7 @@ class ViraKnowledgeSearchTool(BaseTool):
                 organization_id=context.organization_id,
                 scopes=params.scopes,
                 limit=params.limit,
+                kinds=params.kinds,
             )
         except Exception as exc:  # noqa: BLE001 - tool boundary
             raise ToolError("knowledge_search_failed", str(exc)) from exc

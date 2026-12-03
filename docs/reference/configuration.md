@@ -23,12 +23,13 @@ file's inline comments.
 | `agent_scheduler` | Proactive schedule tick, concurrency, locks, timeout and quiet-hours defaults |
 | `notifications` | In-app notification delivery and optional webhook provider |
 | `metrics` | Enablement and retention |
+| `knowledge` | Backend/cache selection, server-scoped ID and promotion thresholds |
 | `sensors` | Per-sensor enablement and polling settings |
 | `llm` | Default model and provider/model catalogue |
 | `agents` | Enabled agents and their settings |
 | `mcp_server` | MCP server command and permissions |
 | `database_mcp` | Built-in read-only database MCP server |
-| `agent_policy` | Persisted-agent loading, allowed modules and the default chat profile |
+| `agent_policy` | Persisted-agent loading, allowed modules, default chat profile and custom profiles directory |
 
 ## Environment overrides
 

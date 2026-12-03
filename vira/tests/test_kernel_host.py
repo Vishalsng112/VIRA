@@ -178,7 +178,9 @@ class KernelHostTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(await orchestrator.registry.unregister("echo-agent"))
         self.assertNotIn("agent.echo-agent", self.host.supervisor.states())
-        self.assertEqual(await orchestrator.registry.list_agents(), [])
+        self.assertNotIn(
+            "echo-agent",
+            [item.agent_id for item in await orchestrator.registry.list_agents()])
         self.assertTrue(agent.stopped)
         self.assertTrue(replacement.stopped)
         await self.host.event_bus.unsubscribe(subscription)

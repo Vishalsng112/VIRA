@@ -519,6 +519,8 @@ CREATE TABLE IF NOT EXISTS agent_messages (
     reply_to TEXT,
     target_agent_ids TEXT NOT NULL DEFAULT '[]',
     broadcast INTEGER NOT NULL DEFAULT 0,
+    actor_user_id INTEGER,
+    device_id TEXT,
     created_at TEXT NOT NULL,
     expires_at TEXT
 );
@@ -827,7 +829,7 @@ CREATE TABLE IF NOT EXISTS knowledge_items (
     id TEXT PRIMARY KEY,
     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
     organization_id TEXT,
-    scope TEXT NOT NULL CHECK (scope IN ('conversation', 'personal', 'agent', 'org', 'global')),
+    scope TEXT NOT NULL CHECK (scope IN ('conversation', 'personal', 'agent', 'org', 'system', 'global')),
     scope_id TEXT,
     agent_role TEXT,
     kind TEXT NOT NULL DEFAULT 'fact',
@@ -846,9 +848,17 @@ CREATE TABLE IF NOT EXISTS knowledge_items (
     valid_until TEXT,
     expires_at TEXT,
     content_hash TEXT NOT NULL,
+    use_count INTEGER NOT NULL DEFAULT 0,
+    last_used_at TEXT,
+    feedback TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+ALTER TABLE knowledge_items ADD COLUMN IF NOT EXISTS use_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE knowledge_items ADD COLUMN IF NOT EXISTS last_used_at TEXT;
+ALTER TABLE knowledge_items ADD COLUMN IF NOT EXISTS feedback TEXT;
+ALTER TABLE knowledge_items DROP CONSTRAINT IF EXISTS knowledge_items_scope_check;
+ALTER TABLE knowledge_items ADD CONSTRAINT knowledge_items_scope_check CHECK (scope IN ('conversation', 'personal', 'agent', 'org', 'system', 'global'));
 CREATE INDEX IF NOT EXISTS idx_knowledge_scope ON knowledge_items(scope, scope_id, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_knowledge_user ON knowledge_items(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_knowledge_org ON knowledge_items(organization_id, updated_at);

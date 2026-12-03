@@ -159,6 +159,8 @@ class AccountDataTests(P1Base):
         auth_database_user = database.get_user_by_id(1)
         export = export_user(self.principal)
         self.assertEqual(export["user"]["username"], auth_database_user["username"])
+        self.assertIn("agent_messages", export)
+        self.assertIn("knowledge", export)
         self.assertTrue(export["devices"])
         self.assertTrue(export["devices"][0]["events"])
         counts = delete_user_data(self.principal, delete_devices=True)

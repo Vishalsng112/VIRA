@@ -19,6 +19,66 @@ All notable changes to VIRA are documented here. The format follows
 
 ### Added
 
+- Added a `system` knowledge scope for VIRA's server-scoped operational
+  self-model and an explicit memory-kind taxonomy (`preference`, `fact`,
+  `episode`, `lesson`, `task`, `summary`, `system`, plus compatibility values).
+  Documented the working/episodic/knowledge layers in
+  `docs/dev/architecture/memory-model.md`.
+- Agent lessons are now durable `procedure` knowledge in the stable
+  `agent`-role scope instead of runtime-agent-id memories. Knowledge
+  deduplication now includes the owning user for per-user agent knowledge.
+- Added bounded `ContextAssembler` retrieval for native agents: relevant
+  episodic memories and scoped knowledge are injected as untrusted context
+  before the run, with configurable character, memory and knowledge budgets.
+- Implemented knowledge consolidation/promotion: duplicate writes increment
+  confirmations, eligible personal/agent/org knowledge is promoted into
+  `global` or explicit `system` scope, and the worker job reports candidates,
+  promotions, skips and expirations.
+- Added admin knowledge routes for system-scoped read/write, consolidation runs
+  and the durable knowledge audit trail. Global and system promotion now
+  require the administrator role; system promotion requires `system_id`.
+- Defined retention/export/delete semantics by layer. Account export now
+  includes agent messages; account deletion removes user-owned memory,
+  knowledge and authored messages without touching global/system knowledge.
+  The retention worker expires memories and mailbox messages using configured
+  windows.
+- Improved retrieval quality: knowledge ranking now blends semantic/lexical
+  relevance with confidence, status, scope, importance, recency and usage.
+  Searches mark hits as used, and user-owned knowledge accepts useful/not-useful
+  and muted feedback. Memory ranking also includes access frequency.
+- Added contradiction resolution to consolidation. Claim-key groups and explicit
+  `conflicts_with` links compare confidence, confirmations, recency and
+  importance; lower-evidence items are deprecated with `superseded_by` and a
+  `knowledge.contradicted` audit event. Close calls are left for review.
+- Added an admin knowledge/memory/mailbox overview API and a Knowledge console
+  overview tab showing scope/status counts, most-used knowledge, contradictions,
+  memory usage, mailbox states and recent audit events.
+- The overview now receives live `knowledge.*` SSE events and refreshes on a
+  15-second polling fallback for worker-process consolidation. A durable
+  `KnowledgeEventBridge` tails the event table and forwards worker-produced
+  events to the API stream without replaying history.
+- Added the shipped agent catalog: deterministic `CuratorAgent` plus built-in
+  `researcher`, `coder`, `analyst`, `writer` and `assistant` profiles and
+  `explorer`, `reviewer`, `tester`, `summarizer`, `critic` and `planner`
+  subagents. Profiles now get unique `chat.<name>` capabilities and are
+  selectable through the existing chat picker.
+- Added the Agents console Catalog tab and admin profile management API for
+  inspecting built-ins/subagents and creating, editing, duplicating or deleting
+  custom markdown profiles with live reload.
+- Added configurable embedding providers (`hash`/`ollama`) with model, base URL
+  and timeout settings, plus admin retrieval-health reporting for provider,
+  dimensions, latency and fallback state. The Knowledge overview shows the
+  live retrieval-health card.
+- Added embedding inventory and safe reindex tooling. Admins can inspect vector
+  model/dimension groups, enqueue the deduplicated `embeddings.reindex` worker
+  job for memory/knowledge/all, and rebuild both indexes after changing the
+  embedding provider. The overview includes a reindex action.
+- Added embedding-index export/import and integrity auditing. The backup drill
+  now validates vector JSON, dimensions, missing/orphan rows and reports an
+  `embedding_ok` result; admins can run the same audit through the API.
+- Vector-index exports are encrypted with the VIRA master key by default;
+  imports auto-detect and decrypt them. `--no-encrypt` remains available for
+  local diagnostics only.
 - Durable agent-to-agent mailbox with targeted, fan-out and broadcast
   messaging, per-recipient delivery state, acknowledgements, request/reply and
   a cross-process pending-delivery poller. Messages are stored in

@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
 
 from vira.kernel import EventKind
+from vira.memory.types import MemoryType
 
 
 # Pydantic models
@@ -73,7 +74,7 @@ class MemoryCreateRequest(BaseModel):
     content: str
     agent_id: Optional[str] = None
     conversation_id: Optional[str] = None
-    memory_type: str = "long_term"
+    memory_type: MemoryType = MemoryType.LONG_TERM
     metadata: Dict[str, Any] = {}
     importance: float = 0.0
     expires_at: Optional[str] = None

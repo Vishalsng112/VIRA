@@ -47,7 +47,7 @@ actions still require a human decision.
 
 - VIRA Link on an Android phone with Usage Access;
 - focus sessions and local insight ledgers;
-- the `insight_coach` and `study_coach` specialists;
+- the `assistant` profile and `vira.insights` tool;
 - daily/weekly summaries from aggregate data.
 
 **Why it works:** the client aggregates locally and the server stores only the

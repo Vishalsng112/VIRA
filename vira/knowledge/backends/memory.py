@@ -62,6 +62,10 @@ class MemoryKnowledgeStore(BaseKnowledgeStore):
                 existing["importance"] = max(
                     float(existing.get("importance") or 0), item.importance)
                 existing["revision"] = int(existing.get("revision") or 1) + 1
+                metadata = dict(existing.get("metadata") or {})
+                metadata["confirmations"] = int(
+                    metadata.get("confirmations", 1)) + 1
+                existing["metadata"] = metadata
                 existing["updated_at"] = item.updated_at
                 existing["duplicate"] = True
                 self._cache.bump()
@@ -100,7 +104,8 @@ class MemoryKnowledgeStore(BaseKnowledgeStore):
         if not (query.text or "").strip():
             return []
         pairs = scope_pairs(query.scopes, query.user_id, query.agent_role,
-                            query.conversation_id, query.organization_id)
+                            query.conversation_id, query.organization_id,
+                            query.system_id)
         if not pairs:
             return []
         key = f"memory-search:{id(self)}:{self._cache.version()}:{query.text}:{query.limit}:{pairs}"
@@ -152,6 +157,34 @@ class MemoryKnowledgeStore(BaseKnowledgeStore):
     def get(self, item_id: str) -> Optional[Dict[str, Any]]:
         item = self._items.get(item_id)
         return dict(item) if item else None
+
+    def mark_used(self, item_ids: Sequence[str]) -> int:
+        now = _now()
+        count = 0
+        for item_id in item_ids or ():
+            item = self._items.get(str(item_id))
+            if item is None:
+                continue
+            item["use_count"] = int(item.get("use_count") or 0) + 1
+            item["last_used_at"] = now
+            count += 1
+        if count:
+            self._cache.bump()
+        return count
+
+    def record_feedback(self, item_id: str, user_id: int, *,
+                        useful: bool = True, muted: bool = False,
+                        note: Optional[str] = None) -> bool:
+        item = self._items.get(item_id)
+        if item is None or item.get("user_id") != user_id:
+            return False
+        item["feedback"] = "muted" if muted else (
+            "useful" if useful else "not_useful")
+        metadata = dict(item.get("metadata") or {})
+        metadata["feedback_note"] = (note or "")[:500]
+        item["metadata"] = metadata
+        self._cache.bump()
+        return True
 
     def list_items(self, *, user_id: Optional[int] = None,
                    organization_id: Optional[str] = None,

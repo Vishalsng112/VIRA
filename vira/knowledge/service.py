@@ -43,10 +43,13 @@ async def search(
     agent_id: Optional[str] = None,
     conversation_id: Optional[str] = None,
     organization_id: Optional[str] = None,
+    system_id: Optional[str] = None,
+    include_system: bool = False,
     scopes: Optional[Sequence[str]] = None,
     limit: int = 8,
     include_documents: bool = True,
     include_memories: bool = True,
+    kinds: Optional[Sequence[str]] = None,
     authorize=None,
 ) -> List[Dict[str, Any]]:
     """Merge knowledge, documents and memories into one ranked result list."""
@@ -55,7 +58,8 @@ async def search(
     limit = max(1, min(int(limit), 50))
     if scopes is None:
         scopes = policy.default_read_scopes(
-            user_id, agent_role, conversation_id, organization_id)
+            user_id, agent_role, conversation_id, organization_id,
+            include_system=include_system, system_id=system_id)
         scopes = [scope for scope, _ in scopes]
     scopes = policy.filter_authorized(policy.validate_scopes(scopes), authorize)
     if not scopes:
@@ -72,11 +76,18 @@ async def search(
             agent_role=agent_role,
             conversation_id=conversation_id,
             organization_id=organization_id,
+            system_id=system_id,
             limit=limit,
+            kinds=kinds,
         ))
         for item in knowledge:
             item["_origin"] = "knowledge"
             results.append(item)
+        if knowledge:
+            try:
+                store.mark_used([item["id"] for item in knowledge])
+            except Exception:
+                logger.debug("knowledge usage tracking failed", exc_info=True)
     except Exception:
         logger.exception("knowledge search failed")
 
@@ -150,6 +161,7 @@ async def list_items(
     agent_role: Optional[str] = None,
     conversation_id: Optional[str] = None,
     organization_id: Optional[str] = None,
+    system_id: Optional[str] = None,
     scope: Optional[str] = None,
     limit: int = 200,
     authorize=None,
@@ -175,6 +187,9 @@ async def list_items(
                 and item.get("agent_role") != agent_role):
             continue
         if item_scope == "org" and item.get("organization_id") != organization_id:
+            continue
+        if item_scope == "system" and (
+                not system_id or item.get("scope_id") != system_id):
             continue
         result.append(item)
     return result[:limit]
@@ -288,6 +303,7 @@ async def write(
     run_id: Optional[str] = None,
     conversation_id: Optional[str] = None,
     organization_id: Optional[str] = None,
+    system_id: Optional[str] = None,
     summary: Optional[str] = None,
     confidence: float = 0.5,
     importance: float = 0.0,
@@ -315,12 +331,14 @@ async def write(
         "personal": str(user_id) if user_id is not None else None,
         "agent": agent_role,
         "org": organization_id,
+        "system": system_id,
         "conversation": conversation_id,
     }.get(resolved)
     required = {
         "personal": user_id,
         "agent": agent_role,
         "org": organization_id,
+        "system": system_id,
         "conversation": conversation_id,
     }.get(resolved)
     if not required:
@@ -363,6 +381,7 @@ async def write(
 async def promote(item_id: str, *, target_scope: str = "global",
                   actor: Optional[str] = None,
                   organization_id: Optional[str] = None,
+                  system_id: Optional[str] = None,
                   force: bool = False) -> Dict[str, Any]:
     """Promote an item into a wider scope, gated by the default policy."""
     from .consolidation import default_promotion_policy
@@ -375,7 +394,8 @@ async def promote(item_id: str, *, target_scope: str = "global",
     if not decision.allowed and not force:
         raise PermissionError(f"promotion rejected: {decision.reason}")
     return await store.promote(item_id, target_scope=target_scope,
-                               actor=actor, organization_id=organization_id)
+                               actor=actor, organization_id=organization_id,
+                               system_id=system_id)
 
 
 def revisions(item_id: str, *, user_id: Optional[int] = None,
@@ -394,3 +414,17 @@ def revisions(item_id: str, *, user_id: Optional[int] = None,
 def deprecate(item_id: str, *, reason: Optional[str] = None,
               actor: Optional[str] = None) -> bool:
     return get_store().deprecate(item_id, reason=reason, actor=actor)
+
+
+def export_user(user_id: int, limit: int = 10000):
+    return get_store().export_user(user_id, limit)
+
+
+def delete_user_data(user_id: int) -> int:
+    return get_store().delete_for_user(user_id)
+
+
+def record_feedback(item_id: str, user_id: int, *, useful: bool = True,
+                    muted: bool = False, note: Optional[str] = None) -> bool:
+    return get_store().record_feedback(
+        item_id, user_id, useful=useful, muted=muted, note=note)

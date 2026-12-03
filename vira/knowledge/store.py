@@ -93,16 +93,51 @@ class SqliteKnowledgeRepository:
     def bump(self, item_id: str, confidence: float, importance: float) -> Dict[str, Any]:
         existing = self.get(item_id) or {}
         revision = int(existing.get("revision") or 1) + 1
+        metadata = dict(existing.get("metadata") or {})
+        metadata["confirmations"] = int(metadata.get("confirmations", 1)) + 1
         now = _now()
         with database.transaction() as conn:
             conn.execute(
                 "UPDATE knowledge_items SET confidence = ?, importance = ?, "
-                "revision = ?, updated_at = ? WHERE id = ?",
-                (confidence, importance, revision, now, item_id),
+                "revision = ?, metadata = ?, updated_at = ? WHERE id = ?",
+                (confidence, importance, revision,
+                 json.dumps(metadata, default=str), now, item_id),
             )
         existing.update({"confidence": confidence, "importance": importance,
-                         "revision": revision, "updated_at": now, "duplicate": True})
+                         "revision": revision, "metadata": metadata,
+                         "updated_at": now, "duplicate": True})
         return existing
+
+    def mark_used(self, item_ids: Sequence[str]) -> int:
+        ids = [str(item) for item in (item_ids or []) if item]
+        if not ids:
+            return 0
+        placeholders = ",".join("?" for _ in ids)
+        with database.transaction() as conn:
+            cursor = conn.execute(
+                f"UPDATE knowledge_items SET use_count = COALESCE(use_count, 0) + 1, "
+                f"last_used_at = ? WHERE id IN ({placeholders})",
+                (_now(), *ids),
+            )
+            return int(cursor.rowcount or 0)
+
+    def record_feedback(self, item_id: str, user_id: int, *,
+                        useful: bool = True, muted: bool = False,
+                        note: Optional[str] = None) -> bool:
+        existing = self.get(item_id)
+        if existing is None or existing.get("user_id") != user_id:
+            return False
+        feedback = "muted" if muted else ("useful" if useful else "not_useful")
+        metadata = dict(existing.get("metadata") or {})
+        metadata["feedback_note"] = (note or "")[:500]
+        with database.transaction() as conn:
+            cursor = conn.execute(
+                "UPDATE knowledge_items SET feedback = ?, metadata = ? "
+                "WHERE id = ? AND user_id = ?",
+                (feedback, json.dumps(metadata, default=str),
+                 item_id, user_id),
+            )
+            return bool(cursor.rowcount)
 
     def candidates(self, pairs: Sequence[Tuple[str, Optional[str]]],
                    statuses: Sequence[str], kinds: Optional[Sequence[str]],
@@ -286,7 +321,7 @@ class BaseKnowledgeStore:
         replacement.created_at = replacement.updated_at = _now()
         replacement.content_hash = build_content_hash(
             replacement.content, replacement.scope, replacement.scope_id,
-            replacement.agent_role)
+            replacement.agent_role, replacement.user_id)
         new_item = await self.write(replacement, actor=actor, dedupe=False)
         self._mark_superseded(item_id, new_item["id"])
         self._emit(events.KNOWLEDGE_SUPERSEDED, item_id, actor=actor,
@@ -305,7 +340,8 @@ class BaseKnowledgeStore:
 
     async def promote(self, item_id: str, *, target_scope: str = "global",
                       actor: Optional[str] = None,
-                      organization_id: Optional[str] = None) -> Dict[str, Any]:
+                      organization_id: Optional[str] = None,
+                      system_id: Optional[str] = None) -> Dict[str, Any]:
         validate_scopes([target_scope])
         source = self.get(item_id)
         if source is None:
@@ -315,7 +351,8 @@ class BaseKnowledgeStore:
             content=source["content"],
             summary=source.get("summary"),
             scope=target_scope,
-            scope_id=(organization_id if target_scope == "org" else None),
+            scope_id=(organization_id if target_scope == "org" else
+                      system_id if target_scope == "system" else None),
             user_id=(source.get("user_id") if target_scope == "org" else None),
             organization_id=(organization_id if target_scope == "org" else None),
             agent_role=source.get("agent_role"),
@@ -413,7 +450,8 @@ class SqliteKnowledgeStore(BaseKnowledgeStore):
         if not (query.text or "").strip():
             return []
         pairs = scope_pairs(query.scopes, query.user_id, query.agent_role,
-                            query.conversation_id, query.organization_id)
+                            query.conversation_id, query.organization_id,
+                            query.system_id)
         if not pairs:
             return []
         cache_key = self._search_key(query, pairs)
@@ -438,7 +476,7 @@ class SqliteKnowledgeStore(BaseKnowledgeStore):
     def _search_key(self, query: KnowledgeQuery, pairs) -> str:
         material = "|".join([
             str(self._cache.version()), str(query.text), str(query.user_id),
-            str(query.agent_role), str(query.conversation_id),
+            str(query.agent_role), str(query.conversation_id), str(query.system_id),
             str(query.organization_id), ",".join(query.scopes),
             ",".join(query.kinds or ()), str(query.limit),
             ";".join(f"{scope}:{scope_id}" for scope, scope_id in pairs),
@@ -456,6 +494,39 @@ class SqliteKnowledgeStore(BaseKnowledgeStore):
         if item is not None:
             self._cache.set(key, item)
         return item
+
+    async def reindex_item(self, item_id: str, content: str) -> None:
+        await self._vectors.upsert(item_id, chunk_text(content))
+
+    def mark_used(self, item_ids: Sequence[str]) -> int:
+        return self._repository.mark_used(item_ids)
+
+    def mark_contradicted(self, item_id: str, winner_id: str, *,
+                          reason: str = "contradicted by higher-evidence item",
+                          actor: str = "consolidation") -> bool:
+        existing = self._repository.get(item_id)
+        if existing is None:
+            return False
+        metadata = {**(existing.get("metadata") or {}),
+                    "contradicted_by": winner_id,
+                    "contradiction_reason": reason}
+        changed = self._repository.set_status(
+            item_id, "deprecated", superseded_by=winner_id, metadata=metadata)
+        if changed:
+            self._cache.bump()
+            self._emit(events.KNOWLEDGE_CONTRADICTED, item_id, actor=actor,
+                       agent_role=existing.get("agent_role"),
+                       data={"winner_id": winner_id, "reason": reason})
+        return changed
+
+    def record_feedback(self, item_id: str, user_id: int, *,
+                        useful: bool = True, muted: bool = False,
+                        note: Optional[str] = None) -> bool:
+        changed = self._repository.record_feedback(
+            item_id, user_id, useful=useful, muted=muted, note=note)
+        if changed:
+            self._cache.bump()
+        return changed
 
     def list_items(self, *, user_id: Optional[int] = None,
                    organization_id: Optional[str] = None,

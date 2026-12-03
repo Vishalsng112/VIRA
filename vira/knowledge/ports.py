@@ -61,6 +61,7 @@ class KnowledgeQuery:
     agent_role: Optional[str] = None
     conversation_id: Optional[str] = None
     organization_id: Optional[str] = None
+    system_id: Optional[str] = None
     limit: int = 8
     kinds: Optional[Sequence[str]] = None
     statuses: Optional[Sequence[str]] = None
@@ -86,6 +87,14 @@ class KnowledgeRepository(Protocol):
         ...
 
     def bump(self, item_id: str, confidence: float, importance: float) -> Dict[str, Any]:
+        ...
+
+    def mark_used(self, item_ids: Sequence[str]) -> int:
+        ...
+
+    def record_feedback(self, item_id: str, user_id: int, *,
+                        useful: bool = True, muted: bool = False,
+                        note: Optional[str] = None) -> bool:
         ...
 
     def candidates(self, pairs: Sequence[Tuple[str, Optional[str]]],

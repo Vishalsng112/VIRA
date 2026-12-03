@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
 from . import migrations
+from vira.memory.types import normalize_memory_type
 
 DEFAULT_DB_PATH = Path("data/vira.sqlite3")
 LEGACY_DB_PATH = Path("data/vira.db")
@@ -1363,6 +1364,7 @@ def store_memory(
     expires_at: Optional[str] = None,
     device_id: Optional[str] = None,
 ) -> str:
+    memory_type = normalize_memory_type(memory_type)
     memory_id = str(uuid.uuid4())
     with get_connection() as conn:
         if conversation_id and conn.execute(
@@ -1464,11 +1466,72 @@ def search_memories(
         return result
 
 
+def export_memories(user_id: int, limit: int = 10000) -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM memories WHERE user_id = ? "
+            "ORDER BY created_at LIMIT ?",
+            (user_id, max(1, min(int(limit), 50000))),
+        ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["metadata"] = json.loads(item.get("metadata") or "{}")
+            except (TypeError, ValueError):
+                item["metadata"] = {}
+            result.append(item)
+        return result
+
+
+def memory_stats() -> Dict[str, Any]:
+    now = _utc_now()
+    with get_connection() as conn:
+        total = conn.execute("SELECT COUNT(*) AS c FROM memories").fetchone()["c"]
+        expired = conn.execute(
+            "SELECT COUNT(*) AS c FROM memories WHERE expires_at IS NOT NULL "
+            "AND expires_at <= ?", (now,)).fetchone()["c"]
+        by_type = {
+            row["memory_type"]: row["c"] for row in conn.execute(
+                "SELECT memory_type, COUNT(*) AS c FROM memories "
+                "GROUP BY memory_type ORDER BY c DESC").fetchall()
+        }
+        top_used = [dict(row) for row in conn.execute(
+            "SELECT id, memory_type, use_count, last_used_at, content "
+            "FROM memories WHERE COALESCE(use_count, 0) > 0 "
+            "ORDER BY use_count DESC, last_used_at DESC LIMIT 10").fetchall()]
+        feedback = {
+            str(row["feedback"] or "none"): row["c"] for row in conn.execute(
+                "SELECT feedback, COUNT(*) AS c FROM memories GROUP BY feedback"
+            ).fetchall()
+        }
+    return {"total": int(total or 0), "expired": int(expired or 0),
+            "by_type": by_type, "top_used": top_used, "feedback": feedback}
+
+
+def delete_memories_for_user(user_id: int) -> int:
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM memories WHERE user_id = ?", (user_id,))
+        conn.commit()
+        return cursor.rowcount
+
+
 def delete_memory(memory_id: str, user_id: int) -> bool:
     with get_connection() as conn:
         cursor = conn.execute("DELETE FROM memories WHERE id = ? AND user_id = ?", (memory_id, user_id))
         conn.commit()
         return cursor.rowcount == 1
+
+
+def purge_expired_memories(before: Optional[str] = None) -> int:
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM memories WHERE expires_at IS NOT NULL AND expires_at <= ?",
+            (before or _utc_now(),),
+        )
+        conn.commit()
+        return cursor.rowcount
 
 
 def compact_memories(user_id: Optional[int], before: Optional[str] = None) -> int:

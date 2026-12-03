@@ -291,6 +291,8 @@ class AgentRuntime:
         *,
         correlation_id: Optional[str] = None,
         reply_to: Optional[str] = None,
+        actor_user_id: Optional[int] = None,
+        device_id: Optional[str] = None,
         expires_in_seconds: Optional[float] = None,
     ) -> Optional[str]:
         if self.agent_mailbox is not None:
@@ -302,6 +304,8 @@ class AgentRuntime:
                 exclude_sender=exclude_sender,
                 correlation_id=correlation_id,
                 reply_to=reply_to,
+                actor_user_id=actor_user_id,
+                device_id=device_id,
                 expires_in_seconds=expires_in_seconds,
             )
             return message.message_id
@@ -315,6 +319,8 @@ class AgentRuntime:
             exclude_sender=exclude_sender,
             correlation_id=correlation_id,
             reply_to=reply_to,
+            actor_user_id=actor_user_id,
+            device_id=device_id,
         )
         await self._agent_message_bus.publish(msg)
         return msg.message_id
@@ -328,6 +334,8 @@ class AgentRuntime:
         *,
         timeout: float = 30.0,
         correlation_id: Optional[str] = None,
+        actor_user_id: Optional[int] = None,
+        device_id: Optional[str] = None,
     ) -> Optional[AgentMessage]:
         if self.agent_mailbox is None:
             raise RuntimeError("Durable agent mailbox not available")
@@ -338,6 +346,8 @@ class AgentRuntime:
             target_agent_ids=target_agent_ids,
             correlation_id=correlation_id,
             timeout=timeout,
+            actor_user_id=actor_user_id,
+            device_id=device_id,
         )
 
     def agent_inbox(self, agent_id: str, *, status: Optional[str] = None,

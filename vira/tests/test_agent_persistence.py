@@ -140,7 +140,9 @@ class PersistedAgentBootTests(unittest.IsolatedAsyncioTestCase):
 
         second = await self._boot()
         loaded = await second.agent_service.list_agents()
-        self.assertEqual([item.agent_id for item in loaded], ["chatbot"])
+        ids = [item.agent_id for item in loaded]
+        self.assertIn("chatbot", ids)
+        self.assertEqual(ids.count("chatbot"), 1)
         instance = await second.agent_service.get_instance("chatbot")
         self.assertEqual(instance.name, "Chatbot")
         self.assertEqual(instance.version, "2.0.0")

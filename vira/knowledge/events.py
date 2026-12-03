@@ -7,35 +7,25 @@ scope for now.
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Optional, Tuple
 
 from vira.auth import database
-from loguru import logger
 
 KNOWLEDGE_WRITTEN = "knowledge.written"
 KNOWLEDGE_SUPERSEDED = "knowledge.superseded"
 KNOWLEDGE_DEPRECATED = "knowledge.deprecated"
 KNOWLEDGE_PROMOTED = "knowledge.promoted"
-
-_event_bus = None
-
-
-def set_event_bus(event_bus) -> None:
-    global _event_bus
-    _event_bus = event_bus
-
+KNOWLEDGE_CONTRADICTED = "knowledge.contradicted"
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
 def record(event: str, item_id: Optional[str] = None, *, actor: Optional[str] = None,
-           agent_role: Optional[str] = None, data: Optional[dict] = None,
-           publish: bool = True) -> None:
+           agent_role: Optional[str] = None, data: Optional[dict] = None) -> None:
     payload = data or {}
     with database.transaction() as conn:
         conn.execute(
@@ -45,17 +35,6 @@ def record(event: str, item_id: Optional[str] = None, *, actor: Optional[str] = 
             (str(uuid.uuid4()), item_id, event, actor, agent_role,
              json.dumps(payload, default=str), _now()),
         )
-    if publish and _event_bus is not None:
-        try:
-            from vira.kernel.events import Event
-            event_obj = Event(type=event, data={"item_id": item_id, **payload},
-                              source=actor or "knowledge")
-            result = _event_bus.publish(event_obj)
-            if hasattr(result, "__await__"):
-                loop = asyncio.get_running_loop()
-                loop.create_task(result)
-        except Exception:  # pragma: no cover - event publication is best effort
-            logger.exception("failed to publish {}", event)
 
 
 def list_events(item_id: Optional[str] = None, limit: int = 100) -> list[dict]:
@@ -69,6 +48,41 @@ def list_events(item_id: Optional[str] = None, limit: int = 100) -> list[dict]:
             rows = conn.execute(
                 "SELECT * FROM knowledge_events ORDER BY created_at DESC LIMIT ?",
                 (min(max(limit, 1), 500),),
+            ).fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["data"] = json.loads(item.get("data") or "{}")
+        except ValueError:
+            item["data"] = {}
+        result.append(item)
+    return result
+
+
+def latest_cursor() -> Optional[Tuple[str, str]]:
+    with database.get_connection() as conn:
+        row = conn.execute(
+            "SELECT created_at, id FROM knowledge_events "
+            "ORDER BY created_at DESC, id DESC LIMIT 1").fetchone()
+    return (row["created_at"], row["id"]) if row else None
+
+
+def events_after(cursor: Optional[Tuple[str, str]],
+                 limit: int = 100) -> list[dict]:
+    with database.get_connection() as conn:
+        if cursor:
+            rows = conn.execute(
+                "SELECT * FROM knowledge_events "
+                "WHERE created_at > ? OR (created_at = ? AND id > ?) "
+                "ORDER BY created_at ASC, id ASC LIMIT ?",
+                (cursor[0], cursor[0], cursor[1], max(1, min(int(limit), 500))),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM knowledge_events "
+                "ORDER BY created_at ASC, id ASC LIMIT ?",
+                (max(1, min(int(limit), 500)),),
             ).fetchall()
     result = []
     for row in rows:

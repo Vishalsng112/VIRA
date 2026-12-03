@@ -494,6 +494,7 @@ class BaseAgent:
                          ) -> Optional[str]:
         if self.runtime is None:
             raise RuntimeError("Runtime not set")
+        request = self.current_request()
         return await self.runtime.send_agent_message(
             sender_agent_id=self.agent_id,
             event_type=event_type,
@@ -501,6 +502,8 @@ class BaseAgent:
             target_agent_ids=target_agent_ids,
             correlation_id=correlation_id,
             reply_to=reply_to,
+            actor_user_id=request.user_id if request else None,
+            device_id=request.device_id if request else None,
             expires_in_seconds=expires_in_seconds,
         )
 
@@ -510,6 +513,7 @@ class BaseAgent:
                             correlation_id: Optional[str] = None):
         if self.runtime is None:
             raise RuntimeError("Runtime not set")
+        request = self.current_request()
         return await self.runtime.request_agent_message(
             sender_agent_id=self.agent_id,
             event_type=event_type,
@@ -517,6 +521,8 @@ class BaseAgent:
             target_agent_ids=target_agent_ids,
             timeout=timeout,
             correlation_id=correlation_id,
+            actor_user_id=request.user_id if request else None,
+            device_id=request.device_id if request else None,
         )
 
     def agent_inbox(self, *, status: Optional[str] = None,

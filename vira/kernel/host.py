@@ -204,6 +204,12 @@ class KernelHost:
         self._state = "LOADING_CONFIG"
         await self.config_manager.initialize()
         database.init_db()
+        try:
+            from vira.memory.embeddings import configure_from_mapping
+            configure_from_mapping(
+                self.config_manager.get("knowledge", {}) or {})
+        except Exception as exc:
+            logger.warning("Embedding provider configuration failed: {}", exc)
         logger.info("✓ Configuration loaded")
 
         policy = self._policy()
