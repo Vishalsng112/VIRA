@@ -217,7 +217,7 @@ export function AgentsPage({ user }: { user: Principal }) {
           <label class="field"><span>Description</span><input value={profile.description} onInput={(e) => setProfile({ ...profile, description: (e.target as HTMLInputElement).value })} placeholder="When should this agent be selected or delegated to?" /></label>
           <div class="form-row">
             <label class="field grow"><span>Policy</span><select value={profile.policy} onInput={(e) => setProfile({ ...profile, policy: (e.target as HTMLSelectElement).value })}><option value="chat">chat</option><option value="coder">coder</option></select></label>
-            <label class="field grow"><span>Max steps</span><input type="number" min={1} max={12} value={profile.max_steps} onInput={(e) => setProfile({ ...profile, max_steps: Number((e.target as HTMLInputElement).value) })} /></label>
+            <label class="field grow"><span>Max steps</span><input type="number" min={1} max={16} value={profile.max_steps} onInput={(e) => setProfile({ ...profile, max_steps: Number((e.target as HTMLInputElement).value) })} /></label>
           </div>
           <label class="field"><span>Expose tools</span><input value={profile.expose} onInput={(e) => setProfile({ ...profile, expose: (e.target as HTMLInputElement).value })} placeholder="workspace.read_file, vira.knowledge_search (blank = all visible)" /></label>
           <label class="field"><span>System prompt</span><textarea class="prompt-editor" rows={9} value={profile.prompt} onInput={(e) => setProfile({ ...profile, prompt: (e.target as HTMLTextAreaElement).value })} required /></label>

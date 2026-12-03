@@ -219,9 +219,14 @@ security:
           - memory.write
           - knowledge.read
           - knowledge.write
+          - verification.write
           - llm.call
           - external.tool
           - agent.delegate
+          - agent.question
+          - agent.todo
+          - skill.load
+          - tool.search
     policies:
       kernel:
         grants:
@@ -255,9 +260,14 @@ security:
           - knowledge.read
           - knowledge.write
           - knowledge.promote
+          - verification.write
           - llm.call
           - external.tool
           - agent.delegate
+          - agent.question
+          - agent.todo
+          - skill.load
+          - tool.search
         scope:
           - "workspace:/**"
           - "sandbox:/**"
@@ -266,9 +276,18 @@ security:
           - "command:*"
           - "tool:*"
           - "knowledge:*"
+          - "personal:*"
+          - "device:*"
+          - "mcp:*"
         rules:
           - id: host-workspace-write
             match: {capability: filesystem.write, environment: host_workspace}
+            effect: ask
+          - id: host-project-command
+            match: {capability: process.execute, environment: host_project}
+            effect: ask
+          - id: shell-host-command
+            match: {capability: process.execute, environment: host}
             effect: ask
           - id: sensitive-host-command
             match: {capability: process.inspect, command_class: sensitive_read}
@@ -312,6 +331,12 @@ security:
           - id: allow-knowledge-write
             match: {capability: knowledge.write}
             effect: allow
+          - id: allow-verification-write
+            match: {capability: verification.write}
+            effect: allow
+          - id: allow-shell-job
+            match: {tool: shell.job, capability: process.inspect}
+            effect: allow
           - id: allow-knowledge-promote
             match: {capability: knowledge.promote}
             effect: allow
@@ -320,6 +345,79 @@ security:
             effect: allow
           - id: allow-delegation
             match: {capability: agent.delegate}
+            effect: allow
+          - id: allow-agent-control
+            match: {capability: "agent.*"}
+            effect: allow
+          - id: allow-skill-load
+            match: {capability: skill.load}
+            effect: allow
+          - id: allow-tool-search
+            match: {capability: tool.search}
+            effect: allow
+      plan:
+        grants:
+          - filesystem.read
+          - process.inspect
+          - network.fetch
+          - database.read
+          - personal.read
+          - memory.read
+          - knowledge.read
+          - llm.call
+          - agent.question
+          - agent.todo
+          - skill.load
+          - tool.search
+        scope:
+          - "workspace:/**"
+          - "url:**"
+          - "db:*"
+          - "command:*"
+          - "tool:*"
+          - "knowledge:*"
+          - "personal:*"
+          - "device:*"
+          - "mcp:*"
+        rules:
+          - id: plan-sensitive-host-command
+            match: {capability: process.inspect, command_class: sensitive_read}
+            effect: ask
+          - id: plan-blocked-host-command
+            match: {capability: process.inspect, command_class: blocked}
+            effect: deny
+          - id: plan-safe-host-command
+            match: {capability: process.inspect, command_class: safe_read}
+            effect: allow
+          - id: plan-allow-read
+            match: {capability: filesystem.read}
+            effect: allow
+          - id: plan-allow-network
+            match: {capability: network.fetch}
+            effect: allow
+          - id: plan-allow-database
+            match: {capability: database.read}
+            effect: allow
+          - id: plan-allow-personal
+            match: {capability: personal.read}
+            effect: allow
+          - id: plan-allow-memory-read
+            match: {capability: memory.read}
+            effect: allow
+          - id: plan-allow-knowledge-read
+            match: {capability: knowledge.read}
+            effect: allow
+          - id: plan-allow-llm
+            match: {capability: llm.call}
+            effect: allow
+          - id: plan-allow-agent-control
+            match: {capability: "agent.*"}
+            effect: allow
+          - id: plan-allow-skill-load
+            match: {capability: skill.load}
+            effect: allow
+          - id: plan-allow-tool-search
+            match: {capability: tool.search}
             effect: allow
       coder:
         grants:
@@ -333,6 +431,10 @@ security:
           - knowledge.read
           - llm.call
           - agent.delegate
+          - agent.question
+          - agent.todo
+          - skill.load
+          - tool.search
         scope:
           - "workspace:/**"
           - "sandbox:/**"
@@ -341,9 +443,18 @@ security:
           - "command:*"
           - "tool:*"
           - "knowledge:*"
+          - "personal:*"
+          - "device:*"
+          - "mcp:*"
         rules:
           - id: host-workspace-write
             match: {capability: filesystem.write, environment: host_workspace}
+            effect: ask
+          - id: host-project-command
+            match: {capability: process.execute, environment: host_project}
+            effect: ask
+          - id: shell-host-command
+            match: {capability: process.execute, environment: host}
             effect: ask
           - id: sensitive-host-command
             match: {capability: process.inspect, command_class: sensitive_read}
@@ -378,8 +489,23 @@ security:
           - id: allow-knowledge-write
             match: {capability: knowledge.write}
             effect: allow
+          - id: allow-verification-write
+            match: {capability: verification.write}
+            effect: allow
+          - id: allow-shell-job
+            match: {tool: shell.job, capability: process.inspect}
+            effect: allow
           - id: allow-delegation
             match: {capability: agent.delegate}
+            effect: allow
+          - id: allow-agent-control
+            match: {capability: "agent.*"}
+            effect: allow
+          - id: allow-skill-load
+            match: {capability: skill.load}
+            effect: allow
+          - id: allow-tool-search
+            match: {capability: tool.search}
             effect: allow
   # Approval delivery only; policy decides when approval is needed.
   approvals:
@@ -387,6 +513,13 @@ security:
     ttl_minutes: 30
     wait_seconds: 150
     poll_seconds: 0.25
+  # Reusable approval scope bounds.
+  grants:
+    conversation_days: 7
+    project_days: 30
+    persistent_days: 90
+    persistent_enabled: true
+    persistent_requires_admin: false
 
 # ---------------------------------------------------------------------------
 # Request rate limits
@@ -574,6 +707,8 @@ agent_policy:
   default_agent: chatbot
   # Where the console writes custom markdown profiles.
   profiles_dir: "~/.config/vira/agents"
+  # Output-token budget for profiles without an explicit max_tokens.
+  profile_max_tokens: 8192
   allowed_modules:
     - "vira.agent"
     - "vira.modules"

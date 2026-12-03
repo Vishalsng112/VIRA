@@ -33,6 +33,7 @@ class ToolRef:
     environment: str = "host"
     resource_kind: str = "none"
     risk: str = "low"
+    server: Optional[str] = None
 
 
 @dataclass(frozen=True)

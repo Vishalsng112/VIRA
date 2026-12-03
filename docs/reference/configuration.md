@@ -29,7 +29,7 @@ file's inline comments.
 | `agents` | Enabled agents and their settings |
 | `mcp_server` | MCP server command and permissions |
 | `database_mcp` | Built-in read-only database MCP server |
-| `agent_policy` | Persisted-agent loading, allowed modules, default chat profile and custom profiles directory |
+| `agent_policy` | Persisted-agent loading, allowed modules, default chat profile, custom profiles directory and profile output-token budget |
 
 ## Environment overrides
 
@@ -170,7 +170,8 @@ security:
                  process.execute, network.fetch, database.read,
                  personal.read, memory.write, external.tool]
         scope: ["workspace:/**", "sandbox:/**", "url:**", "db:*",
-                "command:*", "tool:*"]
+                "command:*", "tool:*", "knowledge:*", "personal:*",
+                "device:*", "mcp:*"]
         rules:
           - id: host-workspace-write
             match: {capability: filesystem.write, environment: host_workspace}
@@ -202,6 +203,34 @@ agents:
 Rules are ordered; the last matching rule wins. Match fields are `tool`,
 `capability`, `action`, `environment`, `resource`, `command_class`, `risk`,
 `agent` and `role`. Unknown fields are config errors.
+
+### Reusable grants
+
+An approval can create a bounded reusable grant instead of authorizing only
+one call:
+
+```yaml
+security:
+  grants:
+    conversation_days: 7
+    project_days: 30
+    persistent_days: 90
+    persistent_enabled: true
+    persistent_requires_admin: false
+```
+
+| Key | Default | Purpose |
+|---|---|---|
+| `conversation_days` | `7` | Lifetime of a conversation-scoped grant |
+| `project_days` | `30` | Lifetime of a project/workspace-scoped grant |
+| `persistent_days` | `90` | Lifetime of an always-on grant |
+| `persistent_enabled` | `true` | Allow persistent grants |
+| `persistent_requires_admin` | `false` | Restrict persistent grants to admins |
+
+A grant never overrides a policy `deny`; it only satisfies an `ask` inside its
+principal, agent, environment, resource and temporal scope. Owners and
+administrators can revoke grants from the Permissions console or
+`DELETE /api/v1/permissions/{grant_id}`.
 
 Approval delivery:
 

@@ -211,6 +211,10 @@ class ProactiveScheduler:
                 agent, request, timeout=self.run_timeout_seconds)
             text = (result.text or "").strip()
             error = result.error
+            if not error and getattr(result, "stopped", "") == "unverified":
+                error = "required verification was not completed"
+            elif not error and getattr(result, "stopped", "") == "repeat":
+                error = "repeated identical tool calls made no progress"
             status = "ok" if not error else "error"
             if error:
                 self._failures += 1

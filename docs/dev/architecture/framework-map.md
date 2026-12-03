@@ -127,7 +127,7 @@ flowchart TB
     mcpclient["MCP / external<br/>HTTP clients"]
   end
   subgraph edge["HTTP edge · FastAPI"]
-    api["/api/v1 route plane<br/>25 route groups"]
+    api["/api/v1 route plane<br/>26 route groups"]
     pages["HTML pages<br/>+ /livez"]
     runs["Chat runs<br/>submit · poll · stream · cancel"]
   end
@@ -141,12 +141,12 @@ flowchart TB
     service_layer["<b>10 supervised services</b><br/>agent_runtime · health · insights<br/>jobs · knowledge · logger<br/>memory · rag · tool<br/>workflow"]
   end
   subgraph providers["Tool providers · live manifests"]
-    provider_layer["<b>5 tool packs</b><br/>database · runtime · vira · web · workspace"]
+    provider_layer["<b>7 tool packs</b><br/>database · knowledge · sandbox · shell · vira · web · workspace"]
   end
   subgraph agents["Agent plane"]
     plane["AgentPlane<br/>directory · router · scheduler"]
     agent_layer["<b>2 configured agents</b><br/>Chatbot · Curator"]
-    profiles["Markdown profiles<br/>11 definitions"]
+    profiles["Markdown profiles<br/>13 definitions"]
     proactive["Proactive schedules"]
   end
   subgraph runtime["Agent runtime"]
@@ -218,7 +218,7 @@ flowchart LR
     svc_service_health["service.health<br/><small>health</small>"]
     svc_service_insights["service.insights<br/><small>insights</small>"]
     svc_service_jobs["service.jobs<br/><small>jobs</small>"]
-    svc_service_knowledge["service.knowledge<br/><small>knowledge.read, knowledge.write, knowledge.admin</small>"]
+    svc_service_knowledge["service.knowledge<br/><small>knowledge.read, knowledge.persist, knowledge.admin</small>"]
     svc_service_logger["service.logger<br/><small>event.logger</small>"]
     svc_service_memory["service.memory<br/><small>memory</small>"]
     svc_service_rag["service.rag<br/><small>rag</small>"]
@@ -227,21 +227,25 @@ flowchart LR
   end
   subgraph providers["Tool providers"]
     tool_toolprovider_database["toolprovider.database<br/><small>database.account_summary, database.examples, database.query, +2 more</small>"]
-    tool_toolprovider_runtime["toolprovider.runtime<br/><small>runtime.run</small>"]
-    tool_toolprovider_vira["toolprovider.vira<br/><small>vira.chat_statistics, vira.context, vira.insights, +3 more</small>"]
+    tool_toolprovider_knowledge["toolprovider.knowledge<br/><small>knowledge.search, knowledge.write</small>"]
+    tool_toolprovider_sandbox["toolprovider.sandbox<br/><small>sandbox.archive, sandbox.configure, sandbox.copy, +17 more</small>"]
+    tool_toolprovider_shell["toolprovider.shell<br/><small>shell.job, shell.run</small>"]
+    tool_toolprovider_vira["toolprovider.vira<br/><small>vira.chat_statistics, vira.context, vira.insights, +1 more</small>"]
     tool_toolprovider_web["toolprovider.web<br/><small>web.browse, web.research, web.search</small>"]
     tool_toolprovider_workspace["toolprovider.workspace<br/><small>workspace.edit_file, workspace.glob, workspace.list_directory, +4 more</small>"]
   end
   svc_service_workflow -.->|agent.runtime| svc_service_agent_runtime
   tool_toolprovider_database -.->|tool.catalog| svc_service_tool
-  tool_toolprovider_runtime -.->|tool.catalog| svc_service_tool
+  tool_toolprovider_knowledge -.->|tool.catalog| svc_service_tool
+  tool_toolprovider_sandbox -.->|tool.catalog| svc_service_tool
+  tool_toolprovider_shell -.->|tool.catalog| svc_service_tool
   tool_toolprovider_vira -.->|tool.catalog| svc_service_tool
   tool_toolprovider_web -.->|tool.catalog| svc_service_tool
   tool_toolprovider_workspace -.->|tool.catalog| svc_service_tool
   classDef service fill:#f0fdf4,stroke:#16a34a,color:#14532d;
   classDef provider fill:#fffbeb,stroke:#d97706,color:#78350f;
   class svc_service_agent_runtime,svc_service_health,svc_service_insights,svc_service_jobs,svc_service_knowledge,svc_service_logger,svc_service_memory,svc_service_rag,svc_service_tool,svc_service_workflow service;
-  class tool_toolprovider_database,tool_toolprovider_runtime,tool_toolprovider_vira,tool_toolprovider_web,tool_toolprovider_workspace provider;
+  class tool_toolprovider_database,tool_toolprovider_knowledge,tool_toolprovider_sandbox,tool_toolprovider_shell,tool_toolprovider_vira,tool_toolprovider_web,tool_toolprovider_workspace provider;
 ```
 
 ### Live component manifest
@@ -252,15 +256,17 @@ flowchart LR
 | `service.health` | service | `health` | — |
 | `service.insights` | service | `insights` | — |
 | `service.jobs` | service | `jobs` | — |
-| `service.knowledge` | knowledge | `knowledge.read`<br/>`knowledge.write`<br/>`knowledge.admin` | — |
+| `service.knowledge` | knowledge | `knowledge.read`<br/>`knowledge.persist`<br/>`knowledge.admin` | — |
 | `service.logger` | service | `event.logger` | — |
 | `service.memory` | memory | `memory` | — |
 | `service.rag` | service | `rag` | — |
 | `service.tool` | service | `tool.catalog`<br/>`tool.invoke` | — |
 | `service.workflow` | workflow | `workflow` | `agent.runtime` |
 | `toolprovider.database` | tool_provider | `database.account_summary`<br/>`database.examples`<br/>`database.query`<br/>`database.schema`<br/>`database.tables` | `tool.catalog` |
-| `toolprovider.runtime` | tool_provider | `runtime.run` | `tool.catalog` |
-| `toolprovider.vira` | tool_provider | `vira.chat_statistics`<br/>`vira.context`<br/>`vira.insights`<br/>`vira.knowledge_search`<br/>`vira.knowledge_write`<br/>`vira.rag_search` | `tool.catalog` |
+| `toolprovider.knowledge` | tool_provider | `knowledge.search`<br/>`knowledge.write` | `tool.catalog` |
+| `toolprovider.sandbox` | tool_provider | `sandbox.archive`<br/>`sandbox.configure`<br/>`sandbox.copy`<br/>`sandbox.create`<br/>`sandbox.delete`<br/>`sandbox.destroy`<br/>`sandbox.info`<br/>`sandbox.install`<br/>`sandbox.job_kill`<br/>`sandbox.jobs`<br/>`sandbox.list`<br/>`sandbox.move`<br/>`sandbox.read`<br/>`sandbox.restore`<br/>`sandbox.sandboxes`<br/>`sandbox.search`<br/>`sandbox.stat`<br/>`sandbox.usage`<br/>`sandbox.write`<br/>`sandbox.write_many` | `tool.catalog` |
+| `toolprovider.shell` | tool_provider | `shell.job`<br/>`shell.run` | `tool.catalog` |
+| `toolprovider.vira` | tool_provider | `vira.chat_statistics`<br/>`vira.context`<br/>`vira.insights`<br/>`vira.verify` | `tool.catalog` |
 | `toolprovider.web` | tool_provider | `web.browse`<br/>`web.research`<br/>`web.search` | `tool.catalog` |
 | `toolprovider.workspace` | tool_provider | `workspace.edit_file`<br/>`workspace.glob`<br/>`workspace.list_directory`<br/>`workspace.make_directory`<br/>`workspace.read_file`<br/>`workspace.search_files`<br/>`workspace.write_file` | `tool.catalog` |
 

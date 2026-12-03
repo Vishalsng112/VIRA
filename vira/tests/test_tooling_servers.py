@@ -11,7 +11,6 @@ import unittest
 from pathlib import Path
 
 from vira.tooling import ServerManifest, ToolContext, ToolRegistry, build_server
-from vira.tooling.servers.runtime import TOOLS as RUNTIME_TOOLS
 from vira.tooling.servers.workspace import TOOLS as WORKSPACE_TOOLS
 from vira.mcp.connection import MCPConnectionError, MCPServerConnection
 
@@ -27,10 +26,21 @@ DOMAIN_SMOKE = {
         "call": ("browse", {"url": "http://127.0.0.1:9/"}),
         "error": "web_browse_failed",
     },
-    "runtime": {
-        "module": "vira.mcp.servers.runtime.server",
-        "tools": {"run"},
-        "call": ("run", {"command": ["whoami"]}),
+    "shell": {
+        "module": "vira.mcp.servers.shell.server",
+        "tools": {"run", "job"},
+        "call": ("run", {"command": ["python3", "-c", "print('ok')"],
+                         "environment": "host"}),
+    },
+    "sandbox": {
+        "module": "vira.mcp.servers.sandbox.server",
+        "tools": {
+            "read", "write", "write_many", "list", "search", "stat",
+            "delete", "move", "copy", "install", "create", "info", "usage",
+            "destroy", "configure", "archive", "restore", "jobs", "job_kill",
+            "sandboxes",
+        },
+        "call": None,
     },
     "workspace": {
         "module": "vira.mcp.servers.workspace.server",
@@ -43,13 +53,15 @@ DOMAIN_SMOKE = {
         "tools": {"tables", "schema", "examples", "account_summary", "query"},
         "call": ("examples", {}),
     },
+    "knowledge": {
+        "module": "vira.mcp.servers.knowledge.server",
+        "tools": {"search", "write"},
+        "call": None,
+    },
     "vira": {
         "module": "vira.mcp.servers.vira_core.server",
-        "tools": {"context", "insights", "chat_statistics", "knowledge_search",
-                  "knowledge_write", "rag_search"},
-        "call": ("knowledge_search", {"query": "notes"}),
-        "error": "auth_required",
-        "env": {"VIRA_CALLER_USER_ID": ""},
+        "tools": {"context", "insights", "chat_statistics", "verify"},
+        "call": None,
     },
 }
 
@@ -122,18 +134,6 @@ class WorkspaceToolTests(unittest.IsolatedAsyncioTestCase):
             {"path": "../outside"}, self._ctx())
         self.assertFalse(result.ok)
         self.assertEqual(result.error.code, "path_escape")
-
-
-class RuntimeToolTests(unittest.IsolatedAsyncioTestCase):
-    async def test_rejects_shell_chaining(self):
-        result = await RUNTIME_TOOLS[0]().invoke({"command": "pwd; whoami"})
-        self.assertFalse(result.ok)
-        self.assertEqual(result.error.code, "unsafe_command")
-
-    async def test_runs_safe_read_only_command(self):
-        result = await RUNTIME_TOOLS[0]().invoke({"command": ["whoami"]})
-        self.assertTrue(result.ok)
-        self.assertEqual(result.data.exit_code, 0)
 
 
 FLAKY_SERVER = textwrap.dedent(
@@ -219,6 +219,8 @@ class McpServerTests(unittest.IsolatedAsyncioTestCase):
                         names = {tool.name for tool in tools.tools}
                         self.assertEqual(names, case["tools"], domain)
 
+                        if case.get("call") is None:
+                            continue
                         name, arguments = case["call"]
                         call = await connection.session.call_tool(name, arguments)
                         envelope = json.loads(call.content[0].text)

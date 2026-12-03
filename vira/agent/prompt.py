@@ -10,7 +10,7 @@ from __future__ import annotations
 import platform
 from datetime import date, datetime
 from pathlib import Path
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 MAX_INSTRUCTION_BYTES = 8000
 
@@ -52,6 +52,18 @@ def load_instructions(paths: Iterable[str]) -> List[Tuple[str, str]]:
     return found
 
 
+def server_instruction_block(instructions: Optional[Dict[str, str]]) -> str:
+    """Render per-server instructions for the tools in this turn."""
+    if not instructions:
+        return ""
+    lines = [
+        f"- {name}: {' '.join(str(text).split())}"
+        for name, text in sorted(instructions.items())
+        if str(text).strip()
+    ]
+    return "Tool server instructions:\n" + "\n".join(lines) if lines else ""
+
+
 def native_system_prompt(
     base: str,
     *,
@@ -59,6 +71,7 @@ def native_system_prompt(
     model: Optional[str] = None,
     instructions: Optional[Iterable[str]] = None,
     tool_names: Optional[List[str]] = None,
+    server_instructions: Optional[Dict[str, str]] = None,
 ) -> str:
     """Build the stable system message for the native loop."""
     parts = [base.strip(), environment_block(workspace, model)]
@@ -71,6 +84,9 @@ def native_system_prompt(
             "several independent calls in one turn. Do not repeat an identical "
             "failed call. Finish with a concise answer once the evidence is enough."
         )
+    server_note = server_instruction_block(server_instructions)
+    if server_note:
+        parts.append(server_note)
     for path, text in load_instructions(instructions or ()):
         parts.append(f"Instructions from {path}:\n{text}")
     return "\n\n".join(part for part in parts if part)

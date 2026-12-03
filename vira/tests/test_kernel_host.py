@@ -47,7 +47,10 @@ class KernelHostTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("service.logger", self.host.supervisor.states())
         self.assertIsNotNone(self.host.tool_service)
         self.assertIn("web.search", self.host.tool_service.list_tools())
-        self.assertIn("workspace.sandbox", self.host.tool_service.list_tools())
+        self.assertIn("shell.run", self.host.tool_service.list_tools())
+        self.assertIn("sandbox.read", self.host.tool_service.list_tools())
+        self.assertNotIn("workspace.sandbox",
+                         self.host.tool_service.list_tools())
         self.assertIs(
             self.host.supervisor.capabilities.require("tool.catalog"),
             self.host.tool_service)

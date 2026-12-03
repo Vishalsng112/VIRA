@@ -1,7 +1,7 @@
 """Facade over the knowledge store, uploaded documents and episodic memory.
 
-Agents should call this module (through the ``knowledge_search`` /
-``knowledge_write`` tools) instead of reaching into storage.  Retrieval merges
+Agents should call this module (through the ``knowledge.search`` /
+``knowledge.write`` tools) instead of reaching into storage.  Retrieval merges
 three independently-owned sources and tags every result with its origin, scope
 and status so the model can reason about trust and cite its sources:
 

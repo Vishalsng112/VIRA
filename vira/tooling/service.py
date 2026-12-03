@@ -122,6 +122,9 @@ class ToolService(ServiceComponent):
     def evaluate(self, *args, **kwargs):
         return self.executor.evaluate(*args, **kwargs)
 
+    def approval_proposal(self, *args, **kwargs):
+        return self.executor.approval_proposal(*args, **kwargs)
+
     def decide_internal(self, *args, **kwargs):
         return self.executor.decide_internal(*args, **kwargs)
 

@@ -83,6 +83,18 @@ class ToolContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(envelope.ok)
         self.assertEqual(envelope.error.code, "invalid_arguments")
         self.assertTrue(envelope.error.details["errors"])
+        self.assertTrue(envelope.error.retryable)
+        self.assertTrue(envelope.error.next_steps)
+        self.assertIn("unknown field", envelope.error.message.lower())
+
+    async def test_missing_arguments_are_actionable(self):
+        envelope = await _FailTool().invoke({})
+        self.assertFalse(envelope.ok)
+        self.assertEqual(envelope.error.code, "invalid_arguments")
+        self.assertTrue(envelope.error.retryable)
+        self.assertIn("missing required field 'message'",
+                      envelope.error.message.lower())
+        self.assertIn("message", " ".join(envelope.error.next_steps))
 
     async def test_tool_errors_are_structured(self):
         envelope = await _FailTool().invoke({"message": "nope"})
@@ -166,6 +178,21 @@ class MetaToolTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CatalogTests(unittest.TestCase):
+    def test_select_balances_namespaces(self):
+        tools = [
+            {"name": f"alpha.tool{i}", "description": "Alpha tool.",
+             "parameters": {"type": "object", "properties": {}}}
+            for i in range(6)
+        ]
+        tools.append(
+            {"name": "beta.best", "description": "Best beta tool.",
+             "parameters": {"type": "object", "properties": {}}})
+        catalog = ToolCatalog(tools)
+        selected = [item["name"] for item in catalog.select("zzz", limit=3)]
+        self.assertIn("beta.best", selected)
+        self.assertGreaterEqual(
+            sum(1 for name in selected if name.startswith("alpha.")), 1)
+
     def test_duck_typed_tools_are_catalogued_with_their_registry_name(self):
         class Duck:
             name = "search"

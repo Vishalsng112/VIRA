@@ -2,6 +2,7 @@
 
 Status: all levels implemented for tool and agent authorization; the kernel event publish/subscribe ACL remains separate
 Last updated: 2026-12-02
+Related: [Scoped permissions and approvals](permission-scopes.md)
 Scope: replace VIRA's overlapping permission mechanisms with one scalable policy
 engine, one config surface and explicit legacy deletion.
 
@@ -147,7 +148,7 @@ security:
           - database.read
           - personal.read
           - memory.write
-        expose: [web.*, vira.*, database.*, workspace.read_*, runtime.run]
+        expose: [web.*, knowledge.*, vira.*, database.*, workspace.read_*, runtime.run]
         rules:
           - id: workspace-read
             match: {capability: filesystem.read, resource: "workspace:/**"}
@@ -169,7 +170,7 @@ security:
           - process.execute
           - process.inspect
           - network.fetch
-        expose: [workspace.*, runtime.run, web.*, vira.*]
+        expose: [workspace.*, shell.run, web.*, knowledge.*, vira.*]
         rules:
           - id: sandbox-write
             match: {capability: filesystem.write, environment: sandbox}
@@ -223,11 +224,14 @@ risk = "medium"
 ```
 
 - `workspace.write_file`: `filesystem.write`, host workspace.
-- `workspace.sandbox`: `filesystem.write`, `process.execute`, sandbox.
-- `runtime.run`: `process.inspect`, host, command classification.
+- `shell.run`: `process.execute`, host/project/sandbox, command classification.
+- `sandbox.*`: `filesystem.read` or `filesystem.write`, sandbox; `sandbox.install`
+  adds `process.execute` and `network.fetch`.
+- `runtime.run`: `process.inspect`, host, command classification (legacy).
 - `web.*`: `network.fetch`, network.
 - `database.*`: `database.read`, database.
-- `vira.*`: `personal.read`.
+- `knowledge.*`: `knowledge.read` or `knowledge.write`.
+- `vira.*`: `personal.read` or `verification.write`.
 
 New tools add metadata; they do not need new approval config.
 

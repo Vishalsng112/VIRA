@@ -1,9 +1,12 @@
 """Layer 4: summarised compaction."""
+import json
 import unittest
 
 from vira.agent.compaction import (
     SUMMARY_PREFIX,
+    TOOL_CALL_COMPACTED,
     apply_plan,
+    compact_tool_call_arguments,
     estimate_tokens,
     is_summary,
     merge_summary,
@@ -12,7 +15,7 @@ from vira.agent.compaction import (
     total_chars,
 )
 from vira.agent.native_loop import NativeLoop, NativeLoopConfig
-from vira.llm.base import ChatResponse
+from vira.llm.base import ChatResponse, ToolCall
 
 
 def messages():
@@ -175,6 +178,253 @@ class NativeCompactionTests(unittest.IsolatedAsyncioTestCase):
         loop._compact()
         self.assertTrue(is_summary(loop._messages[1]))
         self.assertEqual(loop._messages[1]["content"], f"{SUMMARY_PREFIX}\nkept summary")
+
+    async def test_truncation_never_deletes_the_current_turn(self):
+        loop = self.loop(type("R", (), {})(), max_prompt_chars=1500,
+                         old_tool_chars=200, keep_recent_tools=2)
+        note = {"role": "user", "content": "Tool step limit reached. Do NOT call tools."}
+        loop._final_note = note
+        loop._messages = [
+            {"role": "system", "content": "system prompt " + "s" * 100},
+            {"role": "user", "content": "first question " + "x" * 400},
+            {"role": "assistant", "content": "working", "tool_calls": [{
+                "id": "1", "type": "function",
+                "function": {"name": "workspace.sandbox",
+                             "arguments": {"command": "a" * 1200}}}]},
+            {"role": "tool", "content": "ERROR invalid " + "e" * 800},
+            {"role": "user", "content": "verify the code"},
+            {"role": "assistant", "content": "", "tool_calls": [{
+                "id": "2", "type": "function",
+                "function": {"name": "workspace.sandbox",
+                             "arguments": {"command": "b" * 1200,
+                                           "operation": "run"}}}]},
+            {"role": "tool", "content": "All tests passed " + "t" * 800},
+            note,
+        ]
+        before = len(loop._messages)
+        loop._compact()
+        contents = [m.get("content") for m in loop._messages]
+        self.assertIn("verify the code", contents)
+        self.assertTrue(any(
+            m.get("role") == "tool" and "All tests passed" in str(m.get("content"))
+            for m in loop._messages))
+        self.assertIs(loop._messages[-1], note)
+        self.assertLess(len(loop._messages), before)
+
+    async def test_summary_compaction_never_summarises_the_current_turn(self):
+        class Runtime:
+            async def chat_llm(self, **kwargs):
+                return ChatResponse(text="earlier work summary")
+
+        loop = self.loop(Runtime(), max_prompt_chars=1200,
+                         keep_recent_tokens=100, max_summary_tokens=100)
+        note = {"role": "user", "content": "Tool step limit reached. Do NOT call tools."}
+        loop._final_note = note
+        loop._messages = [
+            {"role": "system", "content": "system prompt"},
+            {"role": "user", "content": "old question one " + "x" * 700},
+            {"role": "assistant", "content": "old answer one " + "y" * 700},
+            {"role": "user", "content": "old question two " + "z" * 700},
+            {"role": "assistant", "content": "old answer two " + "w" * 700},
+            {"role": "user", "content": "verify the code"},
+            {"role": "assistant", "content": "", "tool_calls": [{
+                "id": "1", "type": "function",
+                "function": {"name": "workspace.sandbox",
+                             "arguments": {"command": "run tests",
+                                           "operation": "run"}}}]},
+            {"role": "tool", "content": "All tests passed"},
+            note,
+        ]
+        await loop._maybe_compact()
+        contents = [m.get("content") for m in loop._messages]
+        self.assertIn("verify the code", contents)
+        self.assertTrue(any(
+            m.get("role") == "tool" and "All tests passed" in str(m.get("content"))
+            for m in loop._messages))
+        self.assertIs(loop._messages[-1], note)
+        self.assertTrue(is_summary(loop._messages[1]))
+
+    def test_compact_tool_call_arguments_is_bounded_and_idempotent(self):
+        args = {"command": "x" * 5000, "operation": "run"}
+        compacted = compact_tool_call_arguments(args)
+        self.assertEqual(compacted,
+                         {TOOL_CALL_COMPACTED: "arguments omitted"})
+        self.assertEqual(compact_tool_call_arguments(compacted), compacted)
+
+    async def test_truncation_compacts_old_arguments_before_deleting_history(self):
+        loop = self.loop(type("R", (), {})(), max_prompt_chars=2500,
+                         old_tool_chars=200, keep_recent_tools=1)
+        note = {"role": "user", "content": "Tool step limit reached. Do NOT call tools."}
+        loop._final_note = note
+        loop._messages = [
+            {"role": "system", "content": "system prompt"},
+            {"role": "user", "content": "old question"},
+            {"role": "assistant", "content": "", "tool_calls": [{
+                "id": "old", "type": "function",
+                "function": {"name": "fake.run",
+                             "arguments": {"command": "a" * 1200}}}]},
+            {"role": "tool", "content": "old result"},
+            {"role": "user", "content": "verify the code"},
+            {"role": "assistant", "content": "", "tool_calls": [{
+                "id": "new", "type": "function",
+                "function": {"name": "fake.run",
+                             "arguments": {"command": "b" * 1200,
+                                           "operation": "run"}}}]},
+            {"role": "tool", "content": "All tests passed"},
+            note,
+        ]
+        loop._compact()
+        contents = [m.get("content") for m in loop._messages]
+        self.assertIn("old question", contents)
+        old_call = loop._messages[2]["tool_calls"][0]
+        new_call = loop._messages[5]["tool_calls"][0]
+        self.assertEqual(old_call["id"], "old")
+        self.assertEqual(old_call["function"]["name"], "fake.run")
+        self.assertEqual(old_call["function"]["arguments"],
+                         {TOOL_CALL_COMPACTED: "arguments omitted"})
+        self.assertEqual(new_call["function"]["arguments"],
+                         {"command": "b" * 1200, "operation": "run"})
+        self.assertIn("verify the code", contents)
+        self.assertTrue(any(
+            m.get("role") == "tool" and "All tests passed" in str(m.get("content"))
+            for m in loop._messages))
+
+    async def test_truncation_compacts_oldest_calls_first_and_stops_at_budget(self):
+        loop = self.loop(type("R", (), {})(), max_prompt_chars=1_000_000,
+                         old_tool_chars=200, keep_recent_tools=1)
+        note = {"role": "user", "content": "Tool step limit reached. Do NOT call tools."}
+        loop._final_note = note
+        calls = []
+        for index, marker in enumerate(("a", "b", "c"), start=1):
+            calls.extend([
+                {"role": "assistant", "content": "", "tool_calls": [{
+                    "id": str(index), "type": "function",
+                    "function": {"name": "fake.run",
+                                 "arguments": {"command": marker * 1000}}}]},
+                {"role": "tool", "content": f"result {index}"},
+            ])
+        loop._messages = [
+            {"role": "system", "content": "system prompt"},
+            {"role": "user", "content": "verify the code"},
+            *calls,
+            note,
+        ]
+        full = loop._size()
+        first_call = loop._messages[2]["tool_calls"][0]
+        before = len(json.dumps(first_call, default=str))
+        compacted_call = {
+            **first_call,
+            "function": {
+                **first_call["function"],
+                "arguments": compact_tool_call_arguments(
+                    first_call["function"]["arguments"]),
+            },
+        }
+        saved = before - len(json.dumps(compacted_call, default=str))
+        loop.cfg.max_prompt_chars = full - saved + 1
+        loop._compact()
+        arguments = [
+            message["tool_calls"][0]["function"]["arguments"]
+            for message in loop._messages
+            if message.get("tool_calls")
+        ]
+        self.assertEqual(arguments[0],
+                         {TOOL_CALL_COMPACTED: "arguments omitted"})
+        self.assertEqual(arguments[1], {"command": "b" * 1000})
+        self.assertEqual(arguments[2], {"command": "c" * 1000})
+        self.assertIn("verify the code",
+                      [m.get("content") for m in loop._messages])
+
+    async def test_truncation_compacts_recent_arguments_when_needed(self):
+        loop = self.loop(type("R", (), {})(), max_prompt_chars=2500,
+                         old_tool_chars=200, keep_recent_tools=1)
+        note = {"role": "user", "content": "Tool step limit reached. Do NOT call tools."}
+        loop._final_note = note
+        loop._messages = [
+            {"role": "system", "content": "system prompt"},
+            {"role": "user", "content": "verify the code"},
+            {"role": "assistant", "content": "", "tool_calls": [{
+                "id": "new", "type": "function",
+                "function": {"name": "workspace.sandbox",
+                             "arguments": {"command": "b" * 3000,
+                                           "operation": "run"}}}]},
+            {"role": "tool", "content": "All tests passed"},
+            note,
+        ]
+        loop._compact()
+        call = loop._messages[2]["tool_calls"][0]
+        self.assertEqual(call["function"]["arguments"],
+                         {TOOL_CALL_COMPACTED: "arguments omitted"})
+        self.assertIn("verify the code",
+                      [m.get("content") for m in loop._messages])
+        self.assertTrue(any(
+            m.get("role") == "tool" and "All tests passed" in str(m.get("content"))
+            for m in loop._messages))
+        self.assertIs(loop._messages[-1], note)
+
+    def test_compaction_does_not_grow_small_arguments(self):
+        loop = self.loop(type("R", (), {})(), max_prompt_chars=100)
+        loop._messages = [
+            {"role": "assistant", "content": "", "tool_calls": [{
+                "id": "1", "type": "function",
+                "function": {"name": "fake.run", "arguments": {"a": 1}}}]},
+        ]
+        before = loop._size()
+        saved = loop._compact_call_arguments(0, 0)
+        self.assertEqual(saved, 0)
+        self.assertEqual(
+            loop._messages[0]["tool_calls"][0]["function"]["arguments"],
+            {"a": 1})
+        self.assertEqual(loop._size(), before)
+
+    async def test_run_keeps_tool_evidence_at_the_forced_final_step(self):
+        captured = []
+
+        class Runtime:
+            async def chat_llm(self, **kwargs):
+                captured.append([dict(message) for message in kwargs["messages"]])
+                if len(captured) == 1:
+                    return ChatResponse(text="", tool_calls=[ToolCall(
+                        name="fake.run",
+                        arguments={"command": "run the tests " + "x" * 1200},
+                    )])
+                return ChatResponse(text="final answer")
+
+        async def fake_tool(params):
+            return "All tests passed " + "t" * 800
+
+        loop = NativeLoop(
+            Runtime(), "agent-1", "system prompt", [],
+            NativeLoopConfig(streaming=False, compaction=False,
+                             max_steps=2, max_prompt_chars=1500,
+                             old_tool_chars=200, keep_recent_tools=2),
+            extra_tools={"fake.run": fake_tool},
+            extra_specs=[{
+                "name": "fake.run",
+                "description": "Run a command.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"command": {"type": "string"}},
+                    "required": ["command"],
+                },
+            }],
+        )
+        result = await loop.run("verify the code", history=[
+            {"role": "user", "content": "old question " + "q" * 400},
+            {"role": "assistant", "content": "old answer " + "a" * 700},
+            {"role": "user", "content": "another question " + "b" * 400},
+            {"role": "assistant", "content": "another answer " + "c" * 700},
+        ])
+        self.assertEqual(result.text, "final answer")
+        final_messages = captured[-1]
+        contents = [message.get("content") for message in final_messages]
+        self.assertIn("verify the code", contents)
+        self.assertTrue(any(
+            message.get("role") == "tool"
+            and "All tests passed" in str(message.get("content"))
+            for message in final_messages))
+        self.assertEqual(final_messages[-1]["role"], "user")
+        self.assertIn("Tool step limit reached", final_messages[-1]["content"])
 
 
 if __name__ == "__main__":

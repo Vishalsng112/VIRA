@@ -83,8 +83,12 @@ agent write ──► draft / verified ──► candidate ──► promoted (g
 | `vira/knowledge/service.py` | merged retrieval over knowledge + documents + memories |
 | `vira/knowledge/events.py` | durable `knowledge.*` event trail (event-bus bridge) |
 | `vira/knowledge/consolidation.py` | promotion policy, consolidation pass and worker adapter |
-| `vira/tooling/servers/vira_core/tools.py` | `vira.knowledge_search`, `vira.knowledge_write` agent tools |
+| `vira/tooling/servers/knowledge/tools.py` | `knowledge.search` and `knowledge.write` agent tools |
 | `vira/api/routes_knowledge.py` | `/api/v1/knowledge` REST surface and admin/audit routes |
+
+`knowledge.search` merges durable knowledge, uploaded documents and
+episodic memory; it replaces the former `vira.knowledge_search` and
+`vira.rag_search` tools.
 
 The REST routes call `service.list_items()`, `get_item()`, `delete_item()` and
 `revisions()` rather than reading the store directly, so visibility,
@@ -192,8 +196,8 @@ User-owned items accept feedback through
 `POST /api/v1/knowledge/items/{id}/feedback`; `muted` rows disappear from
 retrieval, `useful` boosts them and `not_useful` lowers them.
 
-Agents call this through the `knowledge_search` tool. The older `rag_search` tool
-remains for uploaded documents and is unchanged.
+Agents call this through `knowledge.search`. It also covers uploaded documents,
+so there is no separate `rag_search` tool.
 
 ## Consolidation and extension points
 

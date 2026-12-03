@@ -18,6 +18,7 @@ class ToolRegistry:
         self._owners: Dict[str, str] = {}
         self._unqualified: Dict[str, List[str]] = {}
         self._connections: Dict[str, Any] = {}
+        self._server_instructions: Dict[str, str] = {}
         self.version = 0
         for tool in tools or ():
             self.register(tool)
@@ -84,6 +85,7 @@ class ToolRegistry:
         for name in names:
             self.unregister(name, owner=provider)
         self._connections.pop(provider, None)
+        self._server_instructions.pop(provider, None)
         return len(names)
 
     def get(self, name: str) -> Optional[Any]:
@@ -103,6 +105,9 @@ class ToolRegistry:
         for name, tool in self._tools.items():
             catalog.add(tool, qualified_name=name)
         return [entry.as_dict() for entry in catalog.all()]
+
+    def server_instructions(self) -> Dict[str, str]:
+        return dict(self._server_instructions)
 
     @property
     def catalog(self) -> ToolCatalog:

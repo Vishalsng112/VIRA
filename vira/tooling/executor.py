@@ -20,6 +20,11 @@ from vira.security.policy import (
     load_policy,
 )
 from vira import security
+from vira.security import grants
+from vira.security.policy.facts import (
+    approval_proposal as build_approval_proposal,
+    capability_for_action,
+)
 
 
 class ToolExecutor:
@@ -89,8 +94,14 @@ class ToolExecutor:
         agent_id: Optional[str] = None,
         user_id: Optional[int] = None,
         run_id: Optional[str] = None,
+        approval_id: Optional[str] = None,
+        grant_id: Optional[str] = None,
+        permission_scope: Optional[dict] = None,
     ) -> None:
         serialized = self._serialize(result) if result is not None else None
+        context = tool_context.permission_context.get()
+        if permission_scope is None and context is not None:
+            permission_scope = context.to_dict()
         database.record_tool_call(
             tool_name,
             redact(request or {}),
@@ -104,6 +115,9 @@ class ToolExecutor:
             agent_id=agent_id,
             user_id=user_id if user_id is not None else tool_context.caller_user_id.get(),
             run_id=run_id if run_id is not None else tool_context.run_id.get(),
+            approval_id=approval_id,
+            grant_id=grant_id,
+            permission_scope=permission_scope,
         )
 
     def _canonical_name(self, requested: str, tool) -> str:
@@ -166,6 +180,19 @@ class ToolExecutor:
                 ), request
         return self._policy.decide(request), request
 
+    def approval_proposal(self, tool_name: str, action: Optional[str],
+                          arguments: dict, *, caller_user_id: Optional[int] = None,
+                          agent_id: Optional[str] = None,
+                          policy_name: Optional[str] = None,
+                          workspace_root: Optional[str] = None):
+        """Return the resource scope proposal and policy request for a call."""
+        _decision, request = self.evaluate(
+            tool_name, action, arguments,
+            caller_user_id=caller_user_id, agent_id=agent_id,
+            policy_name=policy_name, workspace_root=workspace_root,
+        )
+        return build_approval_proposal(request), request
+
     def decide_internal(self, capability: str, *, agent_id: Optional[str] = None,
                         user_id: Optional[int] = None,
                         policy_name: Optional[str] = None,
@@ -200,6 +227,7 @@ class ToolExecutor:
         caller_user_id: Optional[int] = None,
         organization_id: Optional[str] = None,
         approval_id: Optional[str] = None,
+        grant_id: Optional[str] = None,
         **kwargs,
     ) -> CallToolResult:
         started = time.perf_counter()
@@ -241,6 +269,18 @@ class ToolExecutor:
             return result
 
         record_name = self._canonical_name(tool_name, tool)
+        dynamic_action = getattr(tool, "policy_action", None)
+        if callable(dynamic_action):
+            try:
+                policy_args = {
+                    key: value for key, value in kwargs.items()
+                    if key not in {"user_id", "device_id", "tool_name",
+                                   "required_action"}
+                }
+                required_action = (
+                    dynamic_action(policy_args) or required_action)
+            except Exception:
+                logger.debug("dynamic policy action failed for {}", record_name)
         if required_action is None:
             actions = list(getattr(tool.permissions, "actions", []) or [])
             required_action = next(
@@ -264,62 +304,126 @@ class ToolExecutor:
             if key not in {"user_id", "device_id", "tool_name", "required_action"}
         }
 
-        # Policy is the single decision point. Approval is only an obligation
-        # attached to an `ask` decision.
-        if approval_id:
-            approved = security.consume(
-                approval_id, caller_user_id, record_name, required_action, clean_args)
-            if not approved:
-                result = text_result(
-                    "APPROVAL_INVALID: the approval is missing, expired, already "
-                    "used, or does not match this exact call.",
-                    is_error=True,
-                )
-                self._record(record_name, kwargs, result, "approval_invalid", False,
-                             required_action, started, correlation_id=correlation_id,
-                             agent_id=agent_id, user_id=caller_user_id)
-                return result
-            logger.info("Consumed approval {} for {}", approval_id, record_name)
-        else:
-            decision, policy_request = self.evaluate(
-                record_name, required_action, clean_args,
-                caller_user_id=caller_user_id, agent_id=agent_id,
-                policy_name=tool_context.policy_name.get(),
+        # Policy is the single decision point. Approval and grants are only
+        # obligations attached to an `ask` decision.
+        decision, policy_request = self.evaluate(
+            record_name, required_action, clean_args,
+            caller_user_id=caller_user_id, agent_id=agent_id,
+            policy_name=tool_context.policy_name.get(),
+        )
+        if decision.denied:
+            result = text_result(
+                f"POLICY_DENIED: {decision.reason} ({decision.policy_id})",
+                is_error=True,
             )
-            if decision.denied:
-                result = text_result(
-                    f"POLICY_DENIED: {decision.reason} ({decision.policy_id})",
-                    is_error=True,
-                )
-                self._record(record_name, kwargs, result, "policy_denied", False,
-                             required_action, started, correlation_id=correlation_id,
-                             agent_id=agent_id, user_id=caller_user_id)
-                return result
-            if decision.needs_approval and self._approval_config.get("enabled", True):
-                approved = security.find_approved(
-                    caller_user_id, record_name, required_action, clean_args)
+            self._record(record_name, kwargs, result, "policy_denied", False,
+                         required_action, started, correlation_id=correlation_id,
+                         agent_id=agent_id, user_id=caller_user_id)
+            return result
+        if decision.needs_approval and self._approval_config.get("enabled", True):
+            if approval_id:
+                approved = security.consume(
+                    approval_id, caller_user_id, record_name, required_action,
+                    clean_args, run_id=tool_context.run_id.get())
                 if not approved:
-                    request = security.request_approval(
-                        record_name, required_action, clean_args,
-                        user_id=caller_user_id,
-                        agent_id=agent_id,
-                        run_id=tool_context.run_id.get(),
-                        reason=decision.reason,
-                        ttl_minutes=self._approval_config.get("ttl_minutes"),
-                    )
                     result = text_result(
-                        f"APPROVAL_REQUIRED: '{tool_name}' needs explicit approval "
-                        f"({decision.reason}). Ask the user to approve it in VIRA, "
-                        f"then call the same tool again. "
-                        f"approval_id={request.get('id')}",
+                        "APPROVAL_INVALID: the approval is missing, expired, already "
+                        "used, or does not match this exact call.",
                         is_error=True,
                     )
-                    self._record(record_name, kwargs, result, "approval_required", False,
+                    self._record(record_name, kwargs, result, "approval_invalid", False,
                                  required_action, started, correlation_id=correlation_id,
-                                 agent_id=agent_id, user_id=caller_user_id)
-                    logger.info("Approval required for {} ({}): {}",
-                                tool_name, caller_user_id, request.get("id"))
+                                 agent_id=agent_id, user_id=caller_user_id,
+                                 approval_id=approval_id)
                     return result
+                logger.info("Consumed approval {} for {}", approval_id, record_name)
+            elif grant_id:
+                capability = capability_for_action(
+                    policy_request.tool.capabilities, required_action)
+                permission = tool_context.permission_context.get()
+                grant = grants.consume_grant(
+                    grant_id,
+                    principal_id=caller_user_id,
+                    organization_id=organization_id,
+                    capability=capability,
+                    action=required_action,
+                    resource=policy_request.resource.value,
+                    environment=policy_request.tool.environment,
+                    agent_scope=agent_id,
+                    run_id=tool_context.run_id.get(),
+                    conversation_id=getattr(permission, "conversation_id", None),
+                    project_id=getattr(permission, "project_id", None),
+                    workspace_id=getattr(permission, "workspace_id", None),
+                    delegated=bool(getattr(permission, "delegated", False)),
+                )
+                if not grant:
+                    result = text_result(
+                        "GRANT_INVALID: the permission grant is missing, expired, "
+                        "revoked, outside this run, or does not match this call.",
+                        is_error=True,
+                    )
+                    self._record(record_name, kwargs, result, "grant_invalid", False,
+                                 required_action, started, correlation_id=correlation_id,
+                                 agent_id=agent_id, user_id=caller_user_id,
+                                 grant_id=grant_id)
+                    return result
+                logger.info("Consumed grant {} for {}", grant_id, record_name)
+            else:
+                approved = security.find_approved(
+                    caller_user_id, record_name, required_action, clean_args,
+                    run_id=tool_context.run_id.get())
+                if approved:
+                    approval_id = approved.get("id")
+                else:
+                    proposal, _ = self.approval_proposal(
+                        record_name, required_action, clean_args,
+                        caller_user_id=caller_user_id, agent_id=agent_id,
+                        policy_name=tool_context.policy_name.get(),
+                    )
+                    permission = tool_context.permission_context.get()
+                    matches = grants.applicable_grants(
+                        principal_id=caller_user_id,
+                        organization_id=organization_id,
+                        agent_scope=agent_id,
+                        capability=proposal.get("capability", ""),
+                        action=required_action,
+                        resource=proposal.get("exact", ""),
+                        environment=proposal.get("environment", ""),
+                        run_id=tool_context.run_id.get(),
+                        conversation_id=getattr(permission, "conversation_id", None),
+                        project_id=getattr(permission, "project_id", None),
+                        workspace_id=getattr(permission, "workspace_id", None),
+                        delegated=bool(getattr(permission, "delegated", False)),
+                    )
+                    if matches:
+                        grant_id = matches[0]["id"]
+                        grants.mark_used(grant_id)
+                        logger.info("Consumed grant {} for {}", grant_id, record_name)
+                    else:
+                        request = security.request_approval(
+                            record_name, required_action, clean_args,
+                            user_id=caller_user_id,
+                            agent_id=agent_id,
+                            run_id=tool_context.run_id.get(),
+                            reason=decision.reason,
+                            ttl_minutes=self._approval_config.get("ttl_minutes"),
+                            proposal=proposal,
+                            context=(permission.to_dict() if permission else None),
+                        )
+                        result = text_result(
+                            f"APPROVAL_REQUIRED: '{tool_name}' needs explicit approval "
+                            f"({decision.reason}). Ask the user to approve it in VIRA, "
+                            f"then call the same tool again. "
+                            f"approval_id={request.get('id')}",
+                            is_error=True,
+                        )
+                        self._record(record_name, kwargs, result, "approval_required", False,
+                                     required_action, started, correlation_id=correlation_id,
+                                     agent_id=agent_id, user_id=caller_user_id,
+                                     approval_id=request.get("id"))
+                        logger.info("Approval required for {} ({}): {}",
+                                    tool_name, caller_user_id, request.get("id"))
+                        return result
 
         try:
             # Base tools receive identity through ToolContext, never kwargs.
@@ -331,6 +435,7 @@ class ToolExecutor:
                     organization_id=organization_id,
                     run_id=tool_context.run_id.get(),
                     workspace_root=tool_context.workspace.get(),
+                    permission_context=tool_context.permission_context.get(),
                 )
                 envelope = await tool.invoke(tool_kwargs, context)
                 result = CallToolResult(
@@ -343,12 +448,14 @@ class ToolExecutor:
             status = "failed" if getattr(result, "is_error", False) else "succeeded"
             self._record(record_name, kwargs, result, status, permission_allowed, required_action,
                          started, correlation_id=correlation_id, agent_id=agent_id,
-                             user_id=caller_user_id)
+                             user_id=caller_user_id, approval_id=approval_id,
+                             grant_id=grant_id)
             return result
         except Exception as exc:
             self._record(record_name, kwargs, None, "failed", permission_allowed, required_action,
                          started, error=str(exc), correlation_id=correlation_id, agent_id=agent_id,
-                             user_id=caller_user_id)
+                             user_id=caller_user_id, approval_id=approval_id,
+                             grant_id=grant_id)
             raise
 
     def list_tools(self) -> List[str]:

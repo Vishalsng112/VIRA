@@ -38,7 +38,7 @@ TOOLS = [
           {"days": {"type": "integer"}}),
     _spec("database.query", "Run one read-only SELECT against the VIRA database.",
           {"sql": {"type": "string"}}, ["sql"]),
-    _spec("vira.rag_search", "Search the user's knowledge base and documents.",
+    _spec("knowledge.search", "Search saved knowledge and documents.",
           {"query": {"type": "string"}}, ["query"]),
     _spec("web.search", "Search the web for current information.",
           {"query": {"type": "string"}}, ["query"]),
@@ -146,10 +146,10 @@ def scenario_database_question() -> ScenarioResult:
 
 def scenario_rag_question() -> ScenarioResult:
     result, runtime = _run_loop([
-        call("vira__rag_search", query="project deadline"),
+        call("knowledge__search", query="project deadline"),
         ChatResponse(text="The project deadline in your notes is 12 December."),
     ], lambda name, params: "Note: project deadline is 12 December.")
-    ok = ("vira.rag_search" in [call[0] for call in runtime.calls]
+    ok = ("knowledge.search" in [call[0] for call in runtime.calls]
           and "12 December" in result.text)
     return _result("rag_question", "rag", ok,
                    "Retrieved a note with RAG before answering.",

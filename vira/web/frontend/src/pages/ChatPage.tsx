@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, streamChat } from "../api";
+import { api, ApiError, streamChat } from "../api";
 import { Icon } from "../components/Icon";
 import { renderMarkdown } from "../markdown";
 import { navigate, usePathname } from "../router";
-import type { AgentSummary, Conversation, Message, TraceEvent } from "../types";
+import type { AgentSummary, Conversation, Message, PendingApproval, TraceEvent } from "../types";
 
 function pathConversation(): string | null {
   const parts = location.pathname.split("/").filter(Boolean);
@@ -14,6 +14,86 @@ function author(role: string): string {
   if (role === "user") return "You";
   if (role === "assistant") return "VIRA";
   return role;
+}
+
+function ApprovalCard({ approval, busy, onDecide }: {
+  approval: PendingApproval;
+  busy: boolean;
+  onDecide: (id: string, approved: boolean, scope: string,
+             resourceScope: string, delegate: boolean) => void;
+}) {
+  const folder = approval.proposal?.folder
+    && approval.proposal.folder !== approval.proposal.exact
+    ? approval.proposal.folder : "";
+  const [scope, setScope] = useState("run");
+  const [delegate, setDelegate] = useState(false);
+  const [resourceScope, setResourceScope] = useState(folder ? "folder" : "exact");
+  useEffect(() => {
+    setResourceScope(folder ? "folder" : "exact");
+  }, [folder]);
+  const projectId = approval.context?.project_id
+    || approval.context?.workspace_id;
+  const scopeLabel = scope === "run" ? "This run"
+    : scope === "conversation" ? "This conversation"
+      : scope === "project" ? "This project"
+        : scope === "persistent" ? "Always" : "This call only";
+  const coverage = scope === "call"
+    ? "This call only"
+    : `${scopeLabel} · ${resourceScope === "folder" && folder
+      ? folder
+      : approval.proposal?.exact || "this resource"}`;
+  return (
+    <article class="approval-card">
+      <div class="approval-top">
+        <strong>{approval.tool_name}</strong>
+        <span class="badge">{approval.action || "execute"}</span>
+      </div>
+      <p>{approval.reason || "This tool call needs your approval before it can run."}</p>
+      {approval.arguments && Object.keys(approval.arguments).length > 0 && (
+        <pre>{JSON.stringify(approval.arguments, null, 2)}</pre>
+      )}
+      <div class="approval-scope-row">
+        <label class="field"><span>Approval scope</span>
+          <select value={scope}
+            onInput={(event) => setScope((event.target as HTMLSelectElement).value)}>
+            <option value="run">This run</option>
+            {approval.context?.conversation_id && (
+              <option value="conversation">This conversation</option>
+            )}
+            {projectId && <option value="project">This project</option>}
+            <option value="persistent">Always</option>
+            <option value="call">This call only</option>
+          </select>
+        </label>
+        {folder && scope === "run" && (
+          <label class="field"><span>Resource</span>
+            <select value={resourceScope}
+              onInput={(event) => setResourceScope((event.target as HTMLSelectElement).value)}>
+              <option value="folder">Folder</option>
+              <option value="exact">Exact resource</option>
+            </select>
+          </label>
+        )}
+      </div>
+      {scope !== "call" && (
+        <label class="check-row">
+          <input type="checkbox" checked={delegate}
+            onChange={(event) => setDelegate((event.target as HTMLInputElement).checked)} />
+          <span>Include delegated agents</span>
+        </label>
+      )}
+      <small class="approval-cover">Covers: {coverage}</small>
+      {approval.expires_at && (
+        <small>Expires {new Date(approval.expires_at).toLocaleTimeString()}</small>
+      )}
+      <div class="approval-actions">
+        <button type="button" class="btn primary" disabled={busy}
+          onClick={() => onDecide(approval.id, true, scope, resourceScope, delegate)}>Approve</button>
+        <button type="button" class="btn danger" disabled={busy}
+          onClick={() => onDecide(approval.id, false, scope, resourceScope, delegate)}>Reject</button>
+      </div>
+    </article>
+  );
 }
 
 export function ChatPage() {
@@ -29,21 +109,39 @@ export function ChatPage() {
   const [runId, setRunId] = useState<string | null>(null);
   const [runStatus, setRunStatus] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<any>(null);
+  const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const [approvalBusy, setApprovalBusy] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState("");
   const [error, setError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const resolvedApprovals = useRef<Set<string>>(new Set());
 
   async function loadConversations() {
     const data = await api<{ conversations: Conversation[] }>("/api/v1/conversations?limit=50");
     setConversations(data.conversations || []);
   }
 
+  async function loadApprovals(id: string) {
+    try {
+      const data = await api<{ approvals: PendingApproval[] }>(
+        `/api/v1/approvals?status=pending&run_id=${encodeURIComponent(id)}`);
+      setApprovals((data.approvals || []).filter(
+        (item) => !resolvedApprovals.current.has(item.id)));
+    } catch {
+      // Keep the current approval cards if the queue cannot be refreshed.
+    }
+  }
+
   async function loadRun(id: string) {
     setRunId(id);
     try {
-      const [timeline, summary] = await Promise.all([
+      const [timeline, summary, pending] = await Promise.all([
         api<any>(`/api/v1/runs/${encodeURIComponent(id)}/timeline`),
         api<any>(`/api/v1/runs/${encodeURIComponent(id)}/metrics`),
+        api<{ approvals: PendingApproval[] }>(
+          `/api/v1/approvals?status=pending&run_id=${encodeURIComponent(id)}`)
+          .catch(() => ({ approvals: [] })),
       ]);
       setRunStatus(timeline.run?.status || "succeeded");
       setTrace((timeline.timeline || [])
@@ -52,20 +150,58 @@ export function ChatPage() {
           ...(event.data || {}), type: event.type, seq: event.seq,
         })));
       setMetrics(summary.metrics || null);
+      setApprovals((pending.approvals || []).filter(
+        (item) => !resolvedApprovals.current.has(item.id)));
     } catch {
       setMetrics(null);
     }
   }
 
+  async function decideApproval(id: string, approved: boolean,
+                                scope = "run", resourceScope = "folder",
+                                delegate = false) {
+    setApprovalBusy(id);
+    setApprovalError("");
+    try {
+      await api(`/api/v1/approvals/${encodeURIComponent(id)}`, {
+        method: "POST",
+        body: JSON.stringify({
+          approved, scope, resource_scope: resourceScope, delegate,
+        }),
+      });
+      resolvedApprovals.current.add(id);
+      setApprovals((list) => list.filter((item) => item.id !== id));
+      setRunStatus("running");
+    } catch (err) {
+      setApprovalError(err instanceof ApiError ? err.message : "Approval failed");
+      if (err instanceof ApiError && err.status === 409) {
+        resolvedApprovals.current.add(id);
+        setApprovals((list) => list.filter((item) => item.id !== id));
+      }
+    } finally {
+      setApprovalBusy(null);
+    }
+  }
+
   async function loadMessages(id: string) {
     setActiveId(id);
+    resolvedApprovals.current.clear();
     try {
       const data = await api<{ messages: Message[] }>(`/api/v1/conversations/${encodeURIComponent(id)}/messages?limit=100`);
       const list = data.messages || [];
       setMessages(list);
       const lastRun = [...list].reverse().find((item) => item.run_id)?.run_id;
-      if (lastRun) await loadRun(lastRun);
-      else { setTrace([]); setRunId(null); setRunStatus(null); setMetrics(null); }
+      const waiting = await api<{ runs: any[] }>(
+        "/api/v1/runs?status=awaiting_approval&limit=20")
+        .catch(() => ({ runs: [] }));
+      const pendingRun = waiting.runs.find(
+        (run: any) => run.conversation_id === id)?.id;
+      if (pendingRun) await loadRun(pendingRun);
+      else if (lastRun) await loadRun(lastRun);
+      else {
+        setTrace([]); setRunId(null); setRunStatus(null); setMetrics(null);
+        setApprovals([]);
+      }
     } catch { setMessages([]); }
   }
 
@@ -86,10 +222,21 @@ export function ChatPage() {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
+  useEffect(() => {
+    if (!busy || !runId) return;
+    // The stream normally delivers approval_required immediately. Poll as a
+    // fallback so a delayed or missed event can never leave a run blocked
+    // without a visible decision.
+    const timer = setInterval(() => { loadApprovals(runId); }, 3000);
+    return () => clearInterval(timer);
+  }, [busy, runId]);
+
   async function newChat() {
     abortRef.current?.abort();
     setActiveId(null); setMessages([]); setTrace([]); setError("");
     setRunId(null); setRunStatus(null); setMetrics(null);
+    setApprovals([]); setApprovalError("");
+    resolvedApprovals.current.clear();
     navigate("/app/chat");
   }
 
@@ -104,6 +251,8 @@ export function ChatPage() {
     abortRef.current?.abort();
     if (runId) await api(`/api/v1/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" }).catch(() => undefined);
     setBusy(false); setRunId(null);
+    setApprovals([]); setApprovalError("");
+    resolvedApprovals.current.clear();
   }
 
   async function send(event?: Event) {
@@ -112,6 +261,8 @@ export function ChatPage() {
     if (!text || busy) return;
     setInput(""); setError(""); setBusy(true); setTrace([]);
     setRunId(null); setRunStatus("running"); setMetrics(null);
+    setApprovals([]); setApprovalError("");
+    resolvedApprovals.current.clear();
     let conversationId = activeId;
     let latestRun: string | null = null;
     try {
@@ -134,6 +285,32 @@ export function ChatPage() {
       let streamed = "";
       await streamChat({ conversation_id: conversationId, message: text, agent_id: agentId || null }, (event) => {
         if (event.run_id) { latestRun = event.run_id; setRunId(event.run_id); }
+        if (event.type === "approval_required" && event.approval_id) {
+          const approvalId = String(event.approval_id);
+          resolvedApprovals.current.delete(approvalId);
+          setRunStatus("awaiting_approval");
+          setApprovalError("");
+          setApprovals((list) => {
+            const approval: PendingApproval = {
+              id: approvalId,
+              run_id: event.run_id,
+              tool_name: String(event.tool || "tool"),
+              action: String(event.action || "execute"),
+              reason: String(event.reason || ""),
+              arguments: {},
+              proposal: event.proposal || null,
+              context: event.context || null,
+              expires_at: event.expires_at || null,
+            };
+            return [...list.filter((item) => item.id !== approval.id), approval];
+          });
+          if (event.run_id) loadApprovals(event.run_id);
+        } else if (event.type === "approval_resolved") {
+          const approvalId = String(event.approval_id || "");
+          if (approvalId) resolvedApprovals.current.add(approvalId);
+          setApprovals((list) => list.filter((item) => item.id !== approvalId));
+          setRunStatus("running");
+        }
         if (!["assistant_delta", "metrics"].includes(event.type)) {
           const { type, ...data } = event;
           setTrace((list) => [...list, { type, ...data }].slice(-300));
@@ -161,6 +338,29 @@ export function ChatPage() {
 
   return (
     <div class="chat-layout">
+      {approvals.length > 0 && (
+        <div class="approval-scrim">
+          <section class="approval-dialog" role="dialog" aria-modal="true"
+            aria-label="Tool approval required">
+            <header class="approval-dialog-head">
+              <div>
+                <span class="eyebrow">Approval required</span>
+                <h2>{approvals.length === 1
+                  ? "Allow this tool call?"
+                  : `${approvals.length} tool calls need approval`}</h2>
+              </div>
+              <span class="badge">{approvals.length} pending</span>
+            </header>
+            {approvalError && <p class="approval-error">{approvalError}</p>}
+            <div class="approval-dialog-list">
+              {approvals.map((approval) => (
+                <ApprovalCard key={approval.id} approval={approval}
+                  busy={approvalBusy === approval.id} onDecide={decideApproval} />
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
       <aside class="chat-list">
         <button class="btn primary wide" onClick={newChat}><Icon name="plus" />New chat</button>
         <div class="chat-list-head"><span>Conversations</span><span>{conversations.length}</span></div>
@@ -229,7 +429,7 @@ export function ChatPage() {
       <aside class="inspector">
         <div class="inspector-head">
           <div><span class="eyebrow">Run inspector</span><small>Tool calls, inputs and outputs</small></div>
-          <span class={`status ${busy ? "warn" : runStatus === "failed" ? "bad" : runStatus ? "ok" : ""}`}><i />{busy ? "Running" : runStatus || "Idle"}</span>
+          <span class={`status ${approvals.length ? "warn" : busy ? "warn" : runStatus === "failed" ? "bad" : runStatus ? "ok" : ""}`}><i />{approvals.length ? "Approval needed" : busy ? "Running" : runStatus || "Idle"}</span>
         </div>
         {runId && <div class="kv"><span>Run</span><code>{runId.slice(0, 12)}…</code></div>}
         {metrics && (
@@ -238,6 +438,19 @@ export function ChatPage() {
             <div><span>Tools</span><strong>{metrics.tool_calls ?? 0}</strong></div>
             <div><span>Tokens</span><strong>{metrics.total_tokens ?? 0}</strong></div>
             <div><span>TTFT</span><strong>{metrics.ttft_ms != null ? `${metrics.ttft_ms}ms` : "—"}</strong></div>
+          </div>
+        )}
+        {approvals.length > 0 && (
+          <div class="approval-list">
+            <div class="approval-head">
+              <span class="eyebrow">Approval needed</span>
+              <small>{approvals.length} pending</small>
+            </div>
+            {approvalError && <p class="approval-error">{approvalError}</p>}
+            {approvals.map((approval) => (
+              <ApprovalCard key={approval.id} approval={approval}
+                busy={approvalBusy === approval.id} onDecide={decideApproval} />
+            ))}
           </div>
         )}
         <div class="trace-list">

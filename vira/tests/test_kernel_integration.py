@@ -204,7 +204,7 @@ class CatalogStub:
 
 class ToolProviderTests(unittest.IsolatedAsyncioTestCase):
     async def test_provider_registers_and_removes_tools(self):
-        domain = DOMAINS["runtime"]
+        domain = DOMAINS["shell"]
         registry = ToolRegistry()
         component = ToolProviderComponent(
             tool_provider_manifest(domain.MANIFEST, domain.TOOLS),
@@ -214,11 +214,11 @@ class ToolProviderTests(unittest.IsolatedAsyncioTestCase):
         supervisor.register(CatalogStub())
         supervisor.register(component)
         await supervisor.start_all()
-        self.assertIn("runtime.run", registry.list())
+        self.assertIn("shell.run", registry.list())
         self.assertEqual(component.health().state, "healthy")
 
         await supervisor.restart_component(component.manifest.id)
-        self.assertEqual(registry.list(), ["runtime.run"])
+        self.assertEqual(set(registry.list()), {"shell.run", "shell.job"})
 
         await supervisor.unregister_component(component.manifest.id)
         self.assertEqual(registry.list(), [])
@@ -233,14 +233,14 @@ class ToolProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("network.fetch", manifest.permissions)
 
     async def test_duplicate_tool_registration_is_rejected(self):
-        domain = DOMAINS["runtime"]
+        domain = DOMAINS["shell"]
         registry = ToolRegistry()
         first = ToolProviderComponent(
             tool_provider_manifest(domain.MANIFEST, domain.TOOLS),
             domain.MANIFEST, domain.TOOLS, registry)
         second = ToolProviderComponent(
             tool_provider_manifest(domain.MANIFEST, domain.TOOLS,
-                                   component_id="toolprovider.runtime.other"),
+                                   component_id="toolprovider.shell.other"),
             domain.MANIFEST, domain.TOOLS, registry)
         supervisor = ComponentSupervisor()
         supervisor.register(CatalogStub())
@@ -249,7 +249,7 @@ class ToolProviderTests(unittest.IsolatedAsyncioTestCase):
         supervisor.register(second)
         with self.assertRaises(Exception):
             await supervisor.start_component(second.manifest.id)
-        self.assertEqual(registry.list(), ["runtime.run"])
+        self.assertEqual(set(registry.list()), {"shell.run", "shell.job"})
 
     async def test_all_domain_providers_are_versioned(self):
         registry = ToolRegistry()

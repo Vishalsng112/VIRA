@@ -93,11 +93,15 @@ nav:
           - Multi-device implementation: dev/designs/multi-device-implementation.md
           - P4 ecosystem and scale: dev/designs/p4-ecosystem.md
           - Sandbox execution environments: dev/designs/sandbox-execution.md
+          - Project execution and sandbox paths: dev/designs/project-execution.md
+          - Unified shell execution: dev/designs/shell-execution.md
+          - Build verification: dev/designs/build-verification.md
           - Workspaces and host toolchains: dev/designs/workspaces.md
           - Knowledge base: dev/designs/knowledge-base.md
           - Agent approvals: dev/designs/agent-approvals.md
           - Tool risk policy: dev/designs/tool-risk-policy.md
           - Permission architecture: dev/designs/permission-architecture.md
+          - Scoped permissions: dev/designs/permission-scopes.md
           - Kernel rewrite strategy: dev/designs/kernel-rewrite.md
           - Kernel Phase 0 baseline: dev/designs/kernel-phase0.md
           - Kernel Phase 1 supervisor: dev/designs/kernel-phase1.md

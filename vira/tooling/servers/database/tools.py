@@ -6,8 +6,16 @@ from typing import Any
 
 from pydantic import Field
 
-from ...contract import BaseTool, StrictModel, ToolContext, ToolError
+from ...contract import BaseTool, StrictModel, ToolContext, ToolError, ToolPermission
 from ..common import JsonOutput
+
+
+class _DatabaseReadTool:
+    capabilities = ("database.read",)
+    permissions = ToolPermission(actions=["read"])
+    environment = "database"
+    resource_kind = "sql"
+    risk = "low"
 
 
 def _payload(value: Any) -> JsonOutput:
@@ -47,7 +55,7 @@ def _require_user(context: ToolContext) -> int:
     return context.user_id
 
 
-class DatabaseTablesTool(BaseTool):
+class DatabaseTablesTool(_DatabaseReadTool, BaseTool):
     namespace = "database"
     name = "tables"
     title = "List database tables"
@@ -64,7 +72,7 @@ class DatabaseTablesTool(BaseTool):
         return _payload(await asyncio.to_thread(dbq.table_catalog, params.query, params.limit))
 
 
-class DatabaseSchemaTool(BaseTool):
+class DatabaseSchemaTool(_DatabaseReadTool, BaseTool):
     namespace = "database"
     name = "schema"
     title = "Describe database tables"
@@ -84,7 +92,7 @@ class DatabaseSchemaTool(BaseTool):
         ))
 
 
-class DatabaseExamplesTool(BaseTool):
+class DatabaseExamplesTool(_DatabaseReadTool, BaseTool):
     namespace = "database"
     name = "examples"
     title = "Show safe SQL examples"
@@ -101,7 +109,7 @@ class DatabaseExamplesTool(BaseTool):
         return _payload(dbq.examples())
 
 
-class DatabaseAccountSummaryTool(BaseTool):
+class DatabaseAccountSummaryTool(_DatabaseReadTool, BaseTool):
     namespace = "database"
     name = "account_summary"
     title = "Summarise my account"
@@ -119,7 +127,7 @@ class DatabaseAccountSummaryTool(BaseTool):
         return _payload(await asyncio.to_thread(dbq.account_summary, user_id))
 
 
-class DatabaseQueryTool(BaseTool):
+class DatabaseQueryTool(_DatabaseReadTool, BaseTool):
     namespace = "database"
     name = "query"
     title = "Run a read-only SQL query"

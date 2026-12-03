@@ -28,7 +28,7 @@ from vira.mcp.connection import MCPServerConnection
 from vira.tooling import ToolPermission
 from vira.sandbox import SandboxManager
 from vira.sandbox import SandboxPolicy
-from vira.tooling.servers.workspace.sandbox import SandboxTool
+
 from vira.knowledge.event_bridge import KnowledgeEventBridge
 from vira.auth import database
 from vira.mcp import store as mcp_store
@@ -131,7 +131,10 @@ class AgentService(ServiceComponent):
                 readonly_mounts=sandbox_config.get("readonly_mounts") or [],
                 workspace_root=self._config_manager.get("workspace.root"),
             )
-            self.tool_api.register_tool(SandboxTool(sandbox_manager))
+            from vira.tooling.servers.sandbox.manager import (
+                configure_sandbox_manager,
+            )
+            configure_sandbox_manager(sandbox_manager)
 
             # --- MCP Connection with enhanced logging ---
             mcp_config = self._config_manager.get("mcp_server", {}) or {}
@@ -516,12 +519,19 @@ class AgentService(ServiceComponent):
             "policy": definition.policy,
             "model": definition.model,
             "max_steps": definition.max_steps,
+            "max_tokens": definition.max_tokens or int(
+                self._config_manager.get(
+                    "agent_policy.profile_max_tokens", 8192)),
+            "verification": definition.verification,
             "learn_lessons": True,
             "delegation": True,
             "background_subagents": True,
         }
         if definition.temperature is not None:
             config["temperature"] = definition.temperature
+        profiles_dir = self._config_manager.get("agent_policy.profiles_dir")
+        if profiles_dir:
+            config["definitions_dir"] = profiles_dir
         config.update(profile_expose_config(definition))
         return config
 

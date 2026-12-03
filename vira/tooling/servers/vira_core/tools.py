@@ -1,6 +1,7 @@
 """VIRA-owned context, insight, chat and knowledge tools."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from pydantic import Field
@@ -23,14 +24,6 @@ class ChatStatisticsInput(StrictModel):
     pass
 
 
-class KnowledgeSearchInput(StrictModel):
-    query: str = Field(min_length=1, max_length=500)
-    limit: int = Field(default=8, ge=1, le=30)
-    scopes: Optional[list[str]] = None
-    kinds: Optional[list[str]] = None
-    agent_role: Optional[str] = None
-
-
 class ViraContextTool(BaseTool):
     namespace = "vira"
     name = "context"
@@ -43,6 +36,11 @@ class ViraContextTool(BaseTool):
     category = "vira"
     tags = ("vira", "context", "devices", "battery", "health", "consent")
     aliases = ("linked", "account", "fleet")
+    capabilities = ("personal.read",)
+    permissions = ToolPermission(actions=["read"])
+    environment = "personal"
+    resource_kind = "personal"
+    risk = "low"
     input_model = ContextInput
     output_model = TextOutput
 
@@ -95,6 +93,11 @@ class ViraInsightsTool(BaseTool):
     category = "vira"
     tags = ("vira", "insights", "usage", "focus", "wellbeing", "screen-time")
     aliases = ("social", "apps", "screen", "time", "activity", "device", "usage")
+    capabilities = ("personal.read",)
+    permissions = ToolPermission(actions=["read"])
+    environment = "device"
+    resource_kind = "device"
+    risk = "low"
     input_model = InsightsInput
     output_model = TextOutput
 
@@ -156,6 +159,11 @@ class ViraChatStatisticsTool(BaseTool):
     when_not_to_use = "Do not use for message content."
     category = "vira"
     tags = ("vira", "chat", "statistics", "messages", "count")
+    capabilities = ("personal.read",)
+    permissions = ToolPermission(actions=["read"])
+    environment = "personal"
+    resource_kind = "personal"
+    risk = "low"
     input_model = ChatStatisticsInput
     output_model = JsonOutput
 
@@ -166,148 +174,55 @@ class ViraChatStatisticsTool(BaseTool):
         return JsonOutput(payload=database.get_chat_statistics(context.user_id))
 
 
-class ViraKnowledgeSearchTool(BaseTool):
-    namespace = "vira"
-    name = "knowledge_search"
-    title = "Search VIRA knowledge"
-    description = "Search durable knowledge, documents and episodic memory with scope metadata."
-    when_to_use = (
-        "Use for saved notes, prior decisions, documents or remembered facts."
-    )
-    when_not_to_use = "Do not use for live web facts; use web.research."
-    category = "vira"
-    tags = ("vira", "knowledge", "notes", "documents", "memory", "rag")
-    aliases = ("decision", "decide", "prior", "remember", "saved")
-    input_model = KnowledgeSearchInput
-    output_model = JsonOutput
-
-    async def run(self, params: KnowledgeSearchInput, context: ToolContext) -> JsonOutput:
-        if not context.user_id:
-            raise ToolError("auth_required", "An authenticated VIRA user is required.")
-        try:
-            from vira.knowledge import service as knowledge_service
-            results = await knowledge_service.search(
-                params.query,
-                user_id=context.user_id,
-                agent_role=params.agent_role,
-                agent_id=context.agent_id,
-                conversation_id=context.conversation_id,
-                organization_id=context.organization_id,
-                scopes=params.scopes,
-                limit=params.limit,
-                kinds=params.kinds,
-            )
-        except Exception as exc:  # noqa: BLE001 - tool boundary
-            raise ToolError("knowledge_search_failed", str(exc)) from exc
-        items = [{
-            "id": item.get("id"),
-            "origin": item.get("_origin"),
-            "scope": item.get("scope"),
-            "status": item.get("status"),
-            "kind": item.get("kind"),
-            "title": item.get("title"),
-            "content": item.get("excerpt") or item.get("content"),
-            "score": item.get("score"),
-            "confidence": item.get("confidence"),
-            "source": item.get("source"),
-        } for item in results]
-        return JsonOutput(payload={"results": items})
-
-
 TOOLS = [
     ViraContextTool,
     ViraInsightsTool,
     ViraChatStatisticsTool,
-    ViraKnowledgeSearchTool,
 ]
 
 
-class KnowledgeWriteInput(StrictModel):
-    content: str = Field(min_length=1, max_length=20000)
-    kind: str = "fact"
-    scope: Optional[str] = None
-    requested_by_user: bool = False
-    agent_role: Optional[str] = None
-    summary: Optional[str] = None
-    confidence: float = 0.5
-    importance: float = 0.0
-    tags: Optional[list[str]] = None
+class VerifyInput(StrictModel):
+    summary: str = Field(min_length=1, max_length=8000)
+    checks: list[str] = Field(default_factory=list)
+    passed: bool = True
 
 
-class RagSearchInput(StrictModel):
-    query: str = Field(min_length=1, max_length=500)
-    limit: int = Field(default=8, ge=1, le=30)
-
-
-class ViraKnowledgeWriteTool(BaseTool):
+class ViraVerifyTool(BaseTool):
     namespace = "vira"
-    name = "knowledge_write"
-    title = "Remember knowledge"
-    description = "Persist a fact, decision or note in VIRA's scoped knowledge base."
-    when_to_use = (
-        "Use when the user explicitly asks you to remember something, or when a "
-        "durable decision should be available later."
+    name = "verify"
+    title = "Record verification evidence"
+    description = (
+        "Record the checks performed for work that is not fully covered by "
+        "a build/test command, such as source review, media inspection or "
+        "document comparison."
     )
-    when_not_to_use = "Do not use for transient conversation details or guesses."
+    when_to_use = (
+        "Use after changes when a command-based verification is unavailable or "
+        "insufficient, and state what was checked and whether it passed."
+    )
+    when_not_to_use = (
+        "Do not use instead of an available build/test/analyze command, and do "
+        "not claim a check you did not perform."
+    )
     category = "vira"
-    tags = ("vira", "knowledge", "memory", "remember", "notes", "write")
-    side_effects = "write"
-    capabilities = ("memory.write",)
+    tags = ("vira", "verify", "verification", "review", "checks")
+    side_effects = "none"
+    capabilities = ("verification.write",)
     permissions = ToolPermission(actions=["write"])
     environment = "vira"
     resource_kind = "none"
-    risk = "medium"
-    idempotent = False
-    input_model = KnowledgeWriteInput
+    risk = "low"
+    idempotent = True
+    input_model = VerifyInput
     output_model = JsonOutput
 
-    async def run(self, params: KnowledgeWriteInput, context: ToolContext) -> JsonOutput:
-        if not context.user_id:
-            raise ToolError("auth_required", "An authenticated VIRA user is required.")
-        try:
-            from vira.knowledge import service as knowledge_service
-            item = await knowledge_service.write(
-                params.content,
-                user_id=context.user_id,
-                kind=params.kind,
-                scope=params.scope,
-                requested_by_user=params.requested_by_user,
-                agent_role=params.agent_role,
-                agent_id=context.agent_id,
-                conversation_id=context.conversation_id,
-                summary=params.summary,
-                confidence=params.confidence,
-                importance=params.importance,
-                tags=params.tags or [],
-                organization_id=context.organization_id,
-            )
-        except Exception as exc:  # noqa: BLE001 - tool boundary
-            raise ToolError("knowledge_write_failed", str(exc)) from exc
-        payload = item if isinstance(item, dict) else {"result": item}
-        return JsonOutput(payload=payload)
+    async def run(self, params: VerifyInput, context: ToolContext) -> JsonOutput:
+        return JsonOutput(payload={
+            "passed": bool(params.passed),
+            "summary": params.summary,
+            "checks": list(params.checks),
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+        })
 
 
-class ViraRagSearchTool(BaseTool):
-    namespace = "vira"
-    name = "rag_search"
-    title = "Search uploaded documents"
-    description = "Search the user's uploaded/local document index."
-    when_to_use = "Use for notes, PDFs, documents and reference material."
-    when_not_to_use = "Do not use for live web facts or durable agent knowledge; use web.research or vira.knowledge_search."
-    category = "vira"
-    tags = ("vira", "rag", "documents", "files", "search", "knowledge")
-    input_model = RagSearchInput
-    output_model = JsonOutput
-
-    async def run(self, params: RagSearchInput, context: ToolContext) -> JsonOutput:
-        if not context.user_id:
-            raise ToolError("auth_required", "An authenticated VIRA user is required.")
-        try:
-            from vira.rag import service as rag_service
-            results = await rag_service.search(context.user_id, params.query, params.limit)
-        except Exception as exc:  # noqa: BLE001 - tool boundary
-            raise ToolError("rag_search_failed", str(exc)) from exc
-        return JsonOutput(payload={"results": results})
-
-
-TOOLS = [*TOOLS, ViraKnowledgeWriteTool, ViraRagSearchTool]
+TOOLS = [*TOOLS, ViraVerifyTool]

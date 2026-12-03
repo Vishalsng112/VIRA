@@ -13,9 +13,8 @@ from vira.security.policy import build_request, explain, load_policy
 
 def _tool(name: str):
     from vira.tooling.servers import all_tools
-    from vira.tooling.servers.workspace.sandbox import SandboxTool
 
-    for tool in [*all_tools(), SandboxTool]:
+    for tool in all_tools():
         if tool.qualified_name() == name:
             return tool
     return None
@@ -23,7 +22,7 @@ def _tool(name: str):
 
 def explain_request(*, config_path: Optional[str] = None,
                     agent: str = "chatbot", policy: Optional[str] = None,
-                    tool: str = "runtime.run", action: str = "execute",
+                    tool: str = "shell.run", action: str = "execute",
                     path: Optional[str] = None, command: Optional[str] = None,
                     url: Optional[str] = None, sql: Optional[str] = None,
                     role: str = "user") -> str:
@@ -58,7 +57,7 @@ def main(argv=None) -> int:
     parser.add_argument("--config", default=None)
     parser.add_argument("--agent", default="chatbot")
     parser.add_argument("--policy", default=None)
-    parser.add_argument("--tool", default="runtime.run")
+    parser.add_argument("--tool", default="shell.run")
     parser.add_argument("--action", default="execute")
     parser.add_argument("--path", default=None)
     parser.add_argument("--command", default=None)

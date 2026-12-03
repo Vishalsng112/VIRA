@@ -33,6 +33,15 @@ class _Scheduler:
         return await agent.run(input_data=input_data)
 
 
+class _TaskScheduler:
+    def __init__(self):
+        self.requests = []
+
+    async def run_task(self, agent, request):
+        self.requests.append(request)
+        return {"agent": getattr(agent, "name", ""), "input": request.input}
+
+
 class DurableWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -79,6 +88,39 @@ class DurableWorkflowTests(unittest.TestCase):
         self.assertEqual(loaded.status, WorkflowStatus.COMPLETED)
         self.assertEqual([name for name, _ in calls], ["b"])
         self.assertEqual(loaded.steps[0].status, "completed")
+
+    def test_workflow_step_propagates_permission_context(self):
+        scheduler = _TaskScheduler()
+        agents = {"a": _Agent("a", [])}
+        engine = WorkflowEngine(scheduler, _Registry(agents))
+        workflow = Workflow(
+            id="wf-context", name="context",
+            created_by_user_id=1, organization_id="org-1",
+            context={"conversation_id": "conv-1", "project_id": "proj-1"},
+            steps=[WorkflowStep(id="s1", name="one", agent_id="a")],
+        )
+
+        async def scenario():
+            await engine.create(workflow, user_id=1)
+            await engine.start("wf-context")
+            for _ in range(50):
+                current = store.load("wf-context")
+                if current.status in (WorkflowStatus.COMPLETED,
+                                      WorkflowStatus.FAILED):
+                    break
+                await asyncio.sleep(0.02)
+
+        asyncio.run(scenario())
+        self.assertEqual(len(scheduler.requests), 1)
+        request = scheduler.requests[0]
+        self.assertEqual(request.user_id, 1)
+        self.assertEqual(request.organization_id, "org-1")
+        self.assertEqual(request.conversation_id, "conv-1")
+        self.assertEqual(request.run_id, "wf-context:s1:1")
+        self.assertEqual(request.metadata["workflow_id"], "wf-context")
+        self.assertEqual(request.metadata["workflow_step_id"], "s1")
+        self.assertEqual(request.metadata["project_id"], "proj-1")
+        self.assertTrue(request.metadata["proactive"])
 
     def test_create_and_replay_events(self):
         calls = []

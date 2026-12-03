@@ -16,7 +16,7 @@ Supporting pieces:
 |---|---|---|
 | Native loop | `vira/agent/native_loop.py` | Structured messages, native function schemas, parallel read-only calls, step/time budgets, duplicate and unknown-tool guards, context compaction |
 | Provider chat | `vira/llm/{base,ollama,openai,anthropic}.py` | `chat(messages, tools)` returning text **and** structured `tool_calls`; `NativeToolsUnavailable` when a model has no tool support |
-| Prompt assembly | `vira/agent/prompt.py` | Stable system prompt: environment facts, operating rules, optional instruction files. Tool schemas are **not** duplicated here |
+| Prompt assembly | `vira/agent/prompt.py` | Stable system prompt: environment facts, operating rules, per-server instructions for the selected tools, optional instruction files. Tool schemas are **not** duplicated here |
 | Tool policy + discovery | `vira/agent/toolbox.py` | allow/deny/pinned globs, local **and** qualified MCP tools, catalog selection, correct permission action and side-effect metadata per tool |
 | Shared result types | `vira/agent/loop_result.py` | `LoopResult`, `Step` and tool-result text extraction used by the native loop and lesson learning |
 | Sub-agents | `vira/agent/definitions/*.md` | One markdown file per specialist: `mode`, `steps`, `tools`, `permissions`, `hidden`, model and prompt. Delegation runs a fresh context |
@@ -101,9 +101,17 @@ system prompt explicitly says tool output is data, not instructions.
 When a run approaches `max_prompt_chars`, `vira/agent/compaction.py` replaces
 the oldest complete turns with a model-written summary. It never summarises the
 previous summary, never splits an assistant/tool pair, keeps the latest user
-instruction and the recent tail, redacts secrets from the summary, and falls
-back to truncation if the summariser fails. A `compaction` event records the
-before/after token estimate.
+instruction, its tool results and the recent tail, redacts secrets from the
+summary, and falls back to truncation if the summariser fails. The synthetic
+final-answer note is never treated as a compaction boundary. A `compaction`
+event records the before/after token estimate.
+
+Truncation is budget-driven and ordered from least to most destructive: clip
+old tool-result bodies, replace old tool-call argument payloads with a bounded
+marker while keeping the newest calls intact, drop completed history before the
+current instruction, then compact the remaining recent call arguments oldest
+first. Tool-call ids and function names are preserved, so assistant/tool pairs
+stay valid. Small arguments are left unchanged rather than expanded.
 
 ### Provider-safe tool names
 
@@ -165,7 +173,9 @@ name: writer
 description: Writes and edits project files.
 mode: primary
 model: qwen3.5:9b
+max_tokens: 8192
 policy: coder
+verification: on_write
 expose: [workspace.read_file, workspace.write_file, workspace.edit_file,
          workspace.glob, workspace.search_files]
 ---
@@ -179,11 +189,18 @@ directories. Nested paths become IDs (`team/reviewer`). `hidden: true` keeps a
 profile out of the picker, `disabled: true` removes it, and `color` is display
 metadata.
 
+`verification` controls the completion gate: `none`, `on_write` or `always`.
+`on_write` requires successful evidence after a run changes project files.
+Evidence may come from a build/test/analysis toolchain, a successful sandbox
+execution, or `vira.verify` for checks that are not command-based.
+
 `mode` controls selection: `primary` appears in chat, `subagent` is
 delegation-only, `all` is both. `agent_policy.default_agent` chooses the
-no-target chat profile. Profile prompts, models, policy, visibility and steps
-refresh at the start of each run; new profile files appear when the chat picker
-reloads `/api/v1/chat/agents` (no restart).
+no-target chat profile. Profiles without `max_tokens` use
+`agent_policy.profile_max_tokens` (default `8192`); explicit frontmatter values
+are bounded to `256..131072`. Profile prompts, models, policy, visibility,
+steps and output budgets refresh at the start of each run; new profile files
+appear when the chat picker reloads `/api/v1/chat/agents` (no restart).
 
 Administrators can manage custom profiles from the Agents console **Catalog**
 tab or through:
@@ -254,20 +271,25 @@ several chat agents are registered.
 | Agent / profile | Selection | Purpose |
 |---|---|---|
 | `ChatAgent` | default, `agent_id: chatbot` | general assistant |
+| `build` | `profile:build` | implementation, tests and verification |
+| `plan` | `profile:plan` | read-only exploration and implementation planning |
 | `CuratorAgent` | `agent_id: curator`, schedule/run explicitly | deterministic consolidation, contradiction resolution and promotion |
-| `researcher` | `profile:researcher`, also delegable | web/RAG research with citations |
-| `coder` | `profile:coder`, also delegable | inspect, edit, run and test code |
-| `analyst` | `profile:analyst` | structured data and database analysis |
-| `writer` | `profile:writer` | drafting, rewriting and summaries |
-| `assistant` | `profile:assistant` | personal planning, notes and device context |
+| `researcher` | subagent only | web/RAG research with citations |
+| `coder` | subagent only | inspect, edit, run and test code |
+| `analyst` | subagent only | structured data and database analysis |
+| `writer` | subagent only | drafting, rewriting and summaries |
+| `assistant` | subagent only | personal planning, notes and device context |
 
-Reusable subagents live in `vira/agent/definitions/`: `explorer`, `reviewer`,
-`tester`, `summarizer`, `critic` and `planner`.
+Additional reusable subagents: `explorer`, `reviewer`, `tester`, `summarizer`,
+`critic` and `planner`.
 
-Profiles are markdown definitions using the same native loop, not separate
-agent classes. Tool access is decided by the profile's `policy`; `expose` only
-controls what is visible. Add your own by extending `BaseAgent`/`LLMAgent`/
-`ConversationalAgent` or dropping a markdown file into the agent directories.
+The optional roles are delegation prompts, not top-level chat agents. A user can
+select `ChatAgent`, `build` or `plan`; `ChatAgent` can delegate a focused task to a
+role with fresh context and narrower tools. Profiles are markdown definitions
+using the same native loop, not separate agent classes. Tool access is decided
+by `policy`; `expose` only controls what is visible. Add your own by extending
+`BaseAgent`/`LLMAgent`/`ConversationalAgent` or dropping a markdown file into the
+agent directories.
 
 ### Workspaces and host tools
 
@@ -357,6 +379,7 @@ Tuning for small contexts: lower `max_prompt_chars`, `max_tool_chars`,
 | Key | Default | Effect |
 |---|---|---|
 | `max_parallel_tools` | `4` | Concurrent read-only/network calls per turn |
+| `max_output_continuations` | `2` | Retries after a provider reports truncated output |
 | `streaming` | `true` | Stream text/tool deltas to the chat UI |
 | `background_subagents` | `true` | Expose the `subagent` tool |
 | `max_subagents` | `3` | Concurrent children per user |
@@ -373,6 +396,7 @@ Tuning for small contexts: lower `max_prompt_chars`, `max_tool_chars`,
 | `questions` | `true` | Expose the interactive `question` tool |
 | `question_timeout_seconds` | `300` | How long a question waits |
 | `old_tool_chars` | `600` | Size older tool results shrink to before turns are dropped |
+| `keep_recent_tools` | `2` | Recent tool results and call arguments kept unclipped |
 | `context_assembly` | `true` | Retrieve memories/knowledge into the system prompt |
 | `context_max_chars` | `3200` | Hard cap for the retrieved context block |
 | `context_memory_limit` | `6` | Episodic memories retrieved per run |

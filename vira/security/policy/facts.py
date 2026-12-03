@@ -1,7 +1,10 @@
 """Translate a tool call into a canonical policy request."""
 from __future__ import annotations
 
+import json
 import os
+import posixpath
+import shlex
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence, Tuple
 
@@ -15,13 +18,37 @@ _NAMESPACE_CAPABILITIES = {
     "vira": ("personal.read",),
 }
 
+# Framework-owned tools are not in the domain registry, but they still need a
+# real policy identity. Without this table they fall through to unknown.tool and
+# are denied before their handlers run.
+_FRAMEWORK_TOOLS = {
+    "delegate": (("agent.delegate",), "agent", "tool", "medium"),
+    "subagent": (("agent.delegate",), "agent", "tool", "medium"),
+    "question": (("agent.question",), "agent", "tool", "low"),
+    "todo": (("agent.todo",), "agent", "tool", "low"),
+    "skill": (("skill.load",), "agent", "tool", "low"),
+    "tool_search": (("tool.search",), "internal", "tool", "low"),
+}
 
-def tool_facts(name: str, tool: Any) -> Tuple[Tuple[str, ...], str, str, str]:
+
+def tool_facts(name: str, tool: Any,
+               arguments: Optional[Dict[str, Any]] = None
+               ) -> Tuple[Tuple[str, ...], str, str, str]:
+    if tool is None and name in _FRAMEWORK_TOOLS:
+        return _FRAMEWORK_TOOLS[name]
     capabilities = tuple(str(item) for item in
                          (getattr(tool, "capabilities", ()) or ()))
     environment = str(getattr(tool, "environment", "") or "")
     resource_kind = str(getattr(tool, "resource_kind", "") or "")
     risk = str(getattr(tool, "risk", "") or "")
+    dynamic = getattr(tool, "policy_facts", None)
+    if callable(dynamic):
+        facts = dynamic(arguments or {}) or {}
+        capabilities = tuple(str(item) for item in
+                             (facts.get("capabilities") or capabilities))
+        environment = str(facts.get("environment") or environment)
+        resource_kind = str(facts.get("resource_kind") or resource_kind)
+        risk = str(facts.get("risk") or risk)
     if not capabilities:
         namespace = name.split(".", 1)[0] if "." in name else ""
         if namespace in _NAMESPACE_CAPABILITIES:
@@ -38,24 +65,32 @@ def tool_facts(name: str, tool: Any) -> Tuple[Tuple[str, ...], str, str, str]:
             capabilities = ("unknown.tool",)
     if not environment:
         environment = "sandbox" if name == "workspace.sandbox" else (
+            "mcp" if getattr(tool, "server_name", None) else
             "network" if name.startswith("web.") else "host")
     if not resource_kind:
         resource_kind = {
             "network": "url",
             "database": "sql",
+            "mcp": "mcp",
+            "knowledge": "knowledge",
+            "personal": "personal",
+            "device": "device",
         }.get(environment, "none")
     if not risk:
         risk = "medium" if environment == "host" else "low"
     return capabilities, environment, resource_kind, risk
 
 
-def tool_ref(name: str, tool: Any) -> ToolRef:
-    capabilities, environment, resource_kind, risk = tool_facts(name, tool)
+def tool_ref(name: str, tool: Any,
+             arguments: Optional[Dict[str, Any]] = None) -> ToolRef:
+    capabilities, environment, resource_kind, risk = tool_facts(
+        name, tool, arguments)
     actions = tuple(str(item) for item in
                     (getattr(getattr(tool, "permissions", None), "actions", []) or ()))
     return ToolRef(
         name=name, capabilities=capabilities, actions=actions,
         environment=environment, resource_kind=resource_kind, risk=risk,
+        server=getattr(tool, "server_name", None),
     )
 
 
@@ -93,7 +128,61 @@ def resource_for(ref: ToolRef, arguments: Dict[str, Any],
         return Resource("url", f"url:{arguments.get('url') or 'unknown'}")
     if ref.resource_kind == "sql":
         return Resource("sql", "db:query")
+    if ref.resource_kind == "knowledge":
+        scopes = arguments.get("scopes")
+        scope = arguments.get("scope")
+        if not scope and isinstance(scopes, (list, tuple)) and scopes:
+            scope = scopes[0]
+        return Resource("knowledge", f"knowledge:{scope or '*'}")
+    if ref.resource_kind == "device":
+        return Resource("device", f"device:{arguments.get('device_id') or '*'}")
+    if ref.resource_kind == "personal":
+        return Resource("personal", "personal:context")
+    if ref.resource_kind == "mcp":
+        return Resource("mcp", f"mcp:{ref.server or 'unknown'}/{ref.name}")
+    if ref.resource_kind == "event":
+        return Resource("event", f"event:{arguments.get('event_type') or '*'}")
     return Resource("tool", f"tool:{ref.name}")
+
+
+def capability_for_action(capabilities: Sequence[str], action: str) -> str:
+    preferred = {
+        "write": "filesystem.write",
+        "read": "filesystem.read",
+        "execute": "process.execute",
+    }.get(str(action or "").lower())
+    if preferred and preferred in capabilities:
+        return preferred
+    return str(capabilities[0]) if capabilities else "unknown.tool"
+
+
+def _folder_pattern(resource: Resource) -> str:
+    if resource.kind != "path":
+        return resource.value
+    value = str(resource.value or "")
+    for prefix in ("workspace:/", "sandbox:/"):
+        if not value.startswith(prefix):
+            continue
+        relative = value[len(prefix):]
+        parent = posixpath.dirname(relative)
+        return f"{prefix}{parent}/**" if parent else value
+    return value
+
+
+def approval_proposal(request: PolicyRequest) -> Dict[str, Any]:
+    """Describe the resource scope a human can approve for this request."""
+    exact = str(request.resource.value or "")
+    return {
+        "tool": request.tool.name,
+        "capability": capability_for_action(
+            request.tool.capabilities, request.action),
+        "capabilities": list(request.tool.capabilities),
+        "action": request.action,
+        "resource_kind": request.resource.kind,
+        "environment": request.tool.environment,
+        "exact": exact,
+        "folder": _folder_pattern(request.resource),
+    }
 
 
 def command_class(ref: ToolRef, arguments: Dict[str, Any],
@@ -113,7 +202,7 @@ def build_request(*, name: str, tool: Any, action: str,
                   agent_id: Optional[str] = None, policy: str = "default",
                   workspace_root: Optional[str] = None,
                   run_id: Optional[str] = None) -> PolicyRequest:
-    ref = tool_ref(name, tool)
+    ref = tool_ref(name, tool, arguments)
     return PolicyRequest(
         principal=Principal(user_id=user_id, roles=tuple(roles),
                             organization_id=organization_id),

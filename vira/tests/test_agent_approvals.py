@@ -10,7 +10,7 @@ from vira.agent.native_loop import NativeLoop, NativeLoopConfig
 from vira.agent_runtime.runtime import AgentRuntime
 from vira.auth import auth, database
 from vira.llm.base import ChatResponse, ToolCall
-from vira.security import approvals
+from vira.security import approvals, grants
 from vira.security.policy import Decision, PolicyDecision
 from vira.tooling import ToolContext
 from vira.tooling.executor import ToolExecutor
@@ -120,6 +120,29 @@ class ApprovalStoreTests(unittest.TestCase):
         self.assertTrue(again.is_error)
         self.assertIn("APPROVAL_INVALID", again.content[0].text)
 
+    def test_executor_reuses_approval_for_same_run(self):
+        registry = ToolRegistry([WriteFileTool()])
+        executor = ToolExecutor(
+            registry, approval_config={"enabled": True})
+        arguments = {"path": "note.txt", "content": "hello"}
+        request = approvals.request_approval(
+            "workspace.write_file", "write", arguments,
+            user_id=self.user_id, run_id="run-a", ttl_minutes=5)
+        approvals.decide(request["id"], True, self.user_id)
+        import vira.tooling.context as tool_context
+        workspace = tool_context.workspace.set(str(self.workspace))
+        run = tool_context.run_id.set("run-a")
+        self.addCleanup(tool_context.workspace.reset, workspace)
+        self.addCleanup(tool_context.run_id.reset, run)
+
+        for _ in range(2):
+            result = asyncio.run(executor.execute(
+                "workspace.write_file", agent_id="agent",
+                caller_user_id=self.user_id, approval_id=request["id"],
+                **arguments))
+            self.assertFalse(result.is_error, result.content[0].text)
+        self.assertEqual((self.workspace / "note.txt").read_text(), "hello")
+
 
 class _ChatRuntime:
     """Scripted chat plus the real approval gate, no LLM."""
@@ -131,6 +154,8 @@ class _ChatRuntime:
         self.approve = approve
         self.tool_calls = []
         self.events = []
+        self.approval_waits = 0
+        self.proactive_requests = []
 
     async def chat_llm(self, **kwargs):
         return self.turns.pop(0)
@@ -161,12 +186,55 @@ class _ChatRuntime:
                 Decision.ask, "workspace writes require approval", "test/write")
         return PolicyDecision(Decision.allow, "allowed", "test/allow")
 
+    def approval_proposal(self, name, action, arguments, *, user_id=None,
+                          agent_id=None, organization_id=None,
+                          workspace_root=None):
+        return self.executor.approval_proposal(
+            name, action, arguments, caller_user_id=user_id,
+            agent_id=agent_id, workspace_root=workspace_root)[0]
+
+    def find_run_grant(self, name, action, arguments, *, run_id=None,
+                       user_id=None, agent_id=None, organization_id=None,
+                       workspace_root=None, conversation_id=None,
+                       project_id=None, workspace_id=None, delegated=False):
+        proposal = self.approval_proposal(
+            name, action, arguments, user_id=user_id, agent_id=agent_id,
+            organization_id=organization_id, workspace_root=workspace_root)
+        matches = grants.applicable_grants(
+            principal_id=user_id, organization_id=organization_id,
+            agent_scope=agent_id, capability=proposal.get("capability", ""),
+            action=action or "execute", resource=proposal.get("exact", ""),
+            environment=proposal.get("environment", ""),
+            run_id=run_id, conversation_id=conversation_id,
+            project_id=project_id, workspace_id=workspace_id,
+            delegated=delegated,
+        )
+        return matches[0] if matches else None
+
+    def find_run_approval(self, name, action, arguments, *, run_id=None,
+                          user_id=None):
+        return approvals.find_run_approved(
+            user_id, run_id, name, action, arguments)
+
+    def request_tool_approval(self, name, action, arguments, *, reason,
+                              run_id=None, user_id=None, agent_id=None,
+                              proposal=None, context=None):
+        self.proactive_requests.append(
+            (name, action, arguments, reason, proposal))
+        return approvals.request_approval(
+            name, action, arguments, user_id=self.user_id,
+            agent_id=agent_id, run_id=run_id, reason=reason,
+            proposal=proposal, context=context,
+        )
+
     async def await_tool_approval(self, name, action, arguments, *, reason,
                                  run_id=None, user_id=None, agent_id=None,
-                                 on_request=None):
+                                 proposal=None, context=None, on_request=None):
+        self.approval_waits += 1
         request = approvals.request_approval(
             name, action, arguments, user_id=self.user_id,
-            agent_id=agent_id, run_id=run_id, reason=reason)
+            agent_id=agent_id, run_id=run_id, reason=reason,
+            proposal=proposal, context=context)
         if on_request:
             on_request(request)
         approvals.decide(request["id"], bool(self.approve), self.user_id)
@@ -232,6 +300,128 @@ class LoopApprovalTests(unittest.IsolatedAsyncioTestCase):
         types = [event["type"] for event in events]
         self.assertIn("approval_required", types)
         self.assertIn("approval_resolved", types)
+
+    async def test_native_loop_uses_a_run_folder_grant_without_reasking(self):
+        grants.create_grant(
+            principal_id=self.user_id, agent_scope="agent-1",
+            capability="filesystem.write", action="write",
+            resource_pattern="workspace:/**", environment="host_workspace",
+            temporal_scope="run", scope_id="run-grant",
+        )
+        runtime = self.runtime([
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="workspace__write_file",
+                arguments={"path": "note.txt", "content": "one"})]),
+            ChatResponse(tool_calls=[ToolCall(
+                id="c2", name="workspace__write_file",
+                arguments={"path": "other.txt", "content": "two"})]),
+            ChatResponse(text="written both"),
+        ])
+        loop = self.native_loop(runtime)
+        import vira.tooling.context as tool_context
+        token = tool_context.workspace.set(str(self.workspace))
+        self.addCleanup(tool_context.workspace.reset, token)
+        result = await loop.run(
+            "write two files", user_id=self.user_id, run_id="run-grant",
+            workspace=str(self.workspace))
+        self.assertEqual(result.text, "written both")
+        self.assertEqual((self.workspace / "note.txt").read_text(), "one")
+        self.assertEqual((self.workspace / "other.txt").read_text(), "two")
+        self.assertEqual(runtime.approval_waits, 0)
+        self.assertEqual(len(runtime.tool_calls), 2)
+        self.assertTrue(runtime.tool_calls[0][1].get("grant_id"))
+        self.assertTrue(runtime.tool_calls[1][1].get("grant_id"))
+
+    async def test_native_loop_uses_a_conversation_grant_across_runs(self):
+        grants.create_grant(
+            principal_id=self.user_id, agent_scope="agent-1",
+            capability="filesystem.write", action="write",
+            resource_pattern="workspace:/**", environment="host_workspace",
+            temporal_scope="conversation", scope_id="conv-1",
+        )
+        runtime = self.runtime([
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="workspace__write_file",
+                arguments={"path": "a.txt", "content": "one"})]),
+            ChatResponse(text="written"),
+        ])
+        loop = self.native_loop(runtime)
+        import vira.tooling.context as tool_context
+        token = tool_context.workspace.set(str(self.workspace))
+        self.addCleanup(tool_context.workspace.reset, token)
+        result = await loop.run(
+            "write a file", user_id=self.user_id, run_id="run-new",
+            conversation_id="conv-1", workspace=str(self.workspace))
+        self.assertEqual(result.text, "written")
+        self.assertEqual((self.workspace / "a.txt").read_text(), "one")
+        self.assertEqual(runtime.approval_waits, 0)
+        self.assertTrue(runtime.tool_calls[0][1].get("grant_id"))
+
+    async def test_delegated_call_requires_delegate_grant(self):
+        grants.create_grant(
+            principal_id=self.user_id, agent_scope="agent-1",
+            capability="filesystem.write", action="write",
+            resource_pattern="workspace:/**", environment="host_workspace",
+            temporal_scope="run", scope_id="run-parent", delegate=True,
+        )
+        runtime = self.runtime([
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="workspace__write_file",
+                arguments={"path": "child.txt", "content": "child"})]),
+            ChatResponse(text="child wrote"),
+        ])
+        loop = self.native_loop(runtime)
+        import vira.tooling.context as tool_context
+        token = tool_context.workspace.set(str(self.workspace))
+        self.addCleanup(tool_context.workspace.reset, token)
+        result = await loop.run(
+            "write child file", user_id=self.user_id, run_id="run-parent",
+            parent_run_id="run-root", delegation_chain=("chatbot", "coder"),
+            workspace=str(self.workspace))
+        self.assertEqual(result.text, "child wrote")
+        self.assertEqual((self.workspace / "child.txt").read_text(), "child")
+        self.assertEqual(runtime.approval_waits, 0)
+        self.assertTrue(runtime.tool_calls[0][1].get("grant_id"))
+
+    async def test_background_run_does_not_block_on_approval(self):
+        runtime = self.runtime([
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="workspace__write_file",
+                arguments={"path": "note.txt", "content": "hello"})]),
+            ChatResponse(text="needs approval"),
+        ])
+        loop = self.native_loop(runtime)
+        import vira.tooling.context as tool_context
+        token = tool_context.workspace.set(str(self.workspace))
+        self.addCleanup(tool_context.workspace.reset, token)
+        result = await loop.run(
+            "write note.txt", user_id=self.user_id, run_id="run-bg",
+            workspace=str(self.workspace), proactive=True)
+        self.assertEqual(result.text, "needs approval")
+        self.assertFalse((self.workspace / "note.txt").exists())
+        self.assertEqual(runtime.approval_waits, 0)
+        self.assertEqual(len(runtime.proactive_requests), 1)
+        self.assertIn("APPROVAL_REQUIRED", result.steps[0].observation)
+
+    async def test_native_approval_stores_permission_context(self):
+        runtime = self.runtime([
+            ChatResponse(tool_calls=[ToolCall(
+                id="c1", name="workspace__write_file",
+                arguments={"path": "note.txt", "content": "hello"})]),
+            ChatResponse(text="written"),
+        ])
+        loop = self.native_loop(runtime)
+        import vira.tooling.context as tool_context
+        token = tool_context.workspace.set(str(self.workspace))
+        self.addCleanup(tool_context.workspace.reset, token)
+        await loop.run(
+            "write note.txt", user_id=self.user_id, run_id="run-context",
+            conversation_id="conv-context", workspace=str(self.workspace))
+        request = approvals.list_requests(self.user_id)[0]
+        self.assertEqual(request["context"]["run_id"], "run-context")
+        self.assertEqual(request["context"]["conversation_id"],
+                         "conv-context")
+        self.assertEqual(request["context"]["agent_id"], "agent-1")
 
     async def test_native_denial_does_not_write(self):
         runtime = self.runtime([

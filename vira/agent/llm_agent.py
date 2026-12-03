@@ -35,7 +35,7 @@ from vira.agent.definitions import (
 from vira.agent.lessons import LessonStore
 from vira.agent.loop_result import LoopResult
 from vira.agent.native_loop import NativeLoop, NativeLoopConfig
-from vira.agent.prompt import native_system_prompt
+from vira.agent.prompt import native_system_prompt, server_instruction_block
 from vira.agent.questions import make_question_tool, question_spec
 from vira.agent.skills import discover_skills, make_skill_tool, skill_spec
 from vira.agent.subagents import (
@@ -90,6 +90,11 @@ class LLMAgent(BaseAgent):
         } if isinstance(tool_timeouts, dict) else {}
         self.native_config = NativeLoopConfig(
             max_steps=int(merged.get("max_steps", 8)),
+            max_output_continuations=int(
+                merged.get("max_output_continuations", 2)),
+            verification=str(merged.get("verification", "none")),
+            verification_retries=int(merged.get("verification_retries", 1)),
+            max_repeat_streak=int(merged.get("max_repeat_streak", 2)),
             max_tool_chars=int(merged.get("max_tool_chars", 6000)),
             old_tool_chars=int(merged.get("old_tool_chars", 600)),
             max_prompt_chars=int(merged.get("max_prompt_chars", 16000)),
@@ -232,6 +237,7 @@ class LLMAgent(BaseAgent):
             model=self.model,
             instructions=self.instructions,
             tool_names=names,
+            server_instructions=self._toolbox.server_instructions(names),
         )
 
     # ------------------------------------------------------------------ tools
@@ -388,6 +394,11 @@ class LLMAgent(BaseAgent):
         context_text = await self._assemble_context(
             request, task, definition.name)
         system_prompt = definition.prompt
+        server_note = server_instruction_block(
+            self._toolbox.server_instructions(
+                [tool["name"] for tool in selected]))
+        if server_note:
+            system_prompt += "\n\n" + server_note
         if context_text:
             system_prompt += "\n\n" + context_text
         loop = NativeLoop(
@@ -405,18 +416,38 @@ class LLMAgent(BaseAgent):
                 keep_recent_tokens=self.native_config.keep_recent_tokens,
                 max_summary_tokens=self.native_config.max_summary_tokens,
                 compaction_model=self.native_config.compaction_model,
+                max_output_continuations=(
+                    self.native_config.max_output_continuations),
+                verification=definition.verification,
+                verification_retries=self.native_config.verification_retries,
+                max_repeat_streak=self.native_config.max_repeat_streak,
             ),
             model=definition.model or self.model,
             temperature=(definition.temperature
                          if definition.temperature is not None else self.temperature),
-            max_tokens=self.max_tokens,
+            max_tokens=definition.max_tokens or self.max_tokens,
             on_event=emit, source=definition.name,
             resolve_specs=tools, catalog=catalog,
         )
+        chain = tuple(request.metadata.get("delegation_chain") or ())
+        if self.name and self.name not in chain:
+            chain += (self.name,)
         return await loop.run(
             task, user_id=request.user_id, device_id=request.device_id,
             organization_id=request.organization_id, run_id=child_run_id,
-            workspace=request.metadata.get("workspace"))
+            workspace=request.metadata.get("workspace"),
+            conversation_id=request.conversation_id,
+            agent_role=definition.name,
+            parent_run_id=request.run_id,
+            delegation_chain=chain + (definition.name,),
+            project_id=request.metadata.get("project_id"),
+            workspace_id=request.metadata.get("workspace_id"),
+            sandbox_id=request.metadata.get("sandbox_id"),
+            schedule_id=request.metadata.get("schedule_id"),
+            workflow_id=request.metadata.get("workflow_id"),
+            workflow_step_id=request.metadata.get("workflow_step_id"),
+            proactive=bool(request.metadata.get("proactive")),
+        )
 
     async def delegate(self, params: Dict[str, Any], request: TaskRequest) -> str:
         """Run a markdown-defined specialist with a fresh, small context."""
@@ -486,7 +517,19 @@ class LLMAgent(BaseAgent):
         return await loop.run(
             message, history, lessons, request.user_id, request.device_id,
             request.organization_id, run_id=request.run_id,
-            workspace=request.metadata.get("workspace"))
+            workspace=request.metadata.get("workspace"),
+            conversation_id=request.conversation_id,
+            agent_role=self.role or self.profile_name or self.name,
+            parent_run_id=request.metadata.get("parent_run_id"),
+            delegation_chain=request.metadata.get("delegation_chain") or (),
+            project_id=request.metadata.get("project_id"),
+            workspace_id=request.metadata.get("workspace_id"),
+            sandbox_id=request.metadata.get("sandbox_id"),
+            schedule_id=request.metadata.get("schedule_id"),
+            workflow_id=request.metadata.get("workflow_id"),
+            workflow_step_id=request.metadata.get("workflow_step_id"),
+            proactive=bool(request.metadata.get("proactive")),
+        )
 
     @staticmethod
     def _n_calls(result: LoopResult) -> int:
@@ -518,6 +561,7 @@ class LLMAgent(BaseAgent):
             steps=result.steps,
             tool_calls=self._n_calls(result),
             stopped=result.stopped,
+            verification=dict(getattr(result, "verification", {}) or {}),
             raw=result,
         )
 

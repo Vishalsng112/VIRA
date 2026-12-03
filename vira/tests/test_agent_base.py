@@ -230,6 +230,19 @@ class ToolboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(selected)
         self.assertIn("workspace.sandbox", [spec["name"] for spec in toolbox.select("x", limit=8)])
 
+    def test_toolbox_server_instructions_follow_selected_namespaces(self):
+        from vira.agent.prompt import server_instruction_block
+
+        toolbox = Toolbox(self.runtime())
+        notes = toolbox.server_instructions(
+            ["workspace.read_file", "shell.run", "not-a-domain.tool"])
+        self.assertIn("workspace", notes)
+        self.assertIn("shell", notes)
+        self.assertNotIn("not-a-domain", notes)
+        text = server_instruction_block(notes)
+        self.assertIn("Tool server instructions", text)
+        self.assertIn("workspace:", text)
+
     def test_toolbox_fails_loudly_without_a_spec_port(self):
         class Executor:
             version = 1

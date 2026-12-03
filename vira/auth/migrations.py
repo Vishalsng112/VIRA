@@ -1362,6 +1362,69 @@ def _m031_knowledge_usage_feedback(conn: sqlite3.Connection) -> None:
     _add_column(conn, "knowledge_items", "feedback", "TEXT")
 
 
+def _m032_permission_scopes(conn: sqlite3.Connection) -> None:
+    """Scoped permission grants and decision audit fields."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS permission_grants (
+            id TEXT PRIMARY KEY,
+            principal_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            organization_id TEXT,
+            agent_scope TEXT NOT NULL DEFAULT '*',
+            capability TEXT NOT NULL,
+            action TEXT NOT NULL,
+            resource_kind TEXT NOT NULL DEFAULT 'path',
+            resource_pattern TEXT NOT NULL,
+            environment TEXT NOT NULL DEFAULT 'host_workspace',
+            temporal_scope TEXT NOT NULL DEFAULT 'run'
+                CHECK (temporal_scope IN
+                       ('call', 'run', 'conversation', 'project', 'persistent')),
+            scope_id TEXT,
+            constraints TEXT NOT NULL DEFAULT '{}',
+            parent_grant_id TEXT,
+            source_approval_id TEXT,
+            created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT,
+            max_uses INTEGER,
+            used_count INTEGER NOT NULL DEFAULT 0,
+            revoked_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_permission_grants_principal "
+        "ON permission_grants(principal_id, organization_id, capability, "
+        "action, environment, temporal_scope, scope_id)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_permission_grants_agent "
+        "ON permission_grants(agent_scope, resource_kind, revoked_at, expires_at)"
+    )
+    _add_column(conn, "tool_calls", "approval_id", "TEXT")
+    _add_column(conn, "tool_calls", "grant_id", "TEXT")
+    _add_column(conn, "tool_calls", "permission_scope", "TEXT")
+
+
+def _m033_approval_grant_proposal(conn: sqlite3.Connection) -> None:
+    """Link approvals to reusable grants and store the proposed scope."""
+    _add_column(conn, "agent_approvals", "proposal",
+                "TEXT NOT NULL DEFAULT '{}'")
+    _add_column(conn, "agent_approvals", "grant_id", "TEXT")
+
+
+def _m034_approval_context(conn: sqlite3.Connection) -> None:
+    """Store the permission context needed for broader grant scopes."""
+    _add_column(conn, "agent_approvals", "context",
+                "TEXT NOT NULL DEFAULT '{}'")
+
+
+def _m035_grant_delegate(conn: sqlite3.Connection) -> None:
+    """Allow a grant to cover explicitly delegated child agents."""
+    _add_column(conn, "permission_grants", "delegate",
+                "INTEGER NOT NULL DEFAULT 0")
+
+
 MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (0, "baseline_schema", _m000_baseline),
     (1, "users_public_id_and_status", _m001_users),
@@ -1395,6 +1458,10 @@ MIGRATIONS: List[Tuple[int, str, Callable[[sqlite3.Connection], None]]] = [
     (29, "rehash_agent_knowledge", _m029_rehash_agent_knowledge),
     (30, "agent_message_provenance", _m030_agent_message_provenance),
     (31, "knowledge_usage_feedback", _m031_knowledge_usage_feedback),
+    (32, "permission_scopes", _m032_permission_scopes),
+    (33, "approval_grant_proposal", _m033_approval_grant_proposal),
+    (34, "approval_context", _m034_approval_context),
+    (35, "grant_delegate", _m035_grant_delegate),
 ]
 
 

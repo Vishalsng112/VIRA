@@ -116,11 +116,12 @@ class TaskResult:
     stopped: str = "final"
     error: Optional[str] = None
     duration_ms: float = 0.0
+    verification: Dict[str, Any] = field(default_factory=dict)
     raw: Any = field(default=None, repr=False)
 
     @property
     def ok(self) -> bool:
-        return self.error is None
+        return self.error is None and self.stopped not in {"unverified", "repeat"}
 
     def as_event_data(self) -> Dict[str, Any]:
         return {**self.data, "response": self.text}
@@ -356,6 +357,7 @@ class BaseAgent:
                 steps=list(getattr(raw, "steps", []) or []),
                 tool_calls=int(getattr(raw, "tool_calls", 0) or 0),
                 stopped=str(getattr(raw, "stopped", "final")),
+                verification=dict(getattr(raw, "verification", {}) or {}),
                 duration_ms=duration, raw=raw,
             )
         if isinstance(raw, str):

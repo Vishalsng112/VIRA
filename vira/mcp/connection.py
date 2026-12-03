@@ -34,6 +34,7 @@ class MCPServerConnection:
         self.connect_timeout = max(0.05, float(connect_timeout))
         self.operation_timeout = max(0.05, float(operation_timeout))
         self.session: Optional[ClientSession] = None
+        self.instructions: str = ""
         self._exit_stack: Optional[AsyncExitStack] = None
         self._connector = None  # set by .stdio()/.http(), called in connect()
 
@@ -99,9 +100,11 @@ class MCPServerConnection:
             session = await asyncio.wait_for(
                 self._connector(self._exit_stack), timeout=self.connect_timeout
             )
-            await asyncio.wait_for(
+            result = await asyncio.wait_for(
                 session.initialize(), timeout=self.connect_timeout
             )
+            self.instructions = str(
+                getattr(result, "instructions", "") or "")
         except Exception as exc:  # noqa: BLE001 - connection boundary
             await self._reset()
             raise MCPConnectionError(

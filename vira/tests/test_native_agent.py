@@ -60,6 +60,34 @@ class NativeLoopTests(unittest.IsolatedAsyncioTestCase):
             NativeLoopConfig(**config),
         )
 
+    async def test_truncated_output_continues_instead_of_finishing(self):
+        runtime = FakeChatRuntime([
+            ChatResponse(text="I will write the file",
+                         finish_reason="length"),
+            ChatResponse(text="Done."),
+        ])
+        result = await self.loop(
+            runtime, streaming=False, max_steps=4,
+            max_output_continuations=1,
+        ).run("write the file", user_id=7)
+        self.assertEqual(result.text, "Done.")
+        self.assertEqual(result.stopped, "final")
+        self.assertEqual(len(runtime.calls), 2)
+        self.assertIn("truncated", runtime.calls[1]["messages"][-1]["content"])
+
+    async def test_permanent_truncation_never_returns_partial_text(self):
+        runtime = FakeChatRuntime([
+            ChatResponse(text="partial answer that must not be final",
+                         finish_reason="length"),
+        ])
+        result = await self.loop(
+            runtime, streaming=False, max_steps=2,
+            max_output_continuations=0,
+        ).run("write the file", user_id=7)
+        self.assertEqual(result.stopped, "max_tokens")
+        self.assertIn("output limit", result.text.lower())
+        self.assertNotIn("partial answer", result.text)
+
     async def test_tool_call_round_trip_uses_structured_messages(self):
         runtime = FakeChatRuntime([
             call("workspace__read_file", path="notes.txt"),

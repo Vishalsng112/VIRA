@@ -11,7 +11,7 @@ from vira.auth import database
 from vira.platform.context import ContextManager
 from vira.memory.manager import MemoryManager
 from vira.llm.manager import LLMManager
-from vira.security import approvals
+from vira.security import approvals, grants
 from vira.tooling import context as tool_context
 from vira.tooling.executor import ToolExecutor
 
@@ -101,7 +101,8 @@ class AgentRuntime:
 
     async def use_tool(self, agent_id: str, tool_name: str,
                        required_action: Optional[str] = None,
-                       approval_id: Optional[str] = None, **kwargs) -> Any:
+                       approval_id: Optional[str] = None,
+                       grant_id: Optional[str] = None, **kwargs) -> Any:
         """Execute a tool with permission checks.
 
         ``required_action`` is normally resolved by the agent framework from the
@@ -111,11 +112,24 @@ class AgentRuntime:
         """
         return await self._tools.execute(
             tool_name, agent_id=agent_id, required_action=required_action,
-            approval_id=approval_id, **kwargs)
+            approval_id=approval_id, grant_id=grant_id, **kwargs)
 
     # ----------------------------------------------------------- approvals
-    def tool_preferred_action(self, tool_name: str) -> Optional[str]:
+    def tool_preferred_action(self, tool_name: str,
+                              arguments: Optional[Dict[str, Any]] = None
+                              ) -> Optional[str]:
         """Canonical action for a call: execute, then write, then read."""
+        registry = (getattr(self._tools, "_registry", None)
+                    or getattr(self._tools, "registry", None))
+        tool = registry.get(tool_name) if registry is not None else None
+        dynamic = getattr(tool, "policy_action", None)
+        if callable(dynamic):
+            try:
+                action = dynamic(arguments or {})
+                if action:
+                    return str(action)
+            except Exception:
+                logger.debug("dynamic action failed for {}", tool_name)
         actions = self.tool_actions(tool_name)
         for candidate in ("execute", "write", "read"):
             if candidate in actions:
@@ -142,6 +156,137 @@ class AgentRuntime:
         return {key: value for key, value in (arguments or {}).items()
                 if key not in reserved}
 
+    def find_run_approval(
+        self,
+        tool_name: str,
+        action: Optional[str],
+        arguments: Dict[str, Any],
+        *,
+        run_id: Optional[str] = None,
+        user_id: Optional[int] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Return an approved request reusable by this exact call in this run."""
+        return approvals.find_run_approved(
+            user_id, run_id, tool_name, action or "execute", arguments)
+
+    def approval_proposal(
+        self,
+        tool_name: str,
+        action: Optional[str],
+        arguments: Dict[str, Any],
+        *,
+        user_id: Optional[int] = None,
+        agent_id: Optional[str] = None,
+        organization_id: Optional[str] = None,
+        workspace_root: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Return the exact/folder resource scope proposed for this call."""
+        proposal = getattr(self._tools, "approval_proposal", None)
+        if not callable(proposal):
+            return None
+        try:
+            return proposal(
+                tool_name, action, arguments,
+                caller_user_id=user_id,
+                agent_id=agent_id,
+                policy_name=tool_context.policy_name.get(),
+                workspace_root=workspace_root,
+            )[0]
+        except Exception as exc:
+            logger.debug("approval proposal failed for {}: {}", tool_name, exc)
+            return None
+
+    def find_run_grant(
+        self,
+        tool_name: str,
+        action: Optional[str],
+        arguments: Dict[str, Any],
+        *,
+        run_id: Optional[str] = None,
+        user_id: Optional[int] = None,
+        agent_id: Optional[str] = None,
+        organization_id: Optional[str] = None,
+        workspace_root: Optional[str] = None,
+        conversation_id: Optional[str] = None,
+        project_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+        delegated: bool = False,
+    ) -> Optional[Dict[str, Any]]:
+        """Return the narrowest grant covering this exact call."""
+        if user_id is None:
+            return None
+        proposal = self.approval_proposal(
+            tool_name, action, arguments, user_id=user_id, agent_id=agent_id,
+            organization_id=organization_id, workspace_root=workspace_root)
+        if not proposal:
+            return None
+        matches = grants.applicable_grants(
+            principal_id=user_id,
+            organization_id=organization_id,
+            agent_scope=agent_id,
+            capability=proposal.get("capability", ""),
+            action=action or "execute",
+            resource=proposal.get("exact", ""),
+            environment=proposal.get("environment", ""),
+            run_id=run_id,
+            conversation_id=conversation_id,
+            project_id=project_id,
+            workspace_id=workspace_id,
+            delegated=delegated,
+        )
+        return matches[0] if matches else None
+
+    def request_tool_approval(
+        self,
+        tool_name: str,
+        action: Optional[str],
+        arguments: Dict[str, Any],
+        *,
+        reason: str,
+        run_id: Optional[str] = None,
+        user_id: Optional[int] = None,
+        agent_id: Optional[str] = None,
+        proposal: Optional[Dict[str, Any]] = None,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Create a pending approval without waiting (background runs)."""
+        config = getattr(self._tools, "_approval_config", None) or {}
+        current_context = tool_context.permission_context.get()
+        approval_context = context or (
+            current_context.to_dict() if current_context is not None else None)
+        request = approvals.request_approval(
+            tool_name, action or "execute",
+            self._approval_arguments(arguments),
+            user_id=user_id,
+            agent_id=agent_id,
+            run_id=run_id,
+            reason=reason,
+            ttl_minutes=config.get("ttl_minutes"),
+            proposal=proposal,
+            context=approval_context,
+        )
+        if user_id is not None and request.get("id"):
+            try:
+                from vira.notifications import create as create_notification
+                create_notification(
+                    user_id=user_id,
+                    title="Approval needed for a background run",
+                    body=(f"{tool_name}: {reason or 'this call needs approval'}. "
+                          "Approve it in the console to allow matching calls."),
+                    kind="agent_approval",
+                    data={
+                        "approval_id": request["id"],
+                        "run_id": run_id,
+                        "schedule_id": getattr(context, "schedule_id", None),
+                        "workflow_id": getattr(context, "workflow_id", None),
+                        "tool": tool_name,
+                    },
+                    dedupe_key=f"approval:{request['id']}",
+                )
+            except Exception as exc:
+                logger.debug("background approval notification failed: {}", exc)
+        return request
+
     async def await_tool_approval(
         self,
         tool_name: str,
@@ -152,6 +297,8 @@ class AgentRuntime:
         run_id: Optional[str] = None,
         user_id: Optional[int] = None,
         agent_id: Optional[str] = None,
+        proposal: Optional[Dict[str, Any]] = None,
+        context: Optional[Dict[str, Any]] = None,
         on_request=None,
     ) -> ApprovalOutcome:
         """Create/reuse an approval request and wait for the human decision.
@@ -162,6 +309,9 @@ class AgentRuntime:
         """
         config = getattr(self._tools, "_approval_config", None) or {}
         clean = self._approval_arguments(arguments)
+        current_context = tool_context.permission_context.get()
+        approval_context = context or (
+            current_context.to_dict() if current_context is not None else None)
         request = approvals.request_approval(
             tool_name, action or "execute", clean,
             user_id=user_id,
@@ -169,6 +319,8 @@ class AgentRuntime:
             run_id=run_id,
             reason=reason,
             ttl_minutes=config.get("ttl_minutes"),
+            proposal=proposal,
+            context=approval_context,
         )
         approval_id = str(request.get("id") or "")
         if not approval_id:
@@ -210,7 +362,8 @@ class AgentRuntime:
         resolver = getattr(self._tools, "tool_actions", None)
         if callable(resolver):
             return list(resolver(tool_name) or [])
-        registry = getattr(self._tools, "_registry", None)
+        registry = (getattr(self._tools, "_registry", None)
+                    or getattr(self._tools, "registry", None))
         tool = registry.get(tool_name) if registry is not None else None
         permissions = getattr(tool, "permissions", None)
         return list(getattr(permissions, "actions", []) or [])
@@ -221,7 +374,8 @@ class AgentRuntime:
             spec = resolver(tool_name)
             if spec is not None:
                 return spec
-        registry = getattr(self._tools, "_registry", None)
+        registry = (getattr(self._tools, "_registry", None)
+                    or getattr(self._tools, "registry", None))
         tool = registry.get(tool_name) if registry is not None else None
         if tool is None:
             return None

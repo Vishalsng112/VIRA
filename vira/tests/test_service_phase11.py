@@ -34,11 +34,11 @@ class ContextServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(supervisor.capabilities.require(
             "knowledge.read", version=1), knowledge)
         self.assertIs(supervisor.capabilities.require(
-            "knowledge.write", version=1), knowledge)
+            "knowledge.persist", version=1), knowledge)
         self.assertIs(supervisor.capabilities.require("memory"), memory)
         self.assertIs(supervisor.capabilities.require("insights"), insights)
 
-        written = await supervisor.capabilities.require("knowledge.write").write(
+        written = await supervisor.capabilities.require("knowledge.persist").write(
             "The user prefers ISO dates.",
             user_id=1, requested_by_user=True)
         self.assertEqual(written["scope"], "personal")
@@ -47,7 +47,7 @@ class ContextServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(found)
         self.assertEqual(found[0]["id"], written["id"])
 
-        corrected = await supervisor.capabilities.require("knowledge.write").correct(
+        corrected = await supervisor.capabilities.require("knowledge.persist").correct(
             written["id"], "The user prefers ISO-8601 dates.",
             user_id=1)
         self.assertEqual(corrected["supersedes"], written["id"])

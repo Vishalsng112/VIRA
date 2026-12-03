@@ -63,16 +63,47 @@ The engineering threat model is in
 ## Destructive tool approvals
 
 Destructive calls do not execute immediately. Shell, filesystem writes, sandbox
-writes/execute/install and any tool configured as destructive create a
-**single-use approval request** and the agent waits for the decision.
+writes/execute/install and any tool configured as destructive create an
+**approval request** and the agent waits for the decision.
 
-- The request records the tool, action, redacted arguments, caller, agent, run
-  and expiry (30 minutes by default).
-- The chat shows an approval card in the activity trace with Approve/Deny
-  buttons; the dashboard **Security** page and `/api/v1/approvals` expose the
-  same queue.
-- The approved call executes exactly once. Denying or timing out returns a
-  normal tool error to the model, which can explain it or choose another path.
+- The request records the tool, action, redacted arguments, proposed resource
+  scope, caller, agent, run and expiry (30 minutes by default). When approving,
+  choose **This call only**, **This run**, **This conversation**, **This
+  project**, or **Always**, and choose the exact resource or its parent folder.
+  Each grant covers matching calls only within its temporal scope, principal,
+  agent, environment and resource pattern; an outside folder, environment,
+  agent or expired grant needs a new approval.
+- Grants can optionally include delegated child agents. Without that choice, a
+  parent approval never authorizes a subagent, even inside the same run.
+- Scheduled and workflow runs never block waiting for a human. If they need
+  approval, they create a pending request and an in-app notification; approving
+  it creates a grant that later matching calls can use.
+- Resource scopes now cover host workspace paths, sandbox paths and commands,
+  project toolchains, MCP servers/tools, knowledge, devices, personal context
+  and database reads. Sandbox files use narrow `sandbox.*` tools and sandbox
+  commands use `shell.run` with `environment=sandbox`. Read, write, execute,
+  install and delete remain separate capabilities, so approving one does not
+  silently authorize the others.
+- `shell.run` is the unified command surface: it declares `environment` as
+  `host`, `project` or `sandbox`, resolves `workdir` inside that environment and
+  returns the exit code and output. `shell.job` reads background status and
+  logs. Host shell commands are approval-gated; sandbox execution keeps its
+  existing sandbox policy.
+- The legacy `runtime.run` and `project.run` tools have been removed. Host and
+  project commands now go through `shell.run` with an explicit environment, so
+  approval, resource scope and audit apply to one command surface.
+- The **Permissions** page lists active, expired and revoked grants with their
+  resource pattern, environment, temporal scope, agent, delegation flag, use
+  count and expiry. The grant owner or an administrator can revoke one
+  immediately.
+- The chat window shows a blocking approval dialog with the redacted tool
+  input and **Approve**/**Reject** buttons; the run inspector keeps the same
+  card as a persistent record. Pending approvals are reloaded from
+  `/api/v1/approvals` when a run is opened again, with a short polling fallback
+  while a run is active so a missed stream event cannot leave it blocked.
+- Approving one call never authorizes a different tool, action, argument set or
+  run. Denying or timing out returns a normal tool error to the model, which
+  can explain it or choose another path.
 - The tool call waits `security.approvals.wait_seconds` (150 seconds by
   default) before returning a timeout error. The approval itself remains
   pending until its TTL, but a timeout does not execute anything.

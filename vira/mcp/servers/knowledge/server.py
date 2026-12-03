@@ -1,6 +1,6 @@
-"""MCP stdio entrypoint for the runtime domain."""
+"""MCP stdio entrypoint for the knowledge domain."""
 from vira.tooling.mcp import run_stdio
-from vira.tooling.servers.runtime import MANIFEST, TOOLS
+from vira.tooling.servers.knowledge import MANIFEST, TOOLS
 
 
 def main() -> None:

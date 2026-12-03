@@ -21,11 +21,11 @@ class ExplainTests(unittest.TestCase):
         self.assertIn("chat/host-workspace-write", text)
         self.assertIn("workspace:/src/app.py", text)
 
-    def test_explain_safe_command(self):
+    def test_explain_host_command_asks(self):
         text = explain_request(
-            agent="chatbot", tool="runtime.run", action="execute",
+            agent="chatbot", tool="shell.run", action="execute",
             command="date", role="admin")
-        self.assertIn("Decision: allow", text)
+        self.assertIn("Decision: ask", text)
 
 
 class EffectivePolicyTests(unittest.TestCase):

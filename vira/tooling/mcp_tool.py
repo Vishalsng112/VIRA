@@ -18,6 +18,11 @@ class MCPToolAdapter:
     on a fresh connection before the call is reported as unavailable.
     """
 
+    capabilities = ("external.tool",)
+    environment = "mcp"
+    resource_kind = "mcp"
+    risk = "medium"
+
     def __init__(
         self,
         tool: Tool,

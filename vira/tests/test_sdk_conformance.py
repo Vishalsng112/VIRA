@@ -159,7 +159,7 @@ class ToolServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_tool_service_owns_provider_lifecycle(self):
         supervisor = ComponentSupervisor()
         service = ToolService()
-        domain = DOMAINS["runtime"]
+        domain = DOMAINS["shell"]
         provider = ToolProviderComponent(
             tool_provider_manifest(domain.MANIFEST, domain.TOOLS),
             domain.MANIFEST, domain.TOOLS, service.registry)
@@ -169,13 +169,13 @@ class ToolServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIs(supervisor.capabilities.require("tool.catalog"), service)
         self.assertIs(supervisor.capabilities.require("tool.invoke"), service)
-        self.assertEqual(service.list_tools(), ["runtime.run"])
-        self.assertEqual(service.metadata()[0]["name"], "runtime.run")
+        self.assertEqual(set(service.list_tools()), {"shell.run", "shell.job"})
+        self.assertIn("shell.run", {item["name"] for item in service.metadata()})
         self.assertGreater(service.version, 0)
-        spec = service.tool_spec("runtime.run")
-        self.assertEqual(spec["name"], "runtime.run")
+        spec = service.tool_spec("shell.run")
+        self.assertEqual(spec["name"], "shell.run")
         self.assertIn("actions", spec)
-        self.assertEqual(service.tool_actions("runtime.run"), ["execute"])
+        self.assertEqual(service.tool_actions("shell.run"), ["execute"])
 
         self.assertTrue(await supervisor.unregister_component(
             provider.manifest.id))

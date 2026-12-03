@@ -209,7 +209,7 @@ agents:
       max_seconds: 240
       policy: chat
       tools:
-        expose: ["vira.knowledge_search", "database.query"]
+        expose: ["knowledge.search", "database.query"]
 ```
 
 Useful config keys:

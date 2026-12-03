@@ -17,7 +17,7 @@ class KnowledgeService(ServiceComponent):
         version="1.0.0",
         provides=(
             Capability("knowledge.read", version=1, kind="port"),
-            Capability("knowledge.write", version=1, kind="port"),
+            Capability("knowledge.persist", version=1, kind="port"),
             Capability("knowledge.admin", version=1, kind="port"),
         ),
         permissions=("knowledge.read", "knowledge.write", "knowledge.promote"),
@@ -32,7 +32,7 @@ class KnowledgeService(ServiceComponent):
             self.store = factory.create_store(self.settings)
             set_store(self.store)
         await super().start(ctx)
-        for capability in ("knowledge.read", "knowledge.write",
+        for capability in ("knowledge.read", "knowledge.persist",
                            "knowledge.admin"):
             ctx.services.provide(capability, self, owner=ctx.component_id)
 

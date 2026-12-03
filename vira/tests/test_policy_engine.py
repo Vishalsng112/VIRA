@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 from vira.security.policy import (
     Decision,
     PolicyEngine,
@@ -17,8 +19,7 @@ from vira.security.policy import (
 from vira.tooling import StrictModel, ToolContext, BaseTool, ToolPermission
 from vira.tooling.executor import ToolExecutor
 from vira.tooling.registry import ToolRegistry
-from vira.tooling.servers.runtime.tools import RuntimeRunTool
-from vira.tooling.servers.workspace.sandbox import SandboxTool
+from vira.tooling.servers.shell.tools import ShellRunTool
 from vira.tooling.servers.workspace.tools import ReadFileTool, WriteFileTool
 
 
@@ -57,15 +58,15 @@ class LoaderTests(unittest.TestCase):
         engine = load_policy({
             "default": "allow",
             "policies": {"chat": {"rules": [
-                {"id": "allow-runtime", "match": {"tool": "runtime.run"},
+                {"id": "allow-runtime", "match": {"tool": "shell.run"},
                  "effect": "allow"},
-                {"id": "deny-runtime", "match": {"tool": "runtime.run"},
+                {"id": "deny-runtime", "match": {"tool": "shell.run"},
                  "effect": "deny"},
             ]}},
         })
         request = build_request(
-            name="runtime.run", tool=RuntimeRunTool, action="execute",
-            arguments={"command": ["date"]}, user_id=1,
+            name="shell.run", tool=ShellRunTool, action="execute",
+            arguments={"command": ["date"], "environment": "host"}, user_id=1,
             roles=("admin",), policy="chat")
         self.assertEqual(engine.decide(request).decision, Decision.deny)
         other = build_request(
@@ -82,8 +83,8 @@ class LoaderTests(unittest.TestCase):
     def test_missing_policy_denies(self):
         engine = PolicyEngine({"chat": PolicySet("chat")}, "chat")
         request = build_request(
-            name="runtime.run", tool=RuntimeRunTool, action="execute",
-            arguments={"command": ["date"]}, user_id=1, policy="other")
+            name="shell.run", tool=ShellRunTool, action="execute",
+            arguments={"command": ["date"], "environment": "host"}, user_id=1, policy="other")
         self.assertEqual(engine.decide(request).decision, Decision.deny)
 
     def test_role_grant_cannot_exceed_or_be_exceeded(self):
@@ -111,6 +112,27 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(engine.decide(read).decision, Decision.allow)
         self.assertEqual(engine.decide(write).decision, Decision.deny)
 
+    def test_plan_policy_is_read_only(self):
+        config = yaml.safe_load(
+            (Path(__file__).resolve().parents[2] / "config.yaml").read_text(
+                encoding="utf-8"))
+        engine = load_policy(config["security"]["policy"])
+        read = build_request(
+            name="workspace.read_file", tool=ReadFileTool, action="read",
+            arguments={"path": "a"}, user_id=1, roles=("user",), policy="plan")
+        write = build_request(
+            name="workspace.write_file", tool=WriteFileTool, action="write",
+            arguments={"path": "a", "content": "x"}, user_id=1,
+            roles=("user",), policy="plan")
+        run = build_request(
+            name="shell.run", tool=ShellRunTool, action="execute",
+            arguments={"command": ["date"], "environment": "host"},
+            user_id=1, roles=("user",), policy="plan")
+        self.assertEqual(engine.decide(read).decision, Decision.allow)
+        self.assertEqual(engine.decide(write).decision, Decision.deny)
+        # Plan is read-only: command execution is denied.
+        self.assertEqual(engine.decide(run).decision, Decision.deny)
+
     def test_default_deny_when_no_rule_matches(self):
         engine = load_policy({
             "default": "deny",
@@ -118,8 +140,8 @@ class LoaderTests(unittest.TestCase):
             "policies": {"chat": {"grants": ["*"]}},
         })
         request = build_request(
-            name="runtime.run", tool=RuntimeRunTool, action="execute",
-            arguments={"command": ["date"]}, user_id=1, roles=("user",),
+            name="shell.run", tool=ShellRunTool, action="execute",
+            arguments={"command": ["date"], "environment": "host"}, user_id=1, roles=("user",),
             policy="chat")
         self.assertEqual(engine.decide(request).decision, Decision.deny)
 
@@ -149,7 +171,8 @@ class LoaderTests(unittest.TestCase):
             "roles": {"user": {"grants": ["*"]}},
             "policies": {"chat": {
                 "grants": ["*"],
-                "scope": ["workspace:/**", "sandbox:/**", "url:**"],
+                "scope": ["workspace:/**", "sandbox:/**", "command:*",
+                          "url:**"],
                 "rules": [{"id": "allow-all", "match": {"tool": "*"},
                            "effect": "allow"}],
             }},
@@ -163,8 +186,8 @@ class LoaderTests(unittest.TestCase):
             arguments={"path": "../../etc/passwd"}, user_id=1, roles=("user",),
             policy="chat", workspace_root="/tmp/work")
         sandbox = build_request(
-            name="workspace.sandbox", tool=SandboxTool, action="execute",
-            arguments={"operation": "execute", "command": ["true"]},
+            name="shell.run", tool=ShellRunTool, action="execute",
+            arguments={"command": ["true"], "environment": "sandbox"},
             user_id=1, roles=("user",), policy="chat", workspace_root="/tmp/work")
         self.assertEqual(engine.decide(inside).decision, Decision.allow)
         self.assertEqual(engine.decide(outside).decision, Decision.deny)
@@ -172,25 +195,25 @@ class LoaderTests(unittest.TestCase):
 
 
 class FactTests(unittest.TestCase):
-    def test_sandbox_metadata_and_resource(self):
-        from vira.tooling.servers.workspace.sandbox import SandboxTool
+    def test_shell_environment_and_resource(self):
         capabilities, environment, kind, risk = tool_facts(
-            "workspace.sandbox", SandboxTool)
+            "shell.run", ShellRunTool, {"environment": "sandbox"})
         self.assertIn("process.execute", capabilities)
         self.assertEqual(environment, "sandbox")
-        self.assertEqual(kind, "path")
+        self.assertEqual(kind, "command")
         self.assertEqual(risk, "high")
         request = build_request(
-            name="workspace.sandbox", tool=SandboxTool, action="execute",
-            arguments={"operation": "execute", "command": ["true"]},
+            name="shell.run", tool=ShellRunTool, action="execute",
+            arguments={"command": ["true"], "environment": "sandbox"},
             user_id=1, workspace_root="/tmp")
-        self.assertTrue(request.resource.value.startswith("sandbox:/"))
+        self.assertEqual(request.resource.value, "command:true")
+        self.assertEqual(request.tool.resource_kind, "command")
 
     def test_command_class_is_part_of_the_request(self):
         request = build_request(
-            name="runtime.run", tool=RuntimeRunTool, action="execute",
-            arguments={"command": ["cat", "x"]}, user_id=1,
-            workspace_root="/tmp")
+            name="shell.run", tool=ShellRunTool, action="execute",
+            arguments={"command": ["cat", "x"], "environment": "host"},
+            user_id=1, workspace_root="/tmp")
         self.assertEqual(request.command_class, "sensitive_read")
         self.assertEqual(request.resource.value, "command:cat")
 
@@ -232,17 +255,17 @@ class ExecutorPolicyTests(unittest.IsolatedAsyncioTestCase):
             policy_config=policy)
 
     async def test_policy_deny_blocks_execution(self):
-        registry = ToolRegistry([RuntimeRunTool()])
+        registry = ToolRegistry([ShellRunTool()])
         executor = self.executor(registry, {
             "default": "allow",
             "policies": {"chat": {"rules": [
-                {"id": "deny-runtime", "match": {"tool": "runtime.run"},
+                {"id": "deny-runtime", "match": {"tool": "shell.run"},
                  "effect": "deny"},
             ]}},
         })
         result = await executor.execute(
-            "runtime.run", agent_id="agent-1", caller_user_id=1,
-            command=["date"])
+            "shell.run", agent_id="agent-1", caller_user_id=1,
+            command=["date"], environment="host")
         self.assertTrue(result.is_error)
         self.assertIn("POLICY_DENIED", result.content[0].text)
 

@@ -281,6 +281,13 @@ class ToolCatalog:
         required: Optional[Sequence[str]] = None,
         allowed: Optional[Sequence[str]] = None,
     ) -> list[dict]:
+        """Select a small, namespace-balanced tool set.
+
+        A flat top-N list lets one large namespace (for example sandbox.*)
+        crowd out every other server. Required tools come first, then the
+        remaining slots are filled round-robin by namespace so each matching
+        server is represented before a second tool from the same server.
+        """
         chosen: list[CatalogEntry] = []
         seen: set[str] = set()
         allowed_set = set(allowed) if allowed is not None else None
@@ -289,11 +296,27 @@ class ToolCatalog:
             if entry and name not in seen and (allowed_set is None or name in allowed_set):
                 chosen.append(entry)
                 seen.add(name)
-        for entry in self.search(query, limit=limit, allowed=allowed):
-            if entry.qualified_name not in seen:
-                chosen.append(entry)
-                seen.add(entry.qualified_name)
-        return [entry.as_dict() for entry in chosen[: max(1, min(int(limit), 50))]]
+        cap = max(1, min(int(limit), 50))
+        groups: dict[str, list[CatalogEntry]] = {}
+        for entry in self.search(query, limit=50, allowed=allowed):
+            if entry.qualified_name in seen:
+                continue
+            namespace = entry.qualified_name.split(".", 1)[0]
+            groups.setdefault(namespace, []).append(entry)
+        pending = True
+        while len(chosen) < cap and pending:
+            pending = False
+            for entries in groups.values():
+                if not entries:
+                    continue
+                pending = True
+                entry = entries.pop(0)
+                if entry.qualified_name not in seen:
+                    chosen.append(entry)
+                    seen.add(entry.qualified_name)
+                if len(chosen) >= cap:
+                    break
+        return [entry.as_dict() for entry in chosen[:cap]]
 
     def describe(self, name: str) -> Optional[CatalogEntry]:
         return self._entries.get(name)

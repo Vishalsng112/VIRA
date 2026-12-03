@@ -16,6 +16,63 @@ All notable changes to VIRA are documented here. The format follows
   `whoami` and similar run directly, while `cat`, `env`, `du` and history
   commands still require approval. This replaces the one-off `runtime.time`
   tool with a shared command policy used by both the tool and the approval gate.
+- Profile agents now receive a real output-token budget (`max_tokens` in
+  frontmatter, otherwise `agent_policy.profile_max_tokens`, default `8192`).
+  Truncated model responses are continued or reported as a failed run instead
+  of being stored as a successful mid-sentence answer.
+- The supervised `ToolService` now forwards approval proposals, approvals
+  persist the permission context, and runtime dynamic-action lookup supports
+  the service registry. This restores folder/scoped grants and sandbox
+  operation scopes in the production service path.
+- Native-loop compaction no longer deletes the current user turn or its tool
+  results. The forced final-answer note is treated as a synthetic instruction,
+  not as a safe deletion boundary, so a long tool-heavy run cannot lose the
+  task and observations before the final answer.
+- Native-loop truncation now compacts old tool-call argument payloads before
+  dropping completed history. Tool-call ids and names are preserved, the newest
+  calls keep their arguments, and remaining recent arguments are compacted
+  oldest-first only when the active turn alone exceeds the prompt budget.
+- The chat window now opens a blocking approval dialog for pending tool calls,
+  with redacted inputs and Approve/Reject actions; the run inspector keeps the
+  same card as a persistent record. Pending approvals reload when a
+  conversation is reopened, and a polling fallback catches missed stream events
+  so a run cannot remain blocked without a visible decision. Stale cards are
+  removed after a decision or timeout.
+- Approval deduplication is now scoped to a single run. An identical tool call
+  in a later run receives its own approval instead of reusing a request owned
+  by the previous run, which previously made the new run's approval dialog
+  disappear because its run-scoped lookup returned nothing.
+- An approval can now be reused by the same exact tool, action and argument
+  set within the same run until it expires. Different calls, different runs and
+  expired approvals still require a fresh decision.
+- Added Phase 1 of scoped permissions: a shared `PermissionContext` now
+  follows user, organization, device, agent, conversation, run, project,
+  workspace, sandbox and delegation scope into tool execution. The new
+  `permission_grants` store records reusable capability/action/resource grants,
+  and tool-call audit rows now retain approval, grant and permission-scope
+  fields.
+- Added Phase 2 of scoped permissions: approvals can now create run-scoped
+  grants for the exact resource or its parent folder. The console shows the
+  proposed coverage and lets the user choose "this run" or "this call only";
+  matching grants skip repeated prompts for other files inside the approved
+  folder, while host and sandbox environments remain separate.
+- Added Phase 3 of scoped permissions: approvals can be granted for the current
+  conversation, the current project/workspace, or persistently for a bounded
+  period. Persistent grants respect `security.grants` enablement, admin and
+  expiry settings. A new Permissions console page lists active, expired and
+  revoked grants and allows owners or administrators to revoke them.
+- Added Phase 4 of scoped permissions: grants can explicitly include delegated
+  child agents; undelegated grants never authorize a subagent. Scheduled and
+  workflow runs propagate permission context, never block on interactive
+  approval, and create an in-app notification plus pending approval instead.
+  Workflow steps now carry workflow, step, conversation, project and run
+  identity into the agent runtime.
+- Added Phase 5 of scoped permissions: sandbox operations now map to distinct
+  read, write, execute, install and delete capabilities/actions and command or
+  path resources; MCP tools use `mcp:<server>/<tool>` resources; knowledge,
+  device, personal and database tools carry explicit capabilities,
+  environments and resources. Policy scopes now include personal, device and
+  MCP resources.
 
 ### Added
 
@@ -65,6 +122,76 @@ All notable changes to VIRA are documented here. The format follows
 - Added the Agents console Catalog tab and admin profile management API for
   inspecting built-ins/subagents and creating, editing, duplicating or deleting
   custom markdown profiles with live reload.
+- Added a shipped read-only `plan` profile backed by a dedicated `plan` policy.
+  It can inspect files, knowledge, databases and safe host commands, but cannot
+  write files, use sandbox execution or mutate memory/knowledge.
+- Reduced the primary catalog to `ChatAgent` and `plan`. The researcher, coder,
+  analyst, writer and assistant roles are now subagent-only delegation presets;
+  ChatAgent handles general work directly and delegates focused tasks with fresh
+  context and narrower tools.
+- Added a selectable `build` primary profile for implementation and
+  verification. It uses the existing `coder` policy, prefers the sandbox for
+  isolated work, and keeps host workspace writes and project commands behind
+  the approval and scoped-grant system. `ChatAgent` remains the default.
+- Added the `project.run` capability for approved host build, test, analysis,
+  lint and formatting toolchains. It runs in a declared project and cwd,
+  rejects shell operators, path escapes and unknown executables, and returns
+  command, exit code, stdout and stderr.
+- Added a task-neutral Build verification gate. Profiles can declare
+  `verification: on_write` or `always`; runs that change work products must
+  provide command, sandbox-execution or `vira.verify` evidence before finishing.
+  Unverified runs are marked failed instead of succeeding with a partial answer.
+- Hardened the sandbox contract: operations can be inferred from arguments,
+  `run_command` aliases to `execute`, and host project paths are rejected with
+  guidance to use `project.run` or a sandbox-relative path. The Build profile
+  now uses `project.run` for installed host toolchains and must verify before
+  claiming success.
+- Made the shared tool contract tolerant for small models: JSON-encoded argv
+  and list values are normalized, `project.run` accepts omitted projects,
+  field aliases and a project supplied through `cwd`, and validation failures
+  are retryable with the missing field, expected arguments and an example.
+- Command tools now return non-zero exits as observations with captured output
+  and a retry hint instead of opaque failures. The sandbox points at
+  `project.run` when a host toolchain is not mounted, and verification commands
+  may run again after an edit instead of being treated as repeated calls.
+- Added Phase 1 of the unified shell surface: `shell.run` executes one command
+  in an explicit `host`, `project` or `sandbox` environment with a relative
+  `workdir`, timeout, optional shell, output reference and background jobs.
+  `shell.job` reads background status and logs. Existing command tools remain
+  available while profiles migrate.
+- Fixed profile refresh to honor `agent_policy.profiles_dir`, so a configured
+  profile directory overrides the built-in profile at the start of each run.
+- Migrated the Build, coder and tester profiles to `shell.run` with an explicit
+  `host`, `project` or `sandbox` environment. They no longer expose
+  `runtime.run` or `project.run`.
+- Split the `workspace.sandbox` mega-tool into narrow `sandbox.*` tools:
+  `read`, `write`, `write_many`, `list`, `search`, `stat`, `delete`, `move`,
+  `copy`, `install`, `create`, `info`, `usage`, `destroy`, `configure`,
+  `archive`, `restore`, `jobs`, `job_kill` and `sandboxes`. The legacy tool is
+  no longer registered; `shell.run` handles sandbox commands.
+- Merged `vira.knowledge_search`, `vira.rag_search` and the write tool into the
+  `knowledge` namespace: `knowledge.search` returns one ranked list over
+  durable knowledge, uploaded documents and episodic memory, and
+  `knowledge.write` persists durable facts. The old `vira.*` knowledge tools are
+  no longer registered. The knowledge service write port was renamed to
+  `knowledge.persist` to avoid colliding with the `knowledge.write` tool name.
+- Gave framework-owned tools real policy identities and grants: `delegate` and
+  `subagent` use `agent.delegate`, `question` uses `agent.question`, `todo`
+  uses `agent.todo`, `skill` uses `skill.load`, and `tool_search` uses
+  `tool.search`. `tool_search` is no longer denied before its handler runs, so
+  agents can discover tools outside the initially selected set.
+- Removed the legacy `runtime` and `project` domains, their MCP entrypoints and
+  tool registrations. Host, project and sandbox commands all use `shell.run`;
+  the command verification evidence path now reads `shell.run` output. The
+  `project` policy resource and `project:*` scopes were removed.
+- Added namespace-balanced tool selection and per-server instructions. Required
+  tools come first, then remaining slots rotate across servers so a large
+  namespace cannot crowd out the rest. The system prompt includes the selected
+  servers' instructions, grouped by namespace.
+- Hardened task completion: verification-enabled profiles reserve repair steps,
+  repeated identical tool-call batches stop the run with `repeat`, the latest
+  failed command cannot be overridden by `vira.verify`, and unverified runs keep
+  the model's draft answer instead of replacing it with a generic message.
 - Added configurable embedding providers (`hash`/`ollama`) with model, base URL
   and timeout settings, plus admin retrieval-health reporting for provider,
   dimensions, latency and fallback state. The Knowledge overview shows the

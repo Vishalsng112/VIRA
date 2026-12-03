@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 
 @dataclass
@@ -12,6 +12,9 @@ class Step:
     params: Dict[str, Any]
     observation: str
     ok: bool = True
+    structured: Dict[str, Any] = field(default_factory=dict)
+    mutates: bool = False
+    verification: Optional[Dict[str, Any]] = None
 
 
 @dataclass
@@ -19,6 +22,7 @@ class LoopResult:
     text: str
     steps: List[Step] = field(default_factory=list)
     stopped: str = "final"           # final | max_steps | budget | cancelled | error
+    verification: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def tool_calls(self) -> int:

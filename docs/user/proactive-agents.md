@@ -3,10 +3,11 @@
 VIRA can run any registered agent on a schedule, not only when you send a chat
 message. Schedules are opt-in, user-scoped and durable across restarts.
 
-VIRA ships `ChatAgent` (`agent_id: chatbot`) plus a deterministic
-`CuratorAgent` (`agent_id: curator`) and selectable profiles such as
-`researcher`, `coder`, `analyst`, `writer` and `assistant`. Any registered agent
-can be scheduled through the same API.
+VIRA ships `ChatAgent` (`agent_id: chatbot`) as the general primary, an
+implementation-focused `build` profile, a read-only `plan` profile and a
+deterministic `CuratorAgent` (`agent_id: curator`). Research, analysis, writing
+and personal-assistant roles are subagent-only presets used through delegation.
+Any registered agent can be scheduled through the same API.
 
 ## Where results appear
 

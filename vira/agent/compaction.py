@@ -23,6 +23,9 @@ from vira.security.redaction import redact
 
 SUMMARY_PREFIX = "Summary of earlier work (details preserved where possible):"
 
+TOOL_CALL_COMPACTED = "_vira_compacted"
+_COMPACTED_ARGUMENTS = {TOOL_CALL_COMPACTED: "arguments omitted"}
+
 _SUMMARY_SYSTEM = (
     "You compress an AI agent's working transcript. Preserve, in compact prose:\n"
     "- the user's goal and decisions already made;\n"
@@ -50,6 +53,19 @@ def is_summary(message: Dict[str, Any]) -> bool:
 
 def message_chars(message: Dict[str, Any]) -> int:
     return len(str(message.get("content") or ""))
+
+
+def compact_tool_call_arguments(arguments: Any) -> Dict[str, Any]:
+    """Return bounded placeholder arguments for an already-executed call.
+
+    Tool calls are historical once their tool result is in the transcript. The
+    call id and function name stay intact so the assistant/tool pair remains
+    valid; only the possibly-large argument payload is replaced.
+    """
+    if (isinstance(arguments, dict)
+            and arguments.get(TOOL_CALL_COMPACTED) == "arguments omitted"):
+        return arguments
+    return dict(_COMPACTED_ARGUMENTS)
 
 
 def total_chars(messages: List[Dict[str, Any]]) -> int:

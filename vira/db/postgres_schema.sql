@@ -106,6 +106,9 @@ CREATE TABLE IF NOT EXISTS tool_calls (
 -- Existing PostgreSQL installs predate the attributable tool-call columns.
 ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS user_id INTEGER;
 ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS run_id TEXT;
+ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS approval_id TEXT;
+ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS grant_id TEXT;
+ALTER TABLE tool_calls ADD COLUMN IF NOT EXISTS permission_scope TEXT;
 CREATE INDEX IF NOT EXISTS idx_tool_calls_user_created
     ON tool_calls(user_id, created_at);
 CREATE TABLE IF NOT EXISTS conversations (
@@ -573,6 +576,40 @@ CREATE INDEX IF NOT EXISTS idx_approvals_user_status
 CREATE INDEX IF NOT EXISTS idx_approvals_match
     ON agent_approvals(user_id, tool_name, fingerprint, status);
 CREATE INDEX IF NOT EXISTS idx_approvals_run ON agent_approvals(run_id);
+ALTER TABLE agent_approvals ADD COLUMN IF NOT EXISTS proposal TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE agent_approvals ADD COLUMN IF NOT EXISTS grant_id TEXT;
+ALTER TABLE agent_approvals ADD COLUMN IF NOT EXISTS context TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS permission_grants (
+    id TEXT PRIMARY KEY,
+    principal_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    organization_id TEXT,
+    agent_scope TEXT NOT NULL DEFAULT '*',
+    capability TEXT NOT NULL,
+    action TEXT NOT NULL,
+    resource_kind TEXT NOT NULL DEFAULT 'path',
+    resource_pattern TEXT NOT NULL,
+    environment TEXT NOT NULL DEFAULT 'host_workspace',
+    temporal_scope TEXT NOT NULL DEFAULT 'run'
+        CHECK (temporal_scope IN
+               ('call', 'run', 'conversation', 'project', 'persistent')),
+    scope_id TEXT,
+    constraints TEXT NOT NULL DEFAULT '{}',
+    parent_grant_id TEXT,
+    source_approval_id TEXT,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT,
+    max_uses INTEGER,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    delegate INTEGER NOT NULL DEFAULT 0,
+    revoked_at TEXT
+);
+ALTER TABLE permission_grants ADD COLUMN IF NOT EXISTS delegate INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_permission_grants_principal
+    ON permission_grants(principal_id, organization_id, capability, action,
+                         environment, temporal_scope, scope_id);
+CREATE INDEX IF NOT EXISTS idx_permission_grants_agent
+    ON permission_grants(agent_scope, resource_kind, revoked_at, expires_at);
 CREATE TABLE IF NOT EXISTS agent_run_todos (
     id TEXT PRIMARY KEY,
     run_id TEXT NOT NULL,

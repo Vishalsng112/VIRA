@@ -111,6 +111,8 @@ class OpenApiContractTests(unittest.TestCase):
             "/api/v1/admin/approvals",
             "/api/v1/approvals",
             "/api/v1/approvals/{approval_id}",
+            "/api/v1/permissions",
+            "/api/v1/permissions/{grant_id}",
             "/api/v1/generated",
             "/api/v1/generated/{artifact_id}",
             "/api/v1/generated/{artifact_id}/approve",

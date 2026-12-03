@@ -59,9 +59,14 @@ SECTION_KEYS: dict[str, Any] = {
         "directories", "allow_write_tools", "allowed_permissions",
         "denied_permissions", "data_dir",
     },
-    "security": {"allowed_origins", "approvals", "default_permissions", "policy"},
+    "security": {"allowed_origins", "approvals", "grants",
+                 "default_permissions", "policy"},
     "security.approvals": {
         "enabled", "ttl_minutes", "wait_seconds", "poll_seconds",
+    },
+    "security.grants": {
+        "conversation_days", "project_days", "persistent_days",
+        "persistent_enabled", "persistent_requires_admin",
     },
     "security.policy": {"default", "default_policy", "roles", "policies"},
     "security.policy.roles": "*",
@@ -91,7 +96,8 @@ SECTION_KEYS: dict[str, Any] = {
     },
     "agents": {"name", "module", "class", "agent_id", "enabled", "config"},
     "agent_policy": {"load_persisted_agents", "allowed_modules",
-                     "default_agent", "profiles_dir"},
+                     "default_agent", "profiles_dir",
+                     "profile_max_tokens"},
     "agent_mailbox": {"retention_days", "poll_interval_seconds"},
     "agent_scheduler": {
         "enabled", "tick_seconds", "max_concurrent", "max_runs_per_tick",

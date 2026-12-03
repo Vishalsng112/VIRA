@@ -7,14 +7,25 @@ typed output stay in sync.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, ClassVar, Generic, Optional, TypeVar
+from typing import (
+    Any,
+    ClassVar,
+    Generic,
+    Optional,
+    TypeVar,
+    get_args,
+    get_origin,
+)
 
 from mcp.types import CallToolResult, TextContent, Tool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from vira.security.context import PermissionContext
 
 InputT = TypeVar("InputT", bound=BaseModel)
 OutputT = TypeVar("OutputT", bound=BaseModel)
@@ -23,7 +34,178 @@ OutputT = TypeVar("OutputT", bound=BaseModel)
 class StrictModel(BaseModel):
     """Base model for all tool inputs and outputs."""
 
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        extra="forbid", str_strip_whitespace=True, populate_by_name=True)
+
+
+def _iter_annotations(annotation: Any):
+    yield annotation
+    for arg in get_args(annotation):
+        yield from _iter_annotations(arg)
+
+
+def _annotation_accepts(annotation: Any, kind: str) -> bool:
+    """Return whether the annotation can hold a list or dict value."""
+    for item in _iter_annotations(annotation):
+        origin = get_origin(item)
+        target = origin or item
+        if kind == "list" and target in (list, tuple, set, frozenset):
+            return True
+        if kind == "dict" and target is dict:
+            return True
+    return False
+
+
+def _field_for_key(model: type[BaseModel], key: str):
+    fields = getattr(model, "model_fields", {})
+    if key in fields:
+        return fields[key]
+    for field in fields.values():
+        alias = getattr(field, "validation_alias", None)
+        choices = getattr(alias, "choices", None) or ()
+        if alias == key or key in choices:
+            return field
+    return None
+
+
+def _coerce_json_arguments(model: type[BaseModel],
+                           arguments: Optional[dict]) -> Optional[dict]:
+    """Accept JSON-encoded list/dict strings for matching model fields.
+
+    Small models frequently emit ``"command": "[\\"flutter\\", \\"analyze\\"]"``
+    instead of an argv list. Only fields that actually accept a list or dict
+    are coerced, so ordinary string arguments keep their literal value.
+    """
+    if not isinstance(arguments, dict):
+        return arguments
+    coercions: list[tuple[str, Any]] = []
+    for key, value in arguments.items():
+        if not isinstance(value, str):
+            continue
+        stripped = value.strip()
+        if not stripped or stripped[0] not in "[{" or stripped[-1] not in "]}":
+            continue
+        field = _field_for_key(model, key)
+        if field is None:
+            continue
+        try:
+            parsed = json.loads(stripped)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(parsed, list) and _annotation_accepts(
+                field.annotation, "list"):
+            coercions.append((key, parsed))
+        elif isinstance(parsed, dict) and _annotation_accepts(
+                field.annotation, "dict"):
+            coercions.append((key, parsed))
+    if not coercions:
+        return arguments
+    normalized = dict(arguments)
+    for key, value in coercions:
+        normalized[key] = value
+    return normalized
+
+
+def _type_description(prop: dict) -> str:
+    if "type" in prop:
+        return str(prop["type"])
+    if "anyOf" in prop:
+        return "|".join(_type_description(item) for item in prop["anyOf"])
+    if "oneOf" in prop:
+        return "|".join(_type_description(item) for item in prop["oneOf"])
+    if "$ref" in prop:
+        return str(prop["$ref"]).rsplit("/", 1)[-1]
+    return "value"
+
+
+def _expected_fields(model: type[BaseModel]) -> str:
+    schema = model.model_json_schema()
+    properties = schema.get("properties") or {}
+    required = set(schema.get("required") or ())
+    parts = []
+    for name, prop in properties.items():
+        suffix = " (required)" if name in required else ""
+        parts.append(f"{name}: {_type_description(prop)}{suffix}")
+    return "; ".join(parts) if parts else "no arguments"
+
+
+def _sample_value(name: str, prop: dict) -> Any:
+    if "enum" in prop and prop["enum"]:
+        return prop["enum"][0]
+    if "default" in prop:
+        return prop["default"]
+    if "anyOf" in prop:
+        for item in prop["anyOf"]:
+            if item.get("type") != "null":
+                return _sample_value(name, item)
+    kind = prop.get("type")
+    if kind == "array":
+        return []
+    if kind in ("integer", "number"):
+        return 0
+    if kind == "boolean":
+        return False
+    if kind == "object":
+        return {}
+    return f"<{name}>"
+
+
+def _example_arguments(model: type[BaseModel]) -> dict:
+    schema = model.model_json_schema()
+    properties = schema.get("properties") or {}
+    required = set(schema.get("required") or ())
+    return {
+        name: _sample_value(name, prop)
+        for name, prop in properties.items()
+        if name in required
+    }
+
+
+def _validation_failure(exc: ValidationError,
+                        model: type[BaseModel]) -> "ToolFailure":
+    errors = exc.errors(include_url=False)
+    messages: list[str] = []
+    missing: list[str] = []
+    unknown: list[str] = []
+    for error in errors:
+        location = ".".join(
+            str(part) for part in error.get("loc", ()) if part != "body")
+        kind = error.get("type")
+        if kind == "missing":
+            missing.append(location)
+            messages.append(f"missing required field '{location}'")
+        elif kind == "extra_forbidden":
+            unknown.append(location)
+            messages.append(f"unknown field '{location}'")
+        else:
+            message = str(error.get("msg") or kind)
+            messages.append(f"{location}: {message}" if location else message)
+    summary = "; ".join(messages[:6])
+    if len(messages) > 6:
+        summary += f"; and {len(messages) - 6} more"
+    next_steps: list[str] = []
+    if missing:
+        next_steps.append(
+            "Provide the missing field(s): " + ", ".join(missing) + ".")
+    if unknown:
+        next_steps.append(
+            "Remove the unknown field(s): " + ", ".join(unknown) + ".")
+    next_steps.append("Expected arguments: " + _expected_fields(model))
+    example = _example_arguments(model)
+    if example:
+        next_steps.append(
+            "Example: " + json.dumps(example, ensure_ascii=False, default=str))
+    return ToolFailure(
+        code="invalid_arguments",
+        message="Invalid tool arguments: " + (summary or "validation failed"),
+        retryable=True,
+        next_steps=next_steps,
+        details={
+            "errors": errors,
+            "expected": _expected_fields(model),
+            "example": example,
+        },
+    )
 
 
 def text_result(text: str, is_error: bool = False) -> CallToolResult:
@@ -133,6 +315,7 @@ class ToolContext:
     run_id: Optional[str] = None
     request_id: Optional[str] = None
     workspace_root: Optional[str] = None
+    permission_context: Optional[PermissionContext] = None
 
     @classmethod
     def from_env(cls) -> "ToolContext":
@@ -246,15 +429,13 @@ class BaseTool(ABC, Generic[InputT, OutputT]):
     ) -> ToolEnvelope[OutputT]:
         ctx = context or ToolContext()
         try:
-            params = self.input_model.model_validate(arguments or {})
+            normalized = _coerce_json_arguments(
+                self.input_model, arguments or {})
+            params = self.input_model.model_validate(normalized)
         except ValidationError as exc:
             return ToolEnvelope[OutputT](
                 ok=False,
-                error=ToolFailure(
-                    code="invalid_arguments",
-                    message="The tool arguments are invalid.",
-                    details={"errors": exc.errors(include_url=False)},
-                ),
+                error=_validation_failure(exc, self.input_model),
             )
         try:
             data = await asyncio.wait_for(

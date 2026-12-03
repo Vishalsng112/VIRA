@@ -49,6 +49,8 @@ def catalog(kernel: Any = None) -> Dict[str, Any]:
             "mode": definition.mode,
             "policy": definition.policy,
             "max_steps": definition.max_steps,
+            "max_tokens": definition.max_tokens,
+            "verification": definition.verification,
             "expose": definition.expose,
             "model": definition.model,
             "temperature": definition.temperature,
@@ -71,7 +73,7 @@ def _document(name: str, description: str, mode: str, policy: str,
         "description": " ".join((description or "").split()),
         "mode": mode,
         "policy": policy or "chat",
-        "max_steps": max(1, min(int(max_steps or 5), 12)),
+        "max_steps": max(1, min(int(max_steps or 5), 16)),
     }
     if expose is not None:
         meta["expose"] = [str(item) for item in expose]

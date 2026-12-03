@@ -1,7 +1,7 @@
 """Scoped knowledge base API.
 
-This is the human-facing counterpart of the ``knowledge_search`` /
-``knowledge_write`` agent tools.  Both go through ``vira.knowledge.service`` so
+This is the human-facing counterpart of the ``knowledge.search`` /
+``knowledge.write`` agent tools.  Both go through ``vira.knowledge.service`` so
 scoping and promotion policy stay in one place.
 """
 from typing import Any, Dict, List, Optional

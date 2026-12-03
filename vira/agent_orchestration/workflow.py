@@ -9,6 +9,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from vira.agent.base import TaskRequest
+
 
 class WorkflowStatus(str, Enum):
     PENDING = "pending"
@@ -241,7 +243,8 @@ class WorkflowEngine:
                         if item.status == "completed"
                     }
                     try:
-                        result = await self._execute_step(step, workflow.context, results)
+                        result = await self._execute_step(
+                            workflow, step, workflow.context, results)
                         step.status = "completed"
                         step.result = result
                         step.error = None
@@ -292,7 +295,7 @@ class WorkflowEngine:
         if not step:
             return
         try:
-            await self._execute_step(step, workflow.context, {})
+            await self._execute_step(workflow, step, workflow.context, {})
             step.status = "completed"
             store.save_step(workflow_id, step)
             store.append_event(workflow_id, "step.compensated", step.id)
@@ -300,13 +303,40 @@ class WorkflowEngine:
             store.append_event(workflow_id, "step.compensation_failed", step.id,
                                {"error": str(exc)})
 
-    async def _execute_step(self, step: WorkflowStep, context: Dict[str, Any],
+    async def _execute_step(self, workflow: Workflow, step: WorkflowStep,
+                            context: Dict[str, Any],
                             results: Dict[str, Any]) -> Any:
         agent = await self._registry.get_instance(step.agent_id)
         if agent is None:
             raise ValueError(f"agent not found: {step.agent_id}")
         input_data = _resolve_input(step.input, context, results)
-        return await self._scheduler.run_agent(agent, input_data=input_data)
+        metadata = dict(context or {})
+        metadata.update({
+            "workflow_id": workflow.id,
+            "workflow_step_id": step.id,
+            "workflow_step_attempt": step.attempts,
+            "trigger": "workflow",
+            "proactive": True,
+        })
+        request = TaskRequest(
+            input=input_data,
+            user_id=workflow.created_by_user_id,
+            organization_id=workflow.organization_id,
+            conversation_id=context.get("conversation_id"),
+            run_id=f"{workflow.id}:{step.id}:{step.attempts}",
+            metadata=metadata,
+        )
+        if hasattr(self._scheduler, "run_task"):
+            result = await self._scheduler.run_task(agent, request)
+        else:
+            # Test doubles and older schedulers expose only run_agent.
+            result = await self._scheduler.run_agent(
+                agent, input_data=input_data)
+        if hasattr(result, "ok") and not result.ok:
+            raise RuntimeError(
+                getattr(result, "error", None)
+                or "workflow step did not complete successfully")
+        return result
 
 
 def _resolve_input(value: Any, context: Dict[str, Any], results: Dict[str, Any]) -> Any:

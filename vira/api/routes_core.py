@@ -1188,17 +1188,32 @@ def build_core_router(kernel, auth_deps, stream_manager):
                 else ({"trace": trace} if trace else None),
                 created_by_device_id=None,
             )
+            truncated = result.get("stopped") == "max_tokens"
+            unverified = result.get("stopped") == "unverified"
+            repeated = result.get("stopped") == "repeat"
+            status = ("cancelled" if cancelled else
+                      "failed" if (truncated or unverified or repeated)
+                      else "succeeded")
+            error = ("cancelled by user" if cancelled else
+                     "model output limit reached before completion"
+                     if truncated else
+                     "required verification was not completed"
+                     if unverified else
+                     "repeated identical tool calls made no progress"
+                     if repeated else None)
             auth_database.update_run(
-                run_id, "cancelled" if cancelled else "succeeded",
+                run_id, status,
                 result_message_id=assistant_message["id"],
-                error="cancelled by user" if cancelled else None,
+                error=error,
             )
             return {
                 "conversation_id": conversation_id,
                 "message_id": user_message["id"],
                 "run_id": run_id,
                 "response": result.get("response"),
-                "status": "cancelled" if cancelled else "succeeded",
+                "status": status,
+                "error": error,
+                "verification": result.get("verification") or {},
                 "correlation_id": correlation_id,
             }
         except AsyncTimeoutError:

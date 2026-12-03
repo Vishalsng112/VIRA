@@ -1,7 +1,7 @@
 # Tool capability and command-risk policy
 
-Status: implemented as a policy fact provider
-Last updated: 2026-12-02
+Status: historical — `runtime.run` removed; `shell.run` is the unified tool
+Last updated: 2026-12-04
 Scope: replace per-command tools and tool-name approval gates with one
 capability-oriented command tool plus request-level risk classification.
 

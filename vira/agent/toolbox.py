@@ -107,6 +107,33 @@ class Toolbox:
     def search(self, query: str, limit: int = 8):
         return self.catalog.search(query, limit=limit)
 
+    def server_instructions(self, names: Optional[Iterable[str]] = None
+                            ) -> Dict[str, str]:
+        """Return instructions for the servers owning the selected tools."""
+        from vira.tooling.servers import DOMAINS
+
+        selected = list(names if names is not None else self.names)
+        manifests = {
+            domain.MANIFEST.id: domain.MANIFEST
+            for domain in DOMAINS.values()
+        }
+        found: Dict[str, str] = {}
+        namespaces = {str(name).split(".", 1)[0] for name in selected}
+        for namespace in namespaces:
+            manifest = manifests.get(namespace)
+            if manifest is not None and manifest.instructions:
+                found[namespace] = manifest.instructions
+        executor = self._executor()
+        registry = getattr(executor, "registry", None) or getattr(
+            executor, "_registry", None)
+        if registry is not None:
+            instructions = getattr(registry, "server_instructions", None)
+            if callable(instructions):
+                for namespace, text in instructions().items():
+                    if namespace in namespaces and text:
+                        found[namespace] = str(text)
+        return found
+
     def describe(self) -> Dict[str, Any]:
         return {
             "names": self.names,

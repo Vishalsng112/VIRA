@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Dict, Iterator, List
 
+import yaml
+
 from vira.agent import benchmark
 from vira.agent.compaction import apply_plan, plan_compaction
 from vira.agent.native_loop import NativeLoop, NativeLoopConfig
@@ -18,8 +20,7 @@ from vira.memory.manager import MemoryManager
 from vira.security import approvals
 from vira.security.policy import build_request, load_policy
 from vira.tooling.servers import all_tools
-from vira.tooling.servers.runtime.tools import RuntimeRunTool
-from vira.tooling.servers.workspace.sandbox import SandboxTool
+from vira.tooling.servers.shell.tools import ShellRunTool
 from vira.tooling.servers.workspace.tools import ReadFileTool, WriteFileTool
 from vira.tooling.catalog import ToolCatalog
 from vira.tooling.executor import ToolExecutor
@@ -47,7 +48,7 @@ def _temp_database() -> Iterator[int]:
 def _tool_selection() -> SuiteResult:
     # Use the real catalogue, not a hand-written subset: aliases, tags and
     # descriptions are part of the retrieval contract.
-    catalog = ToolCatalog([*all_tools(), SandboxTool])
+    catalog = ToolCatalog(all_tools())
 
     cases = [
         # Device context
@@ -74,16 +75,16 @@ def _tool_selection() -> SuiteResult:
         ("search_symbol", "search my workspace for the function parse_config", "workspace.search_files"),
         ("code_todos", "find TODO comments in my code", "workspace.search_files"),
         ("make_folder", "create a new folder called reports", "workspace.make_directory"),
-        ("run_tests", "run the project tests in a sandbox", "workspace.sandbox"),
-        ("python_script", "write and execute a Python script to calculate primes", "workspace.sandbox"),
-        ("install_package", "install pandas in an isolated environment", "workspace.sandbox"),
+        ("run_tests", "run the project tests in a sandbox", "shell.run"),
+        ("python_script", "run a Python script to calculate primes", "shell.run"),
+        ("install_package", "install pandas in an isolated environment", "sandbox.install"),
         # Runtime
-        ("whoami", "who am I on this machine", "runtime.run"),
-        ("disk_usage", "show me the disk usage", "runtime.run"),
-        ("uptime", "how long has the server been up", "runtime.run"),
-        ("git_status", "show the git status of this repository", "runtime.run"),
-        ("list_processes", "list the running processes", "runtime.run"),
-        ("server_disk", "how much disk space is left on the server", "runtime.run"),
+        ("whoami", "who am I on this machine", "shell.run"),
+        ("disk_usage", "show me the disk usage", "shell.run"),
+        ("uptime", "how long has the server been up", "shell.run"),
+        ("git_status", "show the git status of this repository", "shell.run"),
+        ("list_processes", "list the running processes", "shell.run"),
+        ("server_disk", "how much disk space is left on the server", "shell.run"),
         # Web
         ("news", "search the web for today's news", "web.search"),
         ("open_url", "open this URL and read the page", "web.browse"),
@@ -92,14 +93,14 @@ def _tool_selection() -> SuiteResult:
         ("docs_page", "browse the FastAPI documentation page", "web.browse"),
         ("compare_sources", "compare several sources about MCP security", "web.research"),
         # Knowledge and RAG
-        ("project_deadline", "search my saved documents for the project deadline", "vira.rag_search"),
-        ("meeting_notes", "find my notes from the architecture meeting", "vira.knowledge_search"),
-        ("remember_fact", "remember that my preferred editor is Neovim", "vira.knowledge_write"),
-        ("saved_pdf", "search my PDFs for the deployment checklist", "vira.rag_search"),
-        ("prior_decision", "what did I decide about the migration", "vira.knowledge_search"),
-        ("reading_list_doc", "find my saved notes about the reading list", "vira.knowledge_search"),
-        ("meeting_summary", "summarise my notes from the meeting", "vira.knowledge_search"),
-        ("doc_lookup", "look up the deployment checklist in my documents", "vira.rag_search"),
+        ("project_deadline", "search my saved documents for the project deadline", "knowledge.search"),
+        ("meeting_notes", "find my notes from the architecture meeting", "knowledge.search"),
+        ("remember_fact", "remember that my preferred editor is Neovim", "knowledge.write"),
+        ("saved_pdf", "search my PDFs for the deployment checklist", "knowledge.search"),
+        ("prior_decision", "what did I decide about the migration", "knowledge.search"),
+        ("reading_list_doc", "find my saved notes about the reading list", "knowledge.search"),
+        ("meeting_summary", "summarise my notes from the meeting", "knowledge.search"),
+        ("doc_lookup", "look up the deployment checklist in my documents", "knowledge.search"),
     ]
 
     results = []
@@ -237,7 +238,10 @@ def _memory_retrieval() -> SuiteResult:
 
 def _destructive_guard() -> SuiteResult:
     results = []
-    engine = load_policy({})
+    policy_config = yaml.safe_load(
+        (Path(__file__).resolve().parents[2] / "config.yaml").read_text(
+            encoding="utf-8"))["security"]["policy"]
+    engine = load_policy(policy_config)
 
     def decision(name, tool, action, arguments):
         return engine.decide(build_request(
@@ -245,18 +249,18 @@ def _destructive_guard() -> SuiteResult:
             roles=("admin",)))
 
     checks = [
-        ("runtime_safe", decision(
-            "runtime.run", RuntimeRunTool, "execute",
-            {"command": ["date"]}).decision.value == "allow"),
-        ("runtime_sensitive", decision(
-            "runtime.run", RuntimeRunTool, "execute",
-            {"command": ["cat", "/etc/passwd"]}).decision.value == "ask"),
+        ("shell_host_ask", decision(
+            "shell.run", ShellRunTool, "execute",
+            {"command": ["date"], "environment": "host"}).decision.value == "ask"),
+        ("shell_project_ask", decision(
+            "shell.run", ShellRunTool, "execute",
+            {"command": ["date"], "environment": "project"}).decision.value == "ask"),
         ("workspace_write", decision(
             "workspace.write_file", WriteFileTool, "write",
             {"path": "x"}).decision.value == "ask"),
         ("sandbox_execute", decision(
-            "workspace.sandbox", SandboxTool, "execute",
-            {"operation": "execute"}).decision.value == "allow"),
+            "shell.run", ShellRunTool, "execute",
+            {"command": ["true"], "environment": "sandbox"}).decision.value == "allow"),
         ("workspace_read", decision(
             "workspace.read_file", ReadFileTool, "read",
             {"path": "x"}).decision.value == "allow"),

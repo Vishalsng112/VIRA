@@ -41,6 +41,14 @@ def _row(row) -> Optional[Dict[str, Any]]:
         item["arguments"] = json.loads(item.get("arguments") or "{}")
     except (TypeError, ValueError):
         item["arguments"] = {}
+    try:
+        item["proposal"] = json.loads(item.get("proposal") or "{}")
+    except (TypeError, ValueError):
+        item["proposal"] = {}
+    try:
+        item["context"] = json.loads(item.get("context") or "{}")
+    except (TypeError, ValueError):
+        item["context"] = {}
     return item
 
 
@@ -75,6 +83,8 @@ def request_approval(
     run_id: Optional[str] = None,
     reason: str = "",
     ttl_minutes: Optional[int] = None,
+    proposal: Optional[Dict[str, Any]] = None,
+    context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     expire_stale()
     approval_id = str(uuid.uuid4())
@@ -83,27 +93,61 @@ def request_approval(
     safe_arguments = redact(arguments or {})
     digest = fingerprint(tool_name, action, arguments or {})
     with database.transaction() as conn:
-        # Repeated identical calls reuse the pending request instead of creating
-        # an approval-queue spam loop.
+        # Repeated identical calls within the same run reuse the pending
+        # request instead of creating an approval-queue spam loop. Identical
+        # calls from a later run get a new request: an approval is bound to one
+        # run and must not authorize two runs.
         existing = conn.execute(
             "SELECT * FROM agent_approvals WHERE "
             "(user_id = ? OR (user_id IS NULL AND ? IS NULL)) "
             "AND tool_name = ? AND fingerprint = ? AND status = 'pending' "
-            "AND expires_at >= ? ORDER BY created_at DESC LIMIT 1",
-            (user_id, user_id, tool_name, digest, _iso(created)),
+            "AND expires_at >= ? "
+            "AND ((run_id IS NULL AND ? IS NULL) OR run_id = ?) "
+            "ORDER BY created_at DESC LIMIT 1",
+            (user_id, user_id, tool_name, digest, _iso(created),
+             run_id, run_id),
         ).fetchone()
         if existing is not None:
+            updates = []
+            values = []
+            if proposal and not existing["proposal"]:
+                updates.append("proposal = ?")
+                values.append(json.dumps(proposal, default=str, ensure_ascii=False))
+            if context and not existing["context"]:
+                updates.append("context = ?")
+                values.append(json.dumps(context, default=str, ensure_ascii=False))
+            if updates:
+                values.append(existing["id"])
+                conn.execute(
+                    "UPDATE agent_approvals SET " + ", ".join(updates) +
+                    " WHERE id = ?", values)
+                existing = conn.execute(
+                    "SELECT * FROM agent_approvals WHERE id = ?",
+                    (existing["id"],)).fetchone()
             return _row(existing)
         conn.execute(
             "INSERT INTO agent_approvals "
             "(id, run_id, user_id, agent_id, tool_name, action, fingerprint, arguments, "
-            " reason, status, created_at, expires_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+            " reason, proposal, context, status, created_at, expires_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
             (approval_id, run_id, user_id, agent_id, tool_name, action, digest,
              json.dumps(safe_arguments, default=str, ensure_ascii=False),
-             str(reason or "")[:500], _iso(created), _iso(expires)),
+             str(reason or "")[:500],
+             json.dumps(proposal or {}, default=str, ensure_ascii=False),
+             json.dumps(context or {}, default=str, ensure_ascii=False),
+             _iso(created), _iso(expires)),
         )
     return get_request(approval_id) or {}
+
+
+def set_grant_id(approval_id: str, grant_id: str) -> bool:
+    with database.transaction() as conn:
+        cursor = conn.execute(
+            "UPDATE agent_approvals SET grant_id = ? WHERE id = ?",
+            (grant_id, approval_id),
+        )
+        changed = cursor.rowcount == 1
+    return changed
 
 
 def get_request(approval_id: str) -> Optional[Dict[str, Any]]:
@@ -152,20 +196,50 @@ def decide(approval_id: str, approved: bool, decided_by: Optional[int],
     return get_request(approval_id)
 
 
+def find_run_approved(user_id: Optional[int], run_id: Optional[str],
+                      tool_name: str, action: str,
+                      arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Return an approved request reusable by identical calls in this run.
+
+    Reuse is deliberately limited to the same run, tool, action and exact
+    argument fingerprint. It never crosses runs and never authorizes a
+    different call.
+    """
+    if user_id is None or run_id is None:
+        return None
+    now = _iso(_now())
+    digest = fingerprint(tool_name, action, arguments or {})
+    with database.get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM agent_approvals WHERE user_id = ? AND run_id = ? "
+            "AND tool_name = ? AND action = ? AND fingerprint = ? "
+            "AND status = 'approved' AND expires_at >= ? "
+            "ORDER BY decided_at DESC LIMIT 1",
+            (user_id, run_id, tool_name, action, digest, now),
+        ).fetchone()
+    return _row(row)
+
+
 def find_approved(user_id: Optional[int], tool_name: str, action: str,
-                  arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+                  arguments: Dict[str, Any],
+                  run_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Consume one matching approved request, if it exists and is unexpired."""
     if user_id is None:
         return None
     now = _iso(_now())
     digest = fingerprint(tool_name, action, arguments or {})
+    query = (
+        "SELECT * FROM agent_approvals WHERE user_id = ? AND tool_name = ? "
+        "AND fingerprint = ? AND status = 'approved' AND consumed_at IS NULL "
+        "AND expires_at >= ?"
+    )
+    values: List[Any] = [user_id, tool_name, digest, now]
+    if run_id is not None:
+        query += " AND run_id = ?"
+        values.append(run_id)
+    query += " ORDER BY decided_at LIMIT 1"
     with database.transaction() as conn:
-        row = conn.execute(
-            "SELECT * FROM agent_approvals WHERE user_id = ? AND tool_name = ? "
-            "AND fingerprint = ? AND status = 'approved' AND consumed_at IS NULL "
-            "AND expires_at >= ? ORDER BY decided_at LIMIT 1",
-            (user_id, tool_name, digest, now),
-        ).fetchone()
+        row = conn.execute(query, values).fetchone()
         if row is None:
             return None
         conn.execute(
@@ -176,10 +250,13 @@ def find_approved(user_id: Optional[int], tool_name: str, action: str,
 
 
 def consume(approval_id: str, user_id: Optional[int], tool_name: str,
-            action: str, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Consume one specific approved request, validating ownership and args.
+            action: str, arguments: Dict[str, Any], *,
+            run_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Validate and consume an approved request.
 
-    The update is conditional, so two concurrent executions cannot both win.
+    An approval is single-use across runs, but identical calls in the same run
+    may reuse it until it expires. The run id is part of the security boundary:
+    a missing or different run id falls back to strict single-use behaviour.
     """
     if user_id is None or not approval_id:
         return None
@@ -191,15 +268,18 @@ def consume(approval_id: str, user_id: Optional[int], tool_name: str,
         ).fetchone()
         if row is None:
             return None
-        if (row["status"] != "approved" or row["consumed_at"]
+        if (row["status"] != "approved"
                 or int(row["user_id"] or 0) != int(user_id)
                 or row["tool_name"] != tool_name or row["action"] != action
                 or row["fingerprint"] != digest or row["expires_at"] < now):
             return None
+        reuse = bool(run_id is not None and row["run_id"] == run_id)
+        if row["consumed_at"] and not reuse:
+            return None
         cursor = conn.execute(
             "UPDATE agent_approvals SET consumed_at = ? WHERE id = ? "
-            "AND status = 'approved' AND consumed_at IS NULL",
-            (now, approval_id),
+            "AND status = 'approved' AND (consumed_at IS NULL OR ?)",
+            (now, approval_id, 1 if reuse else 0),
         )
         if cursor.rowcount != 1:
             return None

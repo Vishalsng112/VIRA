@@ -9,6 +9,7 @@ import { ToolsPage } from "./pages/ToolsPage";
 import { KnowledgePage } from "./pages/KnowledgePage";
 import { AutomationsPage } from "./pages/AutomationsPage";
 import { DevicesPage } from "./pages/DevicesPage";
+import { PermissionsPage } from "./pages/PermissionsPage";
 import { OperationsPage } from "./pages/OperationsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { AuthPage } from "./pages/AuthPage";
@@ -20,6 +21,7 @@ const NAV: NavItem[] = [
   { id: "knowledge", label: "Knowledge", path: "/app/knowledge", icon: "knowledge" },
   { id: "automations", label: "Automations", path: "/app/automations", icon: "automations" },
   { id: "devices", label: "Devices", path: "/app/devices", icon: "devices" },
+  { id: "permissions", label: "Permissions", path: "/app/permissions", icon: "permissions" },
   { id: "operations", label: "Operations", path: "/app/operations", icon: "operations", admin: true },
   { id: "settings", label: "Settings", path: "/app/settings", icon: "settings" },
 ];
@@ -148,6 +150,7 @@ export function App() {
           {section === "knowledge" && <KnowledgePage />}
           {section === "automations" && <AutomationsPage user={user} />}
           {section === "devices" && <DevicesPage />}
+          {section === "permissions" && <PermissionsPage user={user} />}
           {section === "operations" && <OperationsPage user={user} />}
           {section === "settings" && <SettingsPage user={user} theme={theme} setTheme={setTheme} />}
         </main>

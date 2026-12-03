@@ -43,6 +43,13 @@ Node.js to run the server.
 - Chat is the default surface.
 - Every resource has a URL under `/app/*`.
 - `Cmd/Ctrl+K` opens the command palette.
-- The run inspector is always visible beside chat on wide screens.
+- The run inspector is always visible beside chat on wide screens. Pending tool
+  approvals open a blocking dialog in the chat window and remain as cards in
+  the inspector. The dialog shows the proposed exact resource and folder
+  coverage and lets the user choose this call, this run, this conversation,
+  this project or a persistent grant. The console also polls the approval queue
+  while a run is active, so a delayed stream event cannot leave a run blocked
+  without a visible decision.
+- The Permissions page lists scoped grants and supports owner/admin revocation.
 - Operations and agent administration require the admin role.
 - No secrets or raw prompts are rendered outside admin views.

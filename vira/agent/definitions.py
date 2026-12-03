@@ -29,6 +29,7 @@ class AgentDefinition:
     prompt: str
     expose: Optional[List[str]] = None  # None = all visible; [] = none visible
     max_steps: int = 5
+    max_tokens: Optional[int] = None
     model: Optional[str] = None
     temperature: Optional[float] = None
     version: str = "1.0.0"
@@ -38,6 +39,7 @@ class AgentDefinition:
     disabled: bool = False
     color: Optional[str] = None
     policy: str = "chat"
+    verification: str = "none"
 
 
 _REGISTERED: Dict[str, AgentDefinition] = {}
@@ -70,9 +72,18 @@ def parse_definition(text: str, source: str = "",
     if expose is not None and not isinstance(expose, list):
         expose = [t.strip() for t in str(expose).split(",") if t.strip()]
     try:
-        max_steps = max(1, min(int(meta.get("max_steps", meta.get("steps", 5))), 12))
+        max_steps = max(1, min(int(meta.get("max_steps", meta.get("steps", 5))), 16))
     except (TypeError, ValueError):
         max_steps = 5
+    verification = str(meta.get("verification") or "none").strip().lower()
+    if verification not in {"none", "on_write", "always"}:
+        verification = "none"
+    raw_max_tokens = meta.get("max_tokens")
+    try:
+        max_tokens = (max(256, min(int(raw_max_tokens), 131072))
+                      if raw_max_tokens is not None else None)
+    except (TypeError, ValueError):
+        max_tokens = None
     temperature = meta.get("temperature")
     mode = str(meta.get("mode", "subagent")).strip().lower()
     if mode not in {"primary", "subagent", "all"}:
@@ -80,13 +91,14 @@ def parse_definition(text: str, source: str = "",
     return AgentDefinition(
         name=name.strip(), description=" ".join(description.split()),
         prompt=parts[2].strip(), expose=expose, max_steps=max_steps,
-        model=meta.get("model"),
+        max_tokens=max_tokens, model=meta.get("model"),
         temperature=float(temperature) if isinstance(temperature, (int, float)) else None,
         version=str(meta.get("version", "1.0.0")),
         source=source, mode=mode, hidden=bool(meta.get("hidden", False)),
         disabled=bool(meta.get("disabled", False)),
         color=(str(meta.get("color")) if meta.get("color") else None),
         policy=str(meta.get("policy") or "chat"),
+        verification=verification,
     )
 
 

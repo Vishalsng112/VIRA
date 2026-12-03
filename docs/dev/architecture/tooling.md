@@ -45,6 +45,19 @@ Why:
 - invalid arguments produce structured failures, not exceptions;
 - MCP clients still receive plain JSON Schema and JSON results.
 
+The shared contract layer is deliberately tolerant for small models. Validation
+failures are retryable and carry the missing/unknown field, the expected
+argument list and an example. JSON-encoded list/object strings are decoded only
+when the target field accepts that shape. Command tools return exit codes and
+captured output as normal observations, so a failed analyzer or test is
+actionable feedback rather than a dead end.
+
+Framework-owned tools (`delegate`, `subagent`, `question`, `todo`, `skill`,
+`tool_search`) are not registry tools, but they still have explicit policy
+facts: `agent.delegate`, `agent.question`, `agent.todo`, `skill.load` and
+`tool.search`. They must be granted and allowed like domain tools; otherwise the
+agent loop denies them before their handlers run.
+
 Every tool has:
 
 ```python
@@ -119,10 +132,12 @@ identity explicitly. Tools never read ambient globals.
 | Server | Namespace | Tools |
 |---|---|---|
 | `web` | `web.` | `search`, `browse`, `research` |
-| `runtime` | `runtime.` | `run` |
-| `workspace` | `workspace.` | `read_file`, `write_file`, `edit_file`, `glob`, `list_directory`, `search_files`, `make_directory`, `sandbox` |
+| `workspace` | `workspace.` | `read_file`, `write_file`, `edit_file`, `glob`, `list_directory`, `search_files`, `make_directory` |
+| `shell` | `shell.` | `run`, `job` |
+| `sandbox` | `sandbox.` | `read`, `write`, `write_many`, `list`, `search`, `stat`, `delete`, `move`, `copy`, `install`, `create`, `info`, `usage`, `destroy`, `configure`, `archive`, `restore`, `jobs`, `job_kill`, `sandboxes` |
 | `database` | `database.` | `tables`, `schema`, `examples`, `account_summary`, `query` |
-| `vira` | `vira.` | `context`, `insights`, `chat_statistics`, `knowledge_search` |
+| `knowledge` | `knowledge.` | `search`, `write` |
+| `vira` | `vira.` | `context`, `insights`, `chat_statistics`, `verify` |
 
 Future domains follow the same rule:
 
@@ -134,8 +149,10 @@ Future domains follow the same rule:
 
 ```bash
 python -m vira.mcp.servers.web.server
-python -m vira.mcp.servers.runtime.server
 python -m vira.mcp.servers.workspace.server
+python -m vira.mcp.servers.shell.server
+python -m vira.mcp.servers.sandbox.server
+python -m vira.mcp.servers.knowledge.server
 python -m vira.mcp.servers.database.server
 python -m vira.mcp.servers.vira_core.server
 ```
@@ -149,7 +166,7 @@ Use `namespace.verb_noun` or `namespace.verb`:
 ```text
 web.search
 web.browse
-runtime.run
+shell.run
 workspace.read_file
 database.query
 vira.insights
@@ -168,10 +185,14 @@ Rules:
 The model does not need to know which server owns a tool. It sees a shortlist
 from `ToolCatalog`:
 
+- selection is namespace-balanced: required tools first, then round-robin by
+  server so one large namespace cannot crowd out the rest;
 - `tool_search` expands the candidate set;
 - `tool_describe` returns the full schema for one candidate;
 - pinned tools are always present;
-- per-agent policies filter before the model sees anything.
+- per-agent policies filter before the model sees anything;
+- the system prompt includes the selected servers' instructions, grouped by
+  namespace, so environment and workflow guidance stays with its tools.
 
 Score inputs:
 

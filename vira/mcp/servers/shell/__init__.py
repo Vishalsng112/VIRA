@@ -1,0 +1,1 @@
+"""Shell domain MCP server."""

@@ -13,7 +13,7 @@ machine that will serve users.
 |---|---|---|---|---|---|
 | `device_question` | device | PASS | vira.insights | 1 | Asked for a device summary and answered from the insights tool. |
 | `database_question` | database | PASS | database.query | 1 | Used the read-only SQL tool and answered from its row set. |
-| `rag_question` | rag | PASS | vira.rag_search | 1 | Retrieved a note with RAG before answering. |
+| `rag_question` | rag | PASS | knowledge.search | 1 | Retrieved a note with knowledge search before answering. |
 | `web_failure_recovery` | web | PASS | web.search, web.browse | 2 | Recovered from a failed search by browsing a result. |
 | `repeated_call_guard` | robustness | PASS | vira.insights, vira.insights | 3 | Blocked an identical repeat and accepted a changed call. |
 | `parallel_tool_calls` | robustness | PASS | vira.insights, vira.insights | 2 | Ran two independent tool calls from one assistant turn. |

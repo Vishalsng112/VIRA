@@ -697,6 +697,9 @@ def record_tool_call(
     agent_id: Optional[str] = None,
     user_id: Optional[int] = None,
     run_id: Optional[str] = None,
+    approval_id: Optional[str] = None,
+    grant_id: Optional[str] = None,
+    permission_scope: Optional[Dict[str, Any]] = None,
 ) -> str:
     call_id = str(uuid.uuid4())
     with get_connection() as conn:
@@ -705,14 +708,18 @@ def record_tool_call(
             INSERT INTO tool_calls
                 (id, tool_name, request, result, status, permission_allowed,
                  permission_action, error, duration_seconds, correlation_id,
-                 agent_id, user_id, run_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 agent_id, user_id, run_id, approval_id, grant_id,
+                 permission_scope, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 call_id, tool_name, json.dumps(request, default=str),
                 json.dumps(result, default=str) if result is not None else None,
                 status, int(permission_allowed), permission_action, error,
                 duration_seconds, correlation_id, agent_id, user_id, run_id,
+                approval_id, grant_id,
+                json.dumps(permission_scope, default=str)
+                if permission_scope is not None else None,
                 _utc_now(),
             ),
         )

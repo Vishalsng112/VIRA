@@ -1,13 +1,12 @@
 ---
 name: writer
 description: Drafts, rewrites and summarises text using the user's notes and documents.
-mode: primary
+mode: subagent
 policy: chat
 max_steps: 6
 expose:
-  - vira.rag_search
-  - vira.knowledge_search
-  - vira.knowledge_write
+  - knowledge.search
+  - knowledge.write
   - workspace.read_file
   - workspace.write_file
   - workspace.edit_file

@@ -26,6 +26,7 @@ def build_route_plane(kernel: Any, auth_deps=None) -> List[Any]:
     from vira.api.routes_mcp import build_mcp_router
     from vira.api.routes_notifications import build_notification_router
     from vira.api.routes_organizations import build_organization_router
+    from vira.api.routes_permissions import build_permission_router
     from vira.api.routes_plugins import build_plugin_router
     from vira.api.routes_policy import build_policy_router
     from vira.api.routes_questions import build_question_router
@@ -81,7 +82,9 @@ def build_route_plane(kernel: Any, auth_deps=None) -> List[Any]:
         ("route.updates", "/api/v1/updates",
          lambda: build_update_router(require_admin, get_user), "admin"),
         ("route.approvals", "/api/v1/approvals",
-         lambda: build_approval_router(get_user, require_admin), "user"),
+         lambda: build_approval_router(get_user, require_admin, kernel), "user"),
+        ("route.permissions", "/api/v1/permissions",
+         lambda: build_permission_router(get_user), "user"),
         ("route.questions", "/api/v1/questions",
          lambda: build_question_router(get_user), "user"),
         ("route.policy", "/api/v1/policy",

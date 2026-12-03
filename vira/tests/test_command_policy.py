@@ -3,11 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 from vira.security.command_policy import classify_command
 from vira.security.policy import build_request, load_policy
 from vira.tooling import ToolContext
-from vira.tooling.servers.runtime.tools import RuntimeRunTool
-from vira.tooling.servers.workspace.sandbox import SandboxTool
 from vira.tooling.servers.workspace.tools import ReadFileTool, WriteFileTool
 
 
@@ -67,7 +67,10 @@ class PolicyIntegrationTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.engine = load_policy({})
+        config = yaml.safe_load(
+            (Path(__file__).resolve().parents[2] / "config.yaml").read_text(
+                encoding="utf-8"))
+        self.engine = load_policy(config["security"]["policy"])
 
     def decide(self, name, tool, action, arguments):
         request = build_request(
@@ -75,26 +78,25 @@ class PolicyIntegrationTests(unittest.TestCase):
             user_id=1, roles=("admin",), workspace_root=str(self.root))
         return self.engine.decide(request)
 
-    def test_safe_commands_do_not_ask(self):
-        for command in (["date"], ["pwd"], ["whoami"], ["git", "status"]):
-            decision = self.decide(
-                "runtime.run", RuntimeRunTool, "execute", {"command": command})
-            self.assertEqual(decision.decision.value, "allow", command)
+    def test_shell_host_commands_ask(self):
+        from vira.tooling.servers.shell.tools import ShellRunTool
 
-    def test_sensitive_commands_ask(self):
-        for command in (["cat", "x"], ["env"], ["git", "show"],
-                        ["ls", "/etc"]):
-            decision = self.decide(
-                "runtime.run", RuntimeRunTool, "execute", {"command": command})
-            self.assertEqual(decision.decision.value, "ask", command)
+        for environment in ("host", "project"):
+            with self.subTest(environment=environment):
+                decision = self.decide(
+                    "shell.run", ShellRunTool, "execute",
+                    {"command": ["date"], "environment": environment})
+                self.assertEqual(decision.decision.value, "ask")
 
-    def test_blocked_commands_are_denied(self):
+    def test_shell_sandbox_commands_allow(self):
+        from vira.tooling.servers.shell.tools import ShellRunTool
+
         decision = self.decide(
-            "runtime.run", RuntimeRunTool, "execute",
-            {"command": ["rm", "-rf", "/"]})
-        self.assertEqual(decision.decision.value, "deny")
+            "shell.run", ShellRunTool, "execute",
+            {"command": ["date"], "environment": "sandbox"})
+        self.assertEqual(decision.decision.value, "allow")
 
-    def test_workspace_write_asks_and_sandbox_allows(self):
+    def test_workspace_write_asks_and_read_allows(self):
         write = self.decide(
             "workspace.write_file", WriteFileTool, "write",
             {"path": "src/a.py", "content": "x"})
@@ -102,30 +104,6 @@ class PolicyIntegrationTests(unittest.TestCase):
         read = self.decide(
             "workspace.read_file", ReadFileTool, "read", {"path": "src/a.py"})
         self.assertEqual(read.decision.value, "allow")
-        sandbox = self.decide(
-            "workspace.sandbox", SandboxTool, "execute",
-            {"operation": "execute", "command": ["true"]})
-        self.assertEqual(sandbox.decision.value, "allow")
-
-
-class RuntimeToolTests(unittest.IsolatedAsyncioTestCase):
-    async def test_date_runs_and_risk_is_reported(self):
-        result = await RuntimeRunTool().invoke({"command": ["date"]}, ToolContext())
-        self.assertTrue(result.ok, result.error)
-        self.assertEqual(result.data.risk, "safe_read")
-        self.assertTrue(result.data.stdout.strip())
-
-    async def test_blocked_command_is_rejected(self):
-        result = await RuntimeRunTool().invoke(
-            {"command": ["rm", "-rf", "/"]}, ToolContext())
-        self.assertFalse(result.ok)
-        self.assertIn(result.error.code, {"command_not_allowed", "command_blocked"})
-
-    async def test_shell_operator_is_rejected(self):
-        result = await RuntimeRunTool().invoke(
-            {"command": "date; rm -rf /"}, ToolContext())
-        self.assertFalse(result.ok)
-        self.assertEqual(result.error.code, "unsafe_command")
 
 
 if __name__ == "__main__":

@@ -15,9 +15,11 @@ Design rules:
 """
 from __future__ import annotations
 
+import os
 import shlex
 from dataclasses import dataclass
-from typing import Any, Dict
+from pathlib import Path
+from typing import Any, Dict, List
 
 from typing import Optional, Union
 from pydantic import Field
@@ -44,7 +46,10 @@ OPERATIONS = [
 # Names models commonly guess; mapped to the real operation instead of failing.
 ALIASES = {
     "run": "execute", "exec": "execute", "shell": "execute", "bash": "execute",
-    "start": "execute", "build": "execute",
+    "run_command": "execute", "command": "execute",
+    "shell_command": "execute", "start": "execute", "build": "execute",
+    "create_dir": "mkdir", "make_directory": "mkdir",
+    "remove_file": "delete_file",
     "save": "write", "write_file": "write", "create_file": "write",
     "read_file": "read", "cat": "read",
     "ls": "list", "list_files": "list", "files": "list", "tree": "list",
@@ -69,7 +74,15 @@ def _json(payload: Dict[str, Any], is_error: bool = False) -> _Result:
 
 
 class SandboxInput(StrictModel):
-    operation: str = Field(description="Sandbox action. Defaults to reusing the current sandbox.")
+    operation: str = Field(
+        default="",
+        description=(
+            "Sandbox action: create, write, read, list, stat, search, mkdir, "
+            "delete_file, move, copy, execute, install, jobs, job, job_logs, "
+            "job_kill, archive, restore, usage. Inferred from command/content "
+            "when omitted."
+        ),
+    )
     sandbox_id: Optional[str] = None
     name: Optional[str] = None
     workspace: Optional[str] = None
@@ -115,7 +128,8 @@ class SandboxTool(BaseTool):
     tags = ("sandbox", "workspace", "execute", "build", "test", "python", "code")
     aliases = ("write", "run", "script", "build", "test", "execute", "python")
     side_effects = ToolSideEffects.execute
-    permissions = ToolPermission(actions=["execute"])
+    permissions = ToolPermission(actions=["read", "write", "execute", "delete",
+                                          "install"])
     capabilities = ("filesystem.write", "process.execute")
     environment = "sandbox"
     resource_kind = "path"
@@ -127,8 +141,91 @@ class SandboxTool(BaseTool):
 
     def __init__(self, manager: SandboxManager):
         self.manager = manager
-
         self._current: Dict[tuple, str] = {}
+
+    # ------------------------------------------------------------ policy facts
+    _READ_OPERATIONS = {
+        "read", "list", "stat", "search", "sandboxes", "info", "jobs",
+        "job", "job_logs", "usage",
+    }
+    _WRITE_OPERATIONS = {
+        "write", "write_many", "mkdir", "move", "copy", "archive", "restore",
+    }
+    _EXECUTE_OPERATIONS = {"execute", "install"}
+    _DELETE_OPERATIONS = {"delete", "delete_file", "job_kill"}
+
+    @classmethod
+    def _infer_operation(cls, arguments: Dict[str, Any]) -> str:
+        if arguments.get("command"):
+            return "execute"
+        if arguments.get("packages"):
+            return "install"
+        if arguments.get("files"):
+            return "write_many"
+        if arguments.get("content") is not None and arguments.get("path"):
+            return "write"
+        if arguments.get("path"):
+            return "list"
+        return ""
+
+    @classmethod
+    def _operation(cls, arguments: Dict[str, Any]) -> str:
+        raw = str((arguments or {}).get("operation") or "").strip().lower()
+        if not raw:
+            raw = cls._infer_operation(arguments or {})
+        return ALIASES.get(raw, raw)
+
+    @classmethod
+    def policy_action(cls, arguments: Dict[str, Any]) -> str:
+        operation = cls._operation(arguments)
+        if operation in cls._READ_OPERATIONS:
+            return "read"
+        if operation in cls._DELETE_OPERATIONS:
+            return "delete"
+        if operation in cls._EXECUTE_OPERATIONS:
+            return "execute"
+        return "write"
+
+    @classmethod
+    def policy_facts(cls, arguments: Dict[str, Any]) -> Dict[str, Any]:
+        operation = cls._operation(arguments)
+        if operation in cls._EXECUTE_OPERATIONS:
+            capabilities = ["process.execute"]
+            if operation == "install":
+                capabilities.append("network.fetch")
+            return {
+                "capabilities": capabilities,
+                "environment": "sandbox",
+                "resource_kind": "command",
+                "risk": "high",
+            }
+        if operation in cls._READ_OPERATIONS:
+            return {
+                "capabilities": ["filesystem.read"],
+                "environment": "sandbox",
+                "resource_kind": "path",
+                "risk": "low",
+            }
+        if operation in cls._DELETE_OPERATIONS:
+            return {
+                "capabilities": ["filesystem.write"],
+                "environment": "sandbox",
+                "resource_kind": "path",
+                "risk": "high",
+            }
+        if not operation:
+            return {
+                "capabilities": ["filesystem.write", "process.execute"],
+                "environment": "sandbox",
+                "resource_kind": "path",
+                "risk": "high",
+            }
+        return {
+            "capabilities": ["filesystem.write"],
+            "environment": "sandbox",
+            "resource_kind": "path",
+            "risk": "medium",
+        }
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -237,12 +334,41 @@ class SandboxTool(BaseTool):
             normalized[0] = "/workspace/.venv/bin/python"
         return normalized
 
+    def _reject_host_paths(self, context: ToolContext,
+                           kwargs: Dict[str, Any]) -> None:
+        root = Path(
+            context.workspace_root or os.getenv("VIRA_WORKSPACE_ROOT") or "."
+        ).expanduser().resolve()
+        for key in ("path", "cwd", "source", "destination"):
+            value = kwargs.get(key)
+            if not isinstance(value, str) or not value.startswith("/"):
+                continue
+            try:
+                Path(value).expanduser().resolve().relative_to(root)
+            except ValueError:
+                continue
+            raise ToolError(
+                "host_path_not_mounted",
+                f"Host path '{value}' is not visible inside the sandbox.",
+                next_steps=[
+                    "Use a path relative to the sandbox workspace.",
+                    "Use shell.run with environment=project for host project commands.",
+                ],
+                details={
+                    "host_workspace": str(root),
+                    "sandbox_workspace": "use operation='info' to inspect",
+                    "argument": key,
+                    "value": value,
+                },
+            )
+
     # ------------------------------------------------------------------ dispatch
     async def run(self, params: SandboxInput, context: ToolContext) -> JsonOutput:
         if not context.agent_id:
             raise ToolError("agent_required", "Sandbox operations require an agent identity.")
         kwargs = params.model_dump(exclude_none=True)
         operation = kwargs.pop("operation", "")
+        self._reject_host_paths(context, kwargs)
         if context.workspace_root:
             kwargs["_workspace_root"] = context.workspace_root
         if context.user_id is not None:
@@ -263,6 +389,8 @@ class SandboxTool(BaseTool):
             kwargs.pop("workspace_path", None)
             kwargs.pop("workspace_id", None)
         raw = str(operation or "").strip().lower()
+        if not raw:
+            raw = self._infer_operation(kwargs)
         operation = ALIASES.get(raw, raw)
         if operation not in OPERATIONS:
             return _json({
@@ -432,9 +560,13 @@ class SandboxTool(BaseTool):
             result = await self._install(
                 sandbox_id, agent_id, packages, package_manager, kwargs)
             meta = await self._meta(sandbox_id, agent_id, kwargs)
-            return _json({"ok": result.get("exit_code") == 0, "sandbox_id": sandbox_id,
-                          "workspace": meta.get("workspace"), **result},
-                         is_error=result.get("exit_code") != 0)
+            payload = {"ok": result.get("exit_code") == 0,
+                       "sandbox_id": sandbox_id,
+                       "workspace": meta.get("workspace"), **result}
+            next_steps = self._execution_next_steps(result)
+            if next_steps:
+                payload["next_steps"] = next_steps
+            return _json(payload, is_error=result.get("exit_code") != 0)
 
         # -- jobs -------------------------------------------------------------
         if operation == "jobs":
@@ -538,9 +670,31 @@ class SandboxTool(BaseTool):
             sandbox_id, command, agent_id,
             kwargs.get("timeout_seconds"), **extra)
         meta = await self._meta(sandbox_id, agent_id, kwargs)
-        return _json({"ok": result.get("exit_code") == 0, "sandbox_id": sandbox_id,
-                      "workspace": meta.get("workspace"), **result},
-                     is_error=result.get("exit_code") != 0)
+        payload = {"ok": result.get("exit_code") == 0, "sandbox_id": sandbox_id,
+                   "workspace": meta.get("workspace"), **result}
+        next_steps = self._execution_next_steps(result)
+        if next_steps:
+            payload["next_steps"] = next_steps
+        return _json(payload, is_error=result.get("exit_code") != 0)
+
+    @staticmethod
+    def _execution_next_steps(result: Dict[str, Any]) -> List[str]:
+        """Explain the common "host toolchain is not in the sandbox" failure."""
+        output = " ".join(str(result.get(key) or "")
+                          for key in ("stdout", "stderr")).lower()
+        exit_code = result.get("exit_code")
+        missing = (
+            exit_code == 127
+            or "command not found" in output
+            or "execvp" in output
+        )
+        if not missing:
+            return []
+        return [
+            "The sandbox does not mount host toolchains or SDKs.",
+            "Use shell.run with environment=project for host-installed build, "
+            "test, analysis, lint or formatting commands.",
+        ]
 
     @staticmethod
     def _path(kwargs: Dict[str, Any]) -> str:

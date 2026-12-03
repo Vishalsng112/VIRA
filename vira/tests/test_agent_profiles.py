@@ -135,6 +135,22 @@ You are the writer profile.
 """
 
 
+class ProfileConfigTests(unittest.TestCase):
+    def test_profile_config_passes_the_profiles_directory(self):
+        from vira.agent.service import AgentService
+
+        service = object.__new__(AgentService)
+        service._config_manager = SimpleNamespace(
+            get=lambda key, default=None: (
+                "/tmp/profiles" if key == "agent_policy.profiles_dir"
+                else default))
+        definition = parse_definition(
+            definition_text("build", extra="mode: primary\npolicy: coder\n"))
+        config = AgentService._profile_config(
+            service, definition, "profile:build")
+        self.assertEqual(config["definitions_dir"], "/tmp/profiles")
+
+
 class ProfileAgentTests(unittest.IsolatedAsyncioTestCase):
     def agent(self, **config):
         definition = parse_definition(PROFILE)

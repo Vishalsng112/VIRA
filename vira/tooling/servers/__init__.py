@@ -1,12 +1,22 @@
 """Domain tool packs used by the MCP servers."""
 from __future__ import annotations
 
-from . import database, runtime, vira_core, web, workspace
+from . import (
+    database,
+    knowledge,
+    sandbox,
+    shell,
+    vira_core,
+    web,
+    workspace,
+)
 
 DOMAINS = {
     "web": web,
-    "runtime": runtime,
     "workspace": workspace,
+    "shell": shell,
+    "sandbox": sandbox,
+    "knowledge": knowledge,
     "database": database,
     "vira": vira_core,
 }
@@ -32,7 +42,9 @@ __all__ = [
     "all_tools",
     "database",
     "manifest_for",
-    "runtime",
+    "knowledge",
+    "sandbox",
+    "shell",
     "tools_for",
     "vira_core",
     "web",

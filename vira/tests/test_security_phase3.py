@@ -112,6 +112,49 @@ class ApprovalTests(unittest.TestCase):
         self.assertIsNone(approvals.find_approved(
             self.user_id, "shell", "execute", {"command": "ls"}))
 
+    def test_same_run_reuses_an_approved_exact_call(self):
+        args = {"path": "a.txt", "content": "hello"}
+        request = approvals.request_approval(
+            "workspace.write_file", "write", args,
+            user_id=self.user_id, run_id="run-a")
+        approvals.decide(request["id"], True, self.user_id)
+
+        first = approvals.consume(
+            request["id"], self.user_id, "workspace.write_file", "write",
+            args, run_id="run-a")
+        self.assertIsNotNone(first)
+        # The same exact call is reusable for the rest of the run.
+        again = approvals.consume(
+            request["id"], self.user_id, "workspace.write_file", "write",
+            args, run_id="run-a")
+        self.assertIsNotNone(again)
+        self.assertIsNotNone(approvals.find_run_approved(
+            self.user_id, "run-a", "workspace.write_file", "write", args))
+
+        # It never crosses runs or authorizes a different call.
+        self.assertIsNone(approvals.find_run_approved(
+            self.user_id, "run-b", "workspace.write_file", "write", args))
+        self.assertIsNone(approvals.find_run_approved(
+            self.user_id, "run-a", "workspace.write_file", "write",
+            {"path": "b.txt", "content": "hello"}))
+        self.assertIsNone(approvals.consume(
+            request["id"], self.user_id, "workspace.write_file", "write",
+            args, run_id="run-b"))
+
+    def test_identical_calls_in_different_runs_get_separate_approvals(self):
+        args = {"command": "date"}
+        first = approvals.request_approval(
+            "shell.run", "read", args, user_id=self.user_id, run_id="run-a")
+        second = approvals.request_approval(
+            "shell.run", "read", args, user_id=self.user_id, run_id="run-b")
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertEqual(first["run_id"], "run-a")
+        self.assertEqual(second["run_id"], "run-b")
+        # Repeating within the same run still reuses the pending request.
+        again = approvals.request_approval(
+            "shell.run", "read", args, user_id=self.user_id, run_id="run-a")
+        self.assertEqual(again["id"], first["id"])
+
     def test_arguments_are_redacted_before_storage(self):
         request = approvals.request_approval(
             "shell", "execute",

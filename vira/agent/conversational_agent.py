@@ -97,6 +97,7 @@ class ConversationalAgent(LLMAgent):
             "response": result.text,
             "tool_calls": result.tool_calls,
             "stopped": result.stopped,
+            "verification": result.verification,
         })
         return result
 
@@ -125,4 +126,5 @@ class ConversationalAgent(LLMAgent):
             run_id=request.run_id,
             tool_calls=result.tool_calls,
             stopped=result.stopped,
+            verification=result.verification,
         )
