@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 
 from vira_server.core.contracts import NotFoundError, ValidationError
@@ -124,6 +125,18 @@ class MCPManager:
     def delete_policy(self, server_id: str, policy_id: str) -> bool:
         self.get_server(server_id)
         return self.store.delete_policy(server_id, policy_id)
+
+    async def activate_all(self) -> None:
+        servers = [
+            server for server in self.store.list()
+            if server.status == "connected"
+        ]
+        if not servers:
+            return
+        await asyncio.gather(
+            *(self.connect(server.server_id) for server in servers),
+            return_exceptions=True,
+        )
 
     async def close_all(self) -> None:
         for server_id in list(self.connections):

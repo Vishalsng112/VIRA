@@ -49,4 +49,10 @@ def read_only_policy_rules() -> tuple[PolicyRule, ...]:
             capability="vira.read",
             resource_pattern="vira.*",
         ),
+        PolicyRule(
+            rule_id="external-mcp",
+            effect="allow",
+            capability="external.tool",
+            resource_pattern="mcp_*",
+        ),
     )

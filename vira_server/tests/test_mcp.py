@@ -191,6 +191,30 @@ class MCPParityTests(unittest.TestCase):
 
         asyncio.run(flow())
 
+    def test_restart_reactivates_connected_servers(self):
+        async def flow():
+            server = self._server("persisted")
+            await self.manager.connect(server.server_id)
+            self.assertIsNotNone(
+                self.registry.resolve("mcp_persisted.core_echo"))
+            await self.manager.close_all()
+            self.assertIsNone(
+                self.registry.resolve("mcp_persisted.core_echo"))
+            restored = MCPManager(
+                self.database,
+                self.ownership,
+                self.registry,
+                self.settings,
+            )
+            try:
+                await restored.activate_all()
+                self.assertIsNotNone(
+                    self.registry.resolve("mcp_persisted.core_echo"))
+            finally:
+                await restored.close_all()
+
+        asyncio.run(flow())
+
     def test_connection_failure_and_cleanup(self):
         async def flow():
             try:
@@ -213,6 +237,42 @@ class MCPParityTests(unittest.TestCase):
                 await self.manager.close_all()
 
         asyncio.run(flow())
+
+
+class MCPStructuredOutputTests(unittest.TestCase):
+    def test_structured_output_matches_declared_schema(self):
+        from types import SimpleNamespace
+
+        from vira_server.tools.mcp.adapter import MCPToolAdapter
+
+        class Connection:
+            async def call_tool(self, name, arguments=None):
+                return SimpleNamespace(
+                    structured_content={"result": "page list"},
+                    content=[],
+                    is_error=False,
+                )
+
+        adapter = MCPToolAdapter(
+            server_id="server-1",
+            server_name="deepwiki",
+            name="read_wiki_structure",
+            qualified_name="mcp_deepwiki.read_wiki_structure",
+            description="Read wiki structure",
+            input_schema={"type": "object"},
+            output_schema={
+                "type": "object",
+                "properties": {"result": {"type": "string"}},
+                "required": ["result"],
+            },
+            connection=Connection(),
+            policy_check=lambda name, context: True,
+        )
+        envelope = asyncio.run(adapter.invoke({}, ToolContext()))
+        self.assertTrue(envelope.ok, envelope.error)
+        self.assertEqual(envelope.data, {"result": "page list"})
+        self.assertEqual(
+            adapter.output_schema["properties"]["result"]["type"], "string")
 
 
 class MCPApiTests(unittest.TestCase):

@@ -81,6 +81,7 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         await host.boot()
         integration_module.plugin_manager.activate_all()
+        await tool_module.mcp.activate_all()
         try:
             yield
         finally:

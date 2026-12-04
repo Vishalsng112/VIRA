@@ -89,8 +89,10 @@ class MCPToolAdapter:
                 ),
             )
         structured = getattr(result, "structured_content", None)
-        if isinstance(structured, dict) and "ok" in structured:
-            return ToolEnvelope.model_validate(structured)
+        if isinstance(structured, dict):
+            if "ok" in structured:
+                return ToolEnvelope.model_validate(structured)
+            return ToolEnvelope(ok=True, data=structured)
         content = []
         for item in getattr(result, "content", []) or []:
             text = getattr(item, "text", None)

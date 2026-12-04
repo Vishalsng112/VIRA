@@ -123,6 +123,7 @@ class PackParityTests(unittest.TestCase):
         for capability in (
             "web.read", "workspace.read", "database.read",
             "knowledge.read", "vira.read", "execution.read",
+            "external.tool",
         ):
             self.assertIn(capability, capabilities)
 
