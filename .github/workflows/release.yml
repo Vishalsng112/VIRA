@@ -1,15 +1,21 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v[0-9]*"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag, for example v0.8.0-alpha.1"
+        required: true
+        type: string
 
 permissions:
   contents: write
+  packages: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -25,6 +31,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
           fetch-depth: 0
 
       - name: Set up Python
@@ -41,7 +48,7 @@ jobs:
       - name: Validate tag, version, and changelog
         id: release
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           python3 scripts/release_tools.py check "$TAG" \
             --github-output "$GITHUB_OUTPUT"
@@ -49,16 +56,93 @@ jobs:
       - name: Run full test suite
         run: python3 -m pytest vira_server/tests -q
 
-  package:
-    name: Package release assets
+  image:
+    name: Publish server image
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Resolve image tags
+        id: image
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          IMAGE="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/vira-server"
+          TAGS="${IMAGE}:${VERSION}"
+          if [[ "$VERSION" != *-* ]]; then
+            MINOR="${VERSION%.*}"
+            TAGS="${TAGS}"$'\n'"${IMAGE}:${MINOR}"$'\n'"${IMAGE}:latest"
+          fi
+          {
+            echo "image=${IMAGE}"
+            echo "tags<<EOF"
+            echo "$TAGS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.image.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.validate.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+  companion:
+    name: Build VIRA Companion
+    needs: validate
+    uses: ./.github/workflows/build-client.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+
+  package:
+    name: Package release assets
+    needs: [validate, companion]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
           fetch-depth: 0
+
+      - name: Download companion artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Flatten companion artifacts
+        run: |
+          cd dist
+          find . -mindepth 2 -type f -exec mv -t . {} +
+          find . -mindepth 1 -type d -empty -delete
 
       - name: Build source archive
         env:
@@ -73,7 +157,7 @@ jobs:
 
       - name: Generate checksums
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           python3 scripts/release_tools.py assets "$TAG" \
             --dist dist \
@@ -81,7 +165,7 @@ jobs:
 
       - name: Generate release notes
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           python3 scripts/release_tools.py notes "$TAG" \
             --dist dist > release/release-notes.md
@@ -89,7 +173,7 @@ jobs:
       - name: Stage release files
         env:
           VERSION: ${{ needs.validate.outputs.version }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           cp dist/* release/
           python3 scripts/release_tools.py manifest "$TAG" \
@@ -104,10 +188,10 @@ jobs:
           retention-days: 7
 
   publish:
-    name: Publish GitHub release
-    needs: [validate, package]
+    name: Attach assets to release
+    needs: [validate, package, image]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Download release bundle
         uses: actions/download-artifact@v4
@@ -115,15 +199,8 @@ jobs:
           name: release-bundle
           path: release
 
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ needs.validate.outputs.title }}
-          body_path: release/release-notes.md
-          prerelease: ${{ needs.validate.outputs.prerelease }}
-          fail_on_unmatched_files: true
-          files: |
-            release/*.tar.gz
-            release/*-checksums.txt
-            release/*-release-manifest.json
+      - name: Upload assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: gh release upload "$TAG" release/* --clobber

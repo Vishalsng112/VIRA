@@ -2,7 +2,7 @@
 .git
 .github
 .gitignore
-vira_client
+vira_companion
 data
 docs
 packaging

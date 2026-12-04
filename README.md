@@ -11,7 +11,7 @@ VIRA has two pieces:
 
 - **VIRA Server** — API, web console, chat, agents, tools, knowledge, devices and
   background jobs.
-- **VIRA Link** — an optional Flutter app for Android, iOS, web, Linux, Windows
+- **VIRA Companion** — an optional Flutter app for Android, iOS, web, Linux, Windows
   and macOS that collects device signals you explicitly enable.
 
 The server is under active development. Treat APIs and configuration as stable
@@ -26,20 +26,53 @@ enough to use, but not frozen.
 
 ## Quick start with Docker
 
-```bash
-git clone https://github.com/Vishalsng112/VIRA.git
-cd VIRA
-cp .env.example .env
+The recommended path uses a published image. It does not clone or build the
+source.
 
-docker compose --env-file .env -f deploy/compose.yaml up -d --build
-docker compose --env-file .env -f deploy/compose.yaml --profile setup run --rm model-pull
+### One command
+
+Linux/macOS:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Vishalsng112/VIRA/main/scripts/install.sh | bash
 ```
 
-Open <http://localhost:8000>. The first visit creates the administrator account.
+Windows PowerShell:
 
-The Compose stack starts the server, a durable worker and a bundled Ollama
-service. Use `deploy/compose.host-ollama.yaml` instead if Ollama already runs on
-the host, and `deploy/compose.gpu.yaml` for the NVIDIA GPU override.
+```powershell
+irm https://raw.githubusercontent.com/Vishalsng112/VIRA/main/scripts/install.ps1 | iex
+```
+
+The installer reads `VERSION`, pulls the matching
+`ghcr.io/vishalsng112/vira-server` image, starts the server and worker, and
+pulls the default model.
+
+### Manual image install
+
+```bash
+mkdir -p ~/vira && cd ~/vira
+curl -fsSL https://raw.githubusercontent.com/Vishalsng112/VIRA/main/deploy/compose.release.yaml -o compose.yaml
+curl -fsSL https://raw.githubusercontent.com/Vishalsng112/VIRA/main/.env.example -o .env
+```
+
+Set the image tag in `.env`:
+
+```bash
+VIRA_SERVER_IMAGE=ghcr.io/vishalsng112/vira-server:0.8.0-alpha.1
+```
+
+Start it:
+
+```bash
+docker compose --env-file .env -f compose.yaml pull
+docker compose --env-file .env -f compose.yaml up -d
+docker compose --env-file .env -f compose.yaml --profile setup run --rm model-pull
+```
+
+Open <http://localhost:8000> and create the administrator account.
+
+To use Ollama already running on the host, download
+`deploy/compose.release.host-ollama.yaml` instead and start that file.
 
 Full deployment options: [Docker and deployment](docs/user/install/docker.md).
 
@@ -79,7 +112,7 @@ python -m vira_server doctor
   resumption and schedules.
 - Built-in tools for web access, workspaces, shell and sandboxed execution,
   knowledge search and read-only database queries.
-- Consent-gated device events from VIRA Link, with pairing and per-device
+- Consent-gated device events from VIRA Companion, with pairing and per-device
   credentials.
 - Scoped knowledge, memory and document retrieval.
 - MCP and plugin registration.
@@ -113,19 +146,19 @@ The console is served by VIRA Server:
 The source is in `vira_server/web/frontend`. The built assets are committed under
 `vira_server/web/static/app`.
 
-## VIRA Link
+## VIRA Companion
 
-VIRA Link is the optional device companion. It stores events in a local outbox
+VIRA Companion is the optional device companion. It stores events in a local outbox
 and syncs them when the server is reachable.
 
 ```bash
-cd vira_client
+cd vira_companion
 flutter pub get
 flutter run -d chrome        # or android, ios, linux, windows, macos
 ```
 
-See [VIRA Link](docs/user/client.md) and
-[`vira_client/README.md`](vira_client/README.md).
+See [VIRA Companion](docs/user/client.md) and
+[`vira_companion/README.md`](vira_companion/README.md).
 
 ## Repository layout
 
@@ -133,7 +166,7 @@ See [VIRA Link](docs/user/client.md) and
 vira_server/             server package
 vira_server/web/         web console source and built assets
 vira_server/tests/       server test suite
-vira_client/             VIRA Link Flutter application
+vira_companion/             VIRA Companion Flutter application
 deploy/                  Dockerfile, Compose files and container scripts
 docs/                    user, developer and reference documentation
 scripts/                 installers and development tooling
@@ -151,7 +184,7 @@ python3 -m pytest vira_server/tests -q
 Client checks:
 
 ```bash
-cd vira_client
+cd vira_companion
 flutter analyze
 flutter test
 ```

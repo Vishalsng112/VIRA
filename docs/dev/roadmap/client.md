@@ -1,6 +1,6 @@
-# VIRA Link Roadmap
+# VIRA Companion Roadmap
 
-**Goal:** make VIRA Link a mature, privacy-first device companion that collects
+**Goal:** make VIRA Companion a mature, privacy-first device companion that collects
 useful behavioural and device context locally, works offline, and gives the VIRA
 server enough structured data to power useful agents later.
 
@@ -300,7 +300,7 @@ device.battery.state             battery level, charging, temperature
 - [x] QR/one-tap device pairing (server-issued single-use code; Android QR scan, Linux paste; Cloudflare/LAN endpoint list with automatic failover)
 - [deferred] Multi-user account switching on one device (sign out/unlink exists)
 - [x] Notification permission and quiet-hours support (OS permission prompt, scheduled local reminders, server-enforced quiet hours)
-- [x] Admin control panel in VIRA Link: server health, agents, users, fleet, audit
+- [x] Admin control panel in VIRA Companion: server health, agents, users, fleet, audit
 - [x] Signed Android releases via optional CI secrets (iOS/macOS signing still needs Apple credentials)
 - [owner] iOS/macOS signing, notarization, store metadata and submission automation — needs Apple/store credentials
 - [x] Crash reporting with opt-in and redaction
@@ -384,7 +384,7 @@ future opt-ins.
 4. Add it to `CaptureService._collectors`.
 5. Add category/summary logic to the relevant ledger or page if needed.
 6. Write a unit test with a fake platform probe/source.
-7. Document the new event in this roadmap and in `vira_client/README.md`.
+7. Document the new event in this roadmap and in `vira_companion/README.md`.
 
 Removing a collector is the reverse: remove it from `CaptureService`, delete the
 file, and remove its capability from the UI.

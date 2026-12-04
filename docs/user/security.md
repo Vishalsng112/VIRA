@@ -124,7 +124,7 @@ actions and leaves an audit trail.
 
 ## Device sensing and consent
 
-- VIRA Link collectors are individually enabled and can be disabled at any time.
+- VIRA Companion collectors are individually enabled and can be disabled at any time.
 - Consent is stored per device and collector with purpose and retention.
 - The ingestion path rejects events for collectors that are not consented
   (`consent_denied`) and applies retention overrides.
@@ -257,7 +257,7 @@ allow-listed tool set and a step budget. Every transition is audited in
 
 ## Client diagnostics
 
-VIRA Link diagnostics are **off by default**. When enabled, errors are stored
+VIRA Companion diagnostics are **off by default**. When enabled, errors are stored
 locally with a bounded history and are uploaded only when the user chooses **Send
 diagnostic report**. The client removes credentials, URLs, token-shaped text,
 device identifiers, usernames and chat/event content before storage; the server

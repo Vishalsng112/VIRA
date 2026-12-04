@@ -8,7 +8,7 @@ VIRA supports three connection paths:
 | **Local network** | No | No | Home Wi-Fi |
 | **Tailscale private** | Yes | No | Advanced/private-only setups |
 
-Pairing links carry every available endpoint. VIRA Link tries the Cloudflare
+Pairing links carry every available endpoint. VIRA Companion tries the Cloudflare
 URL first when it is configured, and automatically falls back to the LAN or
 Tailscale address if the public URL cannot be reached.
 
@@ -134,7 +134,7 @@ the LAN trusted. The Cloudflare tunnel itself is always HTTPS.
 Reload VIRA or restart the server. The dashboard **Devices → Remote access**
 card should now show **Cloudflare named tunnel** as the pairing address.
 
-The phone needs only VIRA Link. No Cloudflare or VPN app is installed on the
+The phone needs only VIRA Companion. No Cloudflare or VPN app is installed on the
 phone.
 
 ### Security
@@ -200,7 +200,7 @@ https://vira.example.com
 http://192.168.1.4:8000
 ```
 
-VIRA Link stores both. If the public URL is unreachable, it retries the LAN
+VIRA Companion stores both. If the public URL is unreachable, it retries the LAN
 address; if the LAN address is unreachable, it retries the public URL. This
 makes pairing at home fast while keeping remote access working.
 
@@ -211,7 +211,7 @@ makes pairing at home fast while keeping remote access working.
 1. Open **Devices** in the dashboard.
 2. Confirm **Remote access** shows the Cloudflare URL.
 3. Generate a pairing code.
-4. Scan it with VIRA Link on Android, or paste the code/link on Linux.
+4. Scan it with VIRA Companion on Android, or paste the code/link on Linux.
 
 The QR contains the public URL and the LAN fallback. No extra application is
 required on the phone.

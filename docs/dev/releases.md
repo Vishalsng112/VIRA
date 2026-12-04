@@ -6,17 +6,25 @@ that every month needs a feature release.
 
 ## Versioning
 
-- Semantic versioning: `MAJOR.MINOR.PATCH`.
-- Server tags: `vX.Y.Z` (for example `v0.5.0`).
-- Server prereleases: `vX.Y.Z-rc.N` (for example `v0.5.0-rc.1`).
-- Client tags: `vira-link-vX.Y.Z` (for example `vira-link-v1.2.0`).
-- Do not put build numbers in public tags. Rebuilds use a new patch version.
-- `vira_server.__version__` is the server source of truth.
-- `vira_client/pubspec.yaml` is the client source of truth.
-- Breaking API/config changes require a minor or major bump and a migration note.
+VIRA uses one version for the server and the companion app.
 
-The release workflows use different tag prefixes so a client release cannot
-trigger the server workflow.
+- `VERSION` at the repository root is the source of truth.
+- Tags use `vX.Y.Z` or a prerelease suffix such as `v0.8.0-alpha.1`.
+- Do not create separate server and client version lines.
+- Do not put build numbers in public tags.
+- The current line is `0.8.0-alpha.1`.
+
+These files must match `VERSION`:
+
+```text
+vira_server/__init__.py
+vira_companion/pubspec.yaml
+vira_server/web/frontend/package.json
+docs/project/CHANGELOG.md
+```
+
+Everything is below `1.0.0` until the server API and the companion redesign are
+stable. Breaking changes are allowed in `0.x`.
 
 ## Changelog
 
@@ -29,79 +37,70 @@ trigger the server workflow.
 
 ## Release assets
 
-Server releases:
+Each unified release contains:
 
 ```text
 vira-X.Y.Z-source.tar.gz
 vira-X.Y.Z-checksums.txt
 vira-X.Y.Z-release-manifest.json
+vira-companion-X.Y.Z-android.apk
+vira-companion-X.Y.Z-ios-unsigned.zip
+vira-companion-X.Y.Z-web.zip
+vira-companion-X.Y.Z-linux-x86_64.AppImage
+vira-companion-X.Y.Z-windows-x64.zip
+vira-companion-X.Y.Z-macos-arm64.zip
 ```
 
-Client releases:
+Asset names are lowercase, versioned and stable. The release workflow also
+publishes the server image:
 
 ```text
-vira-link-X.Y.Z-android.apk
-vira-link-X.Y.Z-ios-unsigned.zip
-vira-link-X.Y.Z-web.zip
-vira-link-X.Y.Z-linux-x86_64.AppImage
-vira-link-X.Y.Z-windows-x64.zip
-vira-link-X.Y.Z-macos-arm64.zip
-vira-link-X.Y.Z-checksums.txt
+ghcr.io/vishalsng112/vira-server:<version>
+ghcr.io/vishalsng112/vira-server:<major.minor>   # stable releases
+ghcr.io/vishalsng112/vira-server:latest          # stable releases
 ```
 
-Asset names are lowercase, versioned and stable. The release workflow verifies
-that every expected artifact exists before publishing.
+Prereleases get only the exact version tag.
 
 ## Release checklist
 
 1. Confirm the roadmap phase and evaluation results are current.
-2. Regenerate the deterministic evaluation:
+2. Run the server suite:
 
    ```bash
-   python3 scripts/evaluate.py --write
+   python3 -m pytest vira_server/tests -q
    ```
 
-3. Run the full backend suite:
-
-   ```bash
-   python3 -m unittest discover -s vira_server/tests -q
-   ```
-
-4. Run `python3 -m vira_server doctor` against a clean install.
-5. Update `docs/project/CHANGELOG.md`, `vira_server.__version__`, docs and the security page.
-6. Validate the release locally:
+3. Run `python3 -m vira_server doctor` against a clean install.
+4. Update `VERSION`, `vira_server.__version__`, `vira_companion/pubspec.yaml`,
+   `vira_server/web/frontend/package.json` and `docs/project/CHANGELOG.md`.
+5. Validate the release locally:
 
    ```bash
    python3 scripts/release_tools.py check vX.Y.Z
    python3 scripts/release_tools.py notes vX.Y.Z
    ```
 
-7. Commit, tag and push:
+6. Commit and push the version changes, then create a GitHub release with the
+   matching tag, for example `v0.8.0-alpha.1`.
 
-   ```bash
-   git tag -a vX.Y.Z -m "VIRA X.Y.Z"
-   git push origin vX.Y.Z
-   ```
+   Publishing the release triggers the `Release` workflow. It validates the
+   version, runs the server and companion tests, builds the multi-arch server
+   image, builds every companion platform, creates checksums and attaches all
+   assets to the release.
 
-   The `Release` workflow validates the tag/version/changelog, runs the full
-   suite, builds the source archive and checksums, generates release notes from
-   the standard template and publishes the GitHub release.
+   To retry, run the workflow manually with the existing release tag.
 
-8. For VIRA Link, run **Build VIRA Link** with the client version, verify every
-   platform artifact and checksums, then enable `create_release`.
-9. Announce the release with the demo link, evaluation result and any migration
-   steps.
+7. Announce the release with the demo link and any migration steps.
 
 ## Release tool commands
 
 ```bash
-# Validate a server or client tag
+# Validate the unified tag against VERSION and every component
 python3 scripts/release_tools.py check vX.Y.Z
-python3 scripts/release_tools.py check vira-link-vX.Y.Z --product client
 
 # Preview the standard release body
 python3 scripts/release_tools.py notes vX.Y.Z
-python3 scripts/release_tools.py notes vira-link-vX.Y.Z --product client --dist dist
 
 # Verify assets and write the checksum file
 python3 scripts/release_tools.py assets vX.Y.Z --dist dist --write-checksums

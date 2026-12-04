@@ -4,7 +4,7 @@ Thanks for helping. Bug reports, tests, documentation and focused pull requests
 are all useful.
 
 VIRA is a Python/FastAPI server (`vira_server/`) with a Flutter companion app
-(`vira_client/`). You can work on one area without understanding the whole
+(`vira_companion/`). You can work on one area without understanding the whole
 codebase.
 
 ## Set up
@@ -44,7 +44,7 @@ python3 -m pytest vira_server/tests -q
 python3 -m pytest vira_server/tests/test_agents.py -q
 
 # client
-cd vira_client
+cd vira_companion
 flutter analyze
 flutter test
 
@@ -72,9 +72,15 @@ Tests run in parallel with `pytest-xdist`. Use `-n0` when debugging test order.
 | `vira_server/operations/` | jobs, outbox, backups and the worker |
 | `vira_server/web/` | console source and built assets |
 | `vira_server/tests/` | server tests |
-| `vira_client/` | VIRA Link Flutter app |
+| `vira_companion/` | VIRA Companion Flutter app |
 | `deploy/` | Dockerfile, Compose files and container scripts |
 | `docs/` | user, developer and reference documentation |
+
+## Versioning
+
+`VERSION` at the repository root is the source of truth. The server version,
+companion `pubspec.yaml`, web console `package.json` and changelog section must
+match it. Do not create separate server and client version numbers.
 
 ## Code rules
 
@@ -97,7 +103,7 @@ Tests run in parallel with `pytest-xdist`. Use `-n0` when debugging test order.
   route plane and update `docs/reference/api.md`.
 - **Policy or approval:** update `vira_server/security/` and its tests together.
 - **Client:** follow the existing service and screen patterns under
-  `vira_client/lib/`.
+  `vira_companion/lib/`.
 - **Web console:** change `vira_server/web/frontend/src/` and rebuild the assets.
 - **Docs:** keep claims tied to code or tests; run `./scripts/docs.sh build`.
 

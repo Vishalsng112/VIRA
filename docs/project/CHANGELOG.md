@@ -6,6 +6,16 @@ All notable changes to VIRA are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0-alpha.1] - 2026-12-04
+
+### Changed
+
+- Unified the server and device app under one VIRA version.
+- Renamed the device app from VIRA Link to VIRA Companion.
+- Renamed the internal companion package, bundle identifiers and release assets.
+- Added a root `VERSION` file as the source of truth for release versions.
+
+
 ### Fixed
 
 - Chat streaming works over plain-HTTP LAN addresses again: the console
@@ -406,7 +416,7 @@ All notable changes to VIRA are documented here. The format follows
   `database` and `vira`, with manifests and stdio entrypoints.
 - Insight API v2 with daily/weekly ranges, trends, comparisons, explainable
   recommendations, feedback, focus goals and approval-gated focus actions.
-- Scheduled local agent reminders in VIRA Link, with OS scheduling on
+- Scheduled local agent reminders in VIRA Companion, with OS scheduling on
   Android/iOS/macOS/Windows and honest foreground delivery on Linux/web.
 - Operational alerts for outbox/job backlogs, credential expiry, agent failures,
   ingest anomalies, disk pressure and database size, with runbook links.
@@ -452,7 +462,7 @@ All notable changes to VIRA are documented here. The format follows
 - Security hardening for public deployments: persistent generated session secret,
   Secure cookies behind HTTPS, CSRF origin checks, CSP/HSTS/security headers,
   Cloudflare-aware rate-limit identities and disabled interactive API docs.
-- One-tap QR/code pairing between the server dashboard and VIRA Link. The
+- One-tap QR/code pairing between the server dashboard and VIRA Companion. The
   dashboard issues a single-use code with an inline QR and copyable
   `vira://pair` link; Android scans it and Linux pastes it. Redeeming the code
   enrolls the device and issues the user session in one step.
@@ -464,14 +474,14 @@ All notable changes to VIRA are documented here. The format follows
   or Docker deployments.
 - **Cloudflare named tunnel is now the default remote-access provider**, requiring
   no extra app on the phone. Pairing links include a detected LAN fallback, and
-  VIRA Link now fails over between endpoints automatically.
+  VIRA Companion now fails over between endpoints automatically.
 - Guided Cloudflare setup: existing-service hostname verification, browser/QR
   login, tunnel creation, DNS routing, managed tunnel start and automatic config
   save from the dashboard.
 
 ### Fixed
 
-- VIRA Link chat requests now send the enrolled `device_id`, so agent answers
+- VIRA Companion chat requests now send the enrolled `device_id`, so agent answers
   use the phone/desktop telemetry instead of the server-local device.
 - Scheduled agents now default to the user's most recently active client device
   when no device is specified.
@@ -495,7 +505,7 @@ All notable changes to VIRA are documented here. The format follows
 
 ### Changed
 
-- VIRA Link release builds are pinned to Flutter 3.47.9 with Dart 3.13.7.
+- VIRA Companion release builds are pinned to Flutter 3.47.9 with Dart 3.13.7.
 
 ## [0.5.0] - 2026-11-22
 
@@ -551,13 +561,13 @@ All notable changes to VIRA are documented here. The format follows
   snapshots, morning/evening plans, and a weekly meals/budget/chores fan-out.
 - Read-only local office MCP connector (`examples/mcp/office_server.py`) for
   demonstrating the Chief of Staff without external credentials.
-- VIRA Link **Agent Inbox**: unread notifications, full result text, schedule
+- VIRA Companion **Agent Inbox**: unread notifications, full result text, schedule
   list with next run, run-now, run history and scheduled-run timeline.
-- VIRA Link **schedule management**: agent recipe cards, create/edit, pause/
+- VIRA Companion **schedule management**: agent recipe cards, create/edit, pause/
   resume, delete, timezone, quiet hours, mode selection and webhook channel.
-- VIRA Link **native agent notifications**: live NDJSON notification stream,
+- VIRA Companion **native agent notifications**: live NDJSON notification stream,
   local OS notifications, Settings permission flow and tap-to-open Agent Inbox.
-- VIRA Link **remote push**: optional Firebase Messaging token registration from
+- VIRA Companion **remote push**: optional Firebase Messaging token registration from
   dart-defines, with Android delivery while the app is closed.
 - Server **push delivery channel**: device tokens sent via a configurable relay
   or directly through FCM HTTP v1 with a service account.
@@ -590,10 +600,10 @@ All notable changes to VIRA are documented here. The format follows
 - Plugin examples and MCP server examples with end-to-end tests.
 - Contributor guide, decision log, release cadence and issue templates.
 - Showcase page for deployment patterns and community demos.
-- VIRA Link first-run permission setup: notifications use Android's in-app
+- VIRA Companion first-run permission setup: notifications use Android's in-app
   runtime prompt, activity insights are opt-in and off by default, and Android
   Usage Access guidance adapts to sideloaded installs. Developers can run
-  `vira_client/tool/grant_android_permissions.sh` after installing a debug APK.
+  `vira_companion/tool/grant_android_permissions.sh` after installing a debug APK.
 
 ### Removed
 
@@ -637,7 +647,7 @@ All notable changes to VIRA are documented here. The format follows
 - Server-local hardware, process, network, filesystem, idle and user-activity
   sensors are explicitly disabled. The server heartbeat remains active.
 - Release tooling now uses standard product tags (`vX.Y.Z` for the server,
-  `vira-link-vX.Y.Z` for VIRA Link), versioned asset names, generated release
+  `vira-companion-vX.Y.Z` for VIRA Companion), versioned asset names, generated release
   notes, verified checksums and a release manifest. Build numbers are no longer
   part of public tags or titles.
 - Release workflows are linted with actionlint and yamllint.
@@ -649,14 +659,14 @@ All notable changes to VIRA are documented here. The format follows
 - The shipped configuration auto-approves the isolated `sandbox` tool via
   `security.approvals.safe_tools`, so the ChatAgent can write and execute code
   without a per-call approval. Shell and host-filesystem writes remain gated.
-- VIRA Link now uses a shared responsive layout system: phone-width typography,
+- VIRA Companion now uses a shared responsive layout system: phone-width typography,
   padding, controls and cards are tighter; stat cards use two columns on
   phones; the navigation rail starts at tablet width instead of leaving web and
   tablet layouts in a stretched phone shell; and desktop content is capped at a
   readable width.
 - Page headers no longer duplicate the mobile app-bar title, and the Insights
   focus card lays out its session total and action buttons cleanly on phones.
-- The server dashboard, sign-in and chat pages now share VIRA Link's
+- The server dashboard, sign-in and chat pages now share VIRA Companion's
   indigo→violet→pink palette, aurora background and glass surfaces. The server
   dashboard keeps two KPI columns on phones, and the chat composer/sidebar were
   tightened for small screens.
@@ -667,7 +677,7 @@ All notable changes to VIRA are documented here. The format follows
   controls as proper SVG icons.
 - Added a reusable VIRA logo set (SVG plus 32/64/128/192/512px PNGs, favicon,
   Android launcher icons and Flutter assets) and applied it across the server
-  and VIRA Link.
+  and VIRA Companion.
 
 ## [0.4.0] - 2026-11-21
 

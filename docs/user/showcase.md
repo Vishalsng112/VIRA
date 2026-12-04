@@ -23,7 +23,7 @@ current tree.
 
 - Docker Compose on a Linux NAS or mini-PC;
 - bundled Ollama with the e4b default model;
-- VIRA Link on family phones for consent-gated usage/focus signals;
+- VIRA Companion on family phones for consent-gated usage/focus signals;
 - household users with separate accounts and per-device grants;
 - nightly database backup and a separately stored master key.
 
@@ -43,7 +43,7 @@ actions still require a human decision.
 
 ### 3. Study and focus coach
 
-- VIRA Link on an Android phone with Usage Access;
+- VIRA Companion on an Android phone with Usage Access;
 - focus sessions and local insight ledgers;
 - the `assistant` profile and `vira.insights` tool;
 - daily/weekly summaries from aggregate data.

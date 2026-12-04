@@ -1,6 +1,6 @@
-# VIRA Link client
+# VIRA Companion
 
-VIRA Link is the Flutter device companion for a VIRA server. It enrolls a device,
+VIRA Companion is the Flutter device companion for a VIRA server. It enrolls a device,
 captures only the signals you enable, stores every event in a local outbox and
 syncs to the server when it is reachable.
 
@@ -35,13 +35,13 @@ which artifact is published.
 
 ## Get the app
 
-The client is built from the [`vira_client/`](https://github.com/Vishalsng112/VIRA/tree/main/vira_client)
+The client is built from the [`vira_companion/`](https://github.com/Vishalsng112/VIRA/tree/main/vira_companion)
 directory in this repository. Build outputs are produced by the
 [client workflow](https://github.com/Vishalsng112/VIRA/actions/workflows/build-client.yml).
 
 ## First run and Android permissions
 
-The first time a device connects, VIRA Link shows a one-time **Set up your
+The first time a device connects, VIRA Companion shows a one-time **Set up your
 device** screen:
 
 - **Notifications** — Android's standard permission prompt, requested in-app.
@@ -85,4 +85,4 @@ development; use HTTPS when the server is reachable from other machines.
   `VIRA_BIND_ADDRESS=0.0.0.0` in `.env` and restart.
 
 For developer-level details — module layout, collectors and API contract — see
-the [client README](https://github.com/Vishalsng112/VIRA/blob/main/vira_client/README.md).
+the [client README](https://github.com/Vishalsng112/VIRA/blob/main/vira_companion/README.md).

@@ -26,7 +26,7 @@ works now, not with unbuilt research.
   workflows, RAG, MCP tools, users and audit.
 - A cross-platform Docker deployment on Linux, macOS and Windows, with a
   Linux/macOS/Windows one-command installer.
-- **VIRA Link**, a Flutter device companion shipped for Android, iOS (unsigned
+- **VIRA Companion**, a Flutter device companion shipped for Android, iOS (unsigned
   artifact), web/PWA, Linux, Windows and macOS (unsigned Apple Silicon artifact).
 - Consent-gated device signals, encryption at rest, permissions, an audit log,
   a Bubblewrap sandbox and a non-root, non-privileged container.
@@ -302,7 +302,7 @@ need to be predictable.
 - [x] Decide the macOS strategy:
   - add a native Flutter macOS target; or
   - officially support the web/PWA client on macOS and document the limits.
-  Added a native Flutter macOS target (`vira_client/macos`, Apple Silicon CI build,
+  Added a native Flutter macOS target (`vira_companion/macos`, Apple Silicon CI build,
   network/keychain entitlements). Intel Macs use the documented web/PWA client.
 - [x] Polish Windows and Linux installers:
   - signed artifacts where possible;
@@ -503,7 +503,7 @@ updated when the repository changes.
   not use `privileged` and does not mount the Docker socket.
 - A Bubblewrap sandbox exists (`vira_server/execution/sandbox`) with CPU, memory, process and
   timeout limits. It is not a VM boundary.
-- VIRA Link ships for Android, iOS (unsigned), web/PWA, Linux, Windows and macOS
+- VIRA Companion ships for Android, iOS (unsigned), web/PWA, Linux, Windows and macOS
   (unsigned Apple Silicon). Intel Macs use the web/PWA client.
 - Device collectors are opt-in and consent is enforced at ingestion.
 - Sensitive config values and device event payloads are encrypted with a master

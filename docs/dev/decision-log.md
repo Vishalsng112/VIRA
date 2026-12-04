@@ -39,7 +39,7 @@ self-hosted, so requiring a cloud push provider for every install would break
 the local-first story. At the same time, an app-closed mobile device cannot keep
 a long-lived stream.
 
-**Decision:** Use a two-path delivery model. VIRA Link keeps an authenticated
+**Decision:** Use a two-path delivery model. VIRA Companion keeps an authenticated
 NDJSON notification stream open while it is connected and shows native OS
 notifications from it. For app-closed or multi-process delivery, schedules can
 use the `push` channel; device tokens are forwarded to a configurable relay that

@@ -30,6 +30,8 @@ $ErrorActionPreference = "Stop"
 $RepoOwner = if ($env:VIRA_REPO_OWNER) { $env:VIRA_REPO_OWNER } else { "Vishalsng112" }
 $RepoName = if ($env:VIRA_REPO_NAME) { $env:VIRA_REPO_NAME } else { "VIRA" }
 $RepoRef = if ($env:VIRA_REF) { $env:VIRA_REF } else { "main" }
+$ImageOwner = if ($env:VIRA_IMAGE_OWNER) { $env:VIRA_IMAGE_OWNER } else { "vishalsng112" }
+$Version = if ($env:VIRA_VERSION) { $env:VIRA_VERSION } else { "" }
 
 function Write-Step($message) { Write-Host "• $message" -ForegroundColor Cyan }
 function Write-Ok($message) { Write-Host "✓ $message" -ForegroundColor Green }
@@ -164,42 +166,31 @@ function Invoke-Compose([string[]]$composeArgs) {
 }
 
 # ---------------------------------------------------------------------------
-# Fetch VIRA
+# Fetch the release Compose file
 # ---------------------------------------------------------------------------
-$composePath = Join-Path $Dir "deploy/compose.yaml"
-$viraPath = Join-Path $Dir "vira_server"
-if ((Test-Path $composePath) -and (Test-Path $viraPath)) {
-  Write-Step "Existing VIRA checkout found at $Dir"
-  if ((Test-Path (Join-Path $Dir ".git")) -and (Have "git")) {
-    try {
-      & git -C $Dir pull --ff-only
-    } catch {
-      Write-Warn "Could not update the checkout; continuing with existing files."
-    }
-  }
-} else {
-  if ((Test-Path $Dir) -and ((Get-ChildItem $Dir -Force | Select-Object -First 1))) {
-    Fail "$Dir is not empty and does not look like a VIRA checkout. Choose another -Dir."
-  }
-  New-Item -ItemType Directory -Path $Dir -Force | Out-Null
-  if (Have "git") {
-    Write-Step "Downloading VIRA from GitHub ($RepoRef)..."
-    & git clone --depth 1 --branch $RepoRef "https://github.com/$RepoOwner/$RepoName.git" $Dir
-    if ($LASTEXITCODE -ne 0) { Fail "git clone failed." }
-  } else {
-    Write-Step "git not found; downloading a source archive..."
-    $zip = Join-Path $env:TEMP "vira-$([Guid]::NewGuid().ToString('N')).zip"
-    $extract = Join-Path $env:TEMP "vira-extract-$([Guid]::NewGuid().ToString('N'))"
-    Invoke-WebRequest -Uri "https://github.com/$RepoOwner/$RepoName/archive/refs/heads/$RepoRef.zip" -OutFile $zip
-    Expand-Archive -Path $zip -DestinationPath $extract -Force
-    $inner = Get-ChildItem $extract -Directory | Select-Object -First 1
-    if (-not $inner) { Fail "Downloaded archive was empty." }
-    Copy-Item (Join-Path $inner.FullName "*") $Dir -Recurse -Force
-    Remove-Item $zip, $extract -Recurse -Force -ErrorAction SilentlyContinue
+if (-not $Version) {
+  try {
+    $Version = (Invoke-RestMethod "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$RepoRef/VERSION").Trim()
+  } catch {
+    $Version = "latest"
   }
 }
-if (-not (Test-Path (Join-Path $Dir "deploy/compose.yaml"))) {
-  Fail "VIRA download did not contain deploy/compose.yaml."
+$Version = $Version.TrimStart("v")
+if (-not $Version) { $Version = "latest" }
+$Image = "ghcr.io/$($ImageOwner.ToLower())/vira-server:$Version"
+$RawBase = "https://raw.githubusercontent.com/$RepoOwner/$RepoName/$RepoRef/deploy"
+
+New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+Write-Step "Downloading release Compose file..."
+Invoke-WebRequest -Uri "$RawBase/compose.release.yaml" -OutFile (Join-Path $Dir "compose.yaml")
+if ($OllamaMode -eq "host") {
+  Invoke-WebRequest -Uri "$RawBase/compose.release.host-ollama.yaml" -OutFile (Join-Path $Dir "compose.host-ollama.yaml")
+}
+if ($Gpu) {
+  Invoke-WebRequest -Uri "$RawBase/compose.release.gpu.yaml" -OutFile (Join-Path $Dir "compose.gpu.yaml")
+}
+if (-not (Test-Path (Join-Path $Dir "compose.yaml"))) {
+  Fail "Could not download compose.yaml."
 }
 
 # ---------------------------------------------------------------------------
@@ -239,7 +230,8 @@ if (Test-Path $envPath) {
   $lines = @(
     "VIRA_BIND_ADDRESS=$BindAddress",
     "VIRA_PORT=$Port",
-    "VIRA_OLLAMA_MODEL=$Model"
+    "VIRA_OLLAMA_MODEL=$Model",
+    "VIRA_SERVER_IMAGE=$Image"
   )
   if ($OllamaUrl) { $lines += "VIRA_OLLAMA_URL=$OllamaUrl" }
   Set-Content -Path $envPath -Value $lines -Encoding ASCII
@@ -248,17 +240,19 @@ if (Test-Path $envPath) {
 
 $composeFiles = @()
 if ($OllamaMode -eq "bundled") {
-  $composeFiles += @("--env-file", (Join-Path $Dir ".env"), "-f", (Join-Path $Dir "deploy/compose.yaml"))
-  if ($Gpu) { $composeFiles += @("-f", (Join-Path $Dir "deploy/compose.gpu.yaml")) }
+  $composeFiles += @("--env-file", (Join-Path $Dir ".env"), "-f", (Join-Path $Dir "compose.yaml"))
+  if ($Gpu) { $composeFiles += @("-f", (Join-Path $Dir "compose.gpu.yaml")) }
 } else {
-  $composeFiles += @("--env-file", (Join-Path $Dir ".env"), "-f", (Join-Path $Dir "deploy/compose.host-ollama.yaml"))
+  $composeFiles += @("--env-file", (Join-Path $Dir ".env"), "-f", (Join-Path $Dir "compose.host-ollama.yaml"))
 }
 
 $env:VIRA_OLLAMA_MODEL = $Model
 if ($OllamaUrl) { $env:VIRA_OLLAMA_URL = $OllamaUrl }
 
-Write-Step "Building and starting VIRA Server + worker..."
-Invoke-Compose ($composeFiles + @("up", "-d", "--build"))
+Write-Step "Pulling VIRA Server $Version..."
+Invoke-Compose ($composeFiles + @("pull"))
+Write-Step "Starting VIRA Server + worker..."
+Invoke-Compose ($composeFiles + @("up", "-d"))
 
 Write-Step "Waiting for the server..."
 $healthy = $false
@@ -306,4 +300,4 @@ Write-Host ""
 Write-Host "Create the admin account, then use the Check your setup card on the dashboard."
 Write-Host "It runs a real tool call and tells you if anything needs fixing."
 Write-Host ""
-Write-Host "Install VIRA Link later on each device and use http://<server-LAN-IP>:$Port as its server URL."
+Write-Host "Install VIRA Companion later on each device and use http://<server-LAN-IP>:$Port as its server URL."

@@ -1,0 +1,83 @@
+# =============================================================================
+# VIRA Server — released image deployment
+#
+#   docker compose --env-file .env -f compose.release.host-ollama.yaml pull
+#   docker compose --env-file .env -f compose.release.host-ollama.yaml up -d
+#
+# VIRA Server: http://localhost:8000
+# Set VIRA_SERVER_IMAGE in .env to pin a release.
+# =============================================================================
+name: vira
+
+services:
+  vira:
+    image: ${VIRA_SERVER_IMAGE:-ghcr.io/vishalsng112/vira-server:latest}
+    container_name: vira-server
+    restart: unless-stopped
+    ports:
+      - "${VIRA_BIND_ADDRESS:-0.0.0.0}:${VIRA_PORT:-8000}:8000"
+    environment:
+      VIRA_API_HOST: 0.0.0.0
+      VIRA_API_PORT: 8000
+      VIRA_DATA_DIR: /data
+      VIRA_WORKSPACE_ROOT: /workspaces
+      VIRA_STORAGE_ROOT: /storage
+      VIRA_OLLAMA_URL: ${VIRA_OLLAMA_URL:-http://host.docker.internal:11434}
+      VIRA_OLLAMA_MODEL: ${VIRA_OLLAMA_MODEL:-qwen3.5:9b}
+    volumes:
+      - vira-data:/data
+      - vira-workspaces:/workspaces
+      - vira-storage:/storage
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/livez >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    # Defence in depth: no Linux capabilities, a read-only root filesystem and a
+    # small writable /tmp. Runtime state lives on the vira-data volume.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    pids_limit: 512
+
+  worker:
+    image: ${VIRA_SERVER_IMAGE:-ghcr.io/vishalsng112/vira-server:latest}
+    container_name: vira-worker
+    restart: unless-stopped
+    command: ["python", "-m", "vira_server", "worker"]
+    environment:
+      VIRA_DATA_DIR: /data
+      VIRA_WORKSPACE_ROOT: /workspaces
+      VIRA_STORAGE_ROOT: /storage
+      VIRA_OLLAMA_URL: ${VIRA_OLLAMA_URL:-http://host.docker.internal:11434}
+      VIRA_OLLAMA_MODEL: ${VIRA_OLLAMA_MODEL:-qwen3.5:9b}
+    volumes:
+      - vira-data:/data
+      - vira-workspaces:/workspaces
+      - vira-storage:/storage
+    depends_on:
+      vira:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    pids_limit: 256
+
+
+volumes:
+  vira-data:
+  vira-workspaces:
+  vira-storage:

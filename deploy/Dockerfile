@@ -9,7 +9,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     VIRA_API_PORT=8000 \
     VIRA_DATA_DIR=/data \
     VIRA_WORKSPACE_ROOT=/workspaces \
-    VIRA_STORAGE_ROOT=/storage
+    VIRA_STORAGE_ROOT=/storage \
+    VIRA_CONFIG=/data/config.yaml
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         bubblewrap \
@@ -32,6 +33,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY --chown=vira:vira vira_server ./vira_server
+COPY --chown=vira:vira config.yaml ./config.yaml
+COPY --chown=vira:vira deploy/entrypoint.sh ./entrypoint.sh
 
 RUN mkdir -p /data /workspaces /storage \
     && chown -R vira:vira /data /workspaces /storage
@@ -43,5 +46,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8000/livez >/dev/null || exit 1
 
-ENTRYPOINT ["/usr/bin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/app/entrypoint.sh"]
 CMD ["python", "-m", "vira_server", "api"]

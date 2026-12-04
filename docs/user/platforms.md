@@ -3,7 +3,7 @@
 VIRA has two pieces with different platform stories:
 
 - **VIRA Server** runs anywhere Docker runs: Linux, macOS and Windows.
-- **VIRA Link** is the native device companion. Its collectors depend on what the
+- **VIRA Companion** is the native device companion. Its collectors depend on what the
   operating system exposes; it reports `permission_denied`, `degraded` or
   `unavailable` instead of inventing data.
 
@@ -19,11 +19,11 @@ The [client roadmap](../dev/roadmap/client.md) tracks deeper collector work.
 | NAS / homelab | Yes | Docker Compose on the NAS |
 
 Host sensing inside the server container is limited by Docker. App usage, focus,
-battery and health signals come from VIRA Link on the endpoint, not from the
+battery and health signals come from VIRA Companion on the endpoint, not from the
 server container. See
 [what host sensing looks like inside Docker](security.md#what-host-sensing-looks-like-inside-docker).
 
-## VIRA Link artifacts
+## VIRA Companion artifacts
 
 | Platform | Artifact | Signing | Notes |
 |---|---|---|---|
@@ -31,7 +31,7 @@ server container. See
 | iOS | `*-ios-unsigned.zip` | Unsigned | Sign in Xcode with your Apple credentials |
 | Web / PWA | `*-web.zip` | HTTPS | Best on macOS and any modern browser |
 | Linux x86_64 | `*-linux-x86_64.AppImage` | — | `chmod +x`, then run |
-| Windows x64 | `*-windows-x64.zip` | — | Unzip and run `vira_link.exe` |
+| Windows x64 | `*-windows-x64.zip` | — | Unzip and run `vira_companion.exe` |
 | macOS | `*-macos-arm64.zip` | Unsigned | Apple Silicon; right-click → Open the first time |
 
 Release artifacts are produced by
@@ -60,7 +60,7 @@ shasum -a 256 -c checksums.txt    # macOS
 
 ## macOS support decision
 
-VIRA Link now has a **native macOS target** built by the release workflow on
+VIRA Companion now has a **native macOS target** built by the release workflow on
 `macos-latest` (Apple Silicon). It supports signing in, enrollment, sync, chat,
 insights, desktop active-window capture and the same permission diagnostics as the
 other desktop builds.
@@ -72,17 +72,17 @@ Known limits:
 - **Intel Macs** should use the web/PWA client. An Intel desktop artifact is not
   part of the release matrix yet.
 - macOS app-sandbox entitlements are limited to network client/server and the
-  app's keychain group. VIRA Link does not request screen recording or
+  app's keychain group. VIRA Companion does not request screen recording or
   accessibility permissions; those signals are unavailable and report honestly.
 - The server itself still runs on macOS through Docker; native Ollama on the host
   is recommended for Metal acceleration.
 
 ## Permissions and notifications
 
-- After the first successful connection, VIRA Link shows a one-time **Set up
+- After the first successful connection, VIRA Companion shows a one-time **Set up
   your device** screen with two optional permissions.
 - **Notifications** use Android's standard runtime prompt, requested in-app.
-  VIRA Link schedules a local reminder five minutes before an agent's
+  VIRA Companion schedules a local reminder five minutes before an agent's
   `next_run_at`. Android, iOS, macOS and Windows hand the schedule to the OS, so
   it survives the app closing. Linux and web use a foreground timer while VIRA
   Link is running; the client reports that limitation instead of pretending the
@@ -97,7 +97,7 @@ Known limits:
 - Linux active-window capture is unavailable under GNOME Wayland because the
   compositor does not expose foreground windows. It remains available on
   supported X11/Wayland compositors and can be enabled manually.
-- If VIRA Link was installed outside the Play Store and the Usage Access switch
+- If VIRA Companion was installed outside the Play Store and the Usage Access switch
   is greyed out, Android is applying its sideloading restriction. Open
   **App info → ⋮ → Allow restricted settings** once, then retry. Play Store
   installs do not show this block.
@@ -134,9 +134,9 @@ Crash and error diagnostics are **off by default**. When enabled:
 | Android | Uninstall the app from the launcher or system settings |
 | iOS | Remove the app; delete the Keychain item if you used a shared keychain |
 | Web | Clear site data for the VIRA server origin |
-| Linux | Delete the AppImage; remove `~/.local/share/com.vira.link` if present |
-| Windows | Delete the unzipped folder and `%APPDATA%\com.vira.link` |
-| macOS | Move `vira_link.app` to the Trash; delete the app container if prompted |
+| Linux | Delete the AppImage; remove `~/.local/share/com.vira.companion` if present |
+| Windows | Delete the unzipped folder and `%APPDATA%\com.vira.companion` |
+| macOS | Move `vira_companion.app` to the Trash; delete the app container if prompted |
 
-Revoke the device first in **VIRA Link → Settings → Device lifecycle → Sign out and
+Revoke the device first in **VIRA Companion → Settings → Device lifecycle → Sign out and
 unlink**, or from the server dashboard, so the credential cannot be reused.

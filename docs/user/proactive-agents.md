@@ -13,7 +13,7 @@ Any registered agent can be scheduled through the same API.
 
 - **Dashboard → Inbox**: unread results, schedule create/edit/pause/delete,
   run-now and run history.
-- **VIRA Link**: notifications and schedule management.
+- **VIRA Companion**: notifications and schedule management.
 - **API**:
   - `GET /api/v1/notifications`
   - `GET /api/v1/agent-schedules`

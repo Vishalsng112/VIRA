@@ -1,7 +1,7 @@
 # Running VIRA with Docker
 
 This is the supported cross-platform way to run **VIRA Server**. The server runs
-as a Linux container on Linux, macOS or Windows. The **VIRA Link** client remains
+as a Linux container on Linux, macOS or Windows. The **VIRA Companion** client remains
 a native app so it can reach the device sensors.
 
 ## First: Server vs client
@@ -10,13 +10,16 @@ a native app so it can reach the device sensors.
 |---|---|---|
 | **VIRA Server** | API, web dashboard, chat workspace, agents, tools, memory, database, scheduler, admin | Docker container (Linux) |
 | **Ollama** | Local model HTTP service | Docker container or native host service |
-| **VIRA Link** | Device companion: collectors, offline ledgers, sync, command polling | Native app on each phone/desktop, or its web build |
+| **VIRA Companion** | Device companion: collectors, offline ledgers, sync, command polling | Native app on each phone/desktop, or its web build |
 | **Web console** | Browser UI served by VIRA Server (`/app/overview`, `/app/chat`) | Browser; no separate install |
 
-The browser UI is part of the server. VIRA Link is the client that produces
-device telemetry. You do **not** need VIRA Link to use the dashboard or chat.
+The browser UI is part of the server. VIRA Companion is the client that produces
+device telemetry. You do **not** need VIRA Companion to use the dashboard or chat.
 
 ## Recommended installation: Compose + bundled Ollama
+
+This path uses the published server image. It does not clone or build the
+source.
 
 ### Requirements
 
@@ -25,17 +28,18 @@ device telemetry. You do **not** need VIRA Link to use the dashboard or chat.
 - About 6–10 GB free disk for models and images
 - 8 GB RAM minimum; 16 GB+ recommended for larger local models
 
-### 1. Get the code
+### 1. Download the release Compose file
 
 ```bash
-git clone https://github.com/Vishalsng112/VIRA.git
-cd VIRA
-cp .env.example .env
+mkdir -p ~/vira && cd ~/vira
+curl -fsSL https://raw.githubusercontent.com/Vishalsng112/VIRA/main/deploy/compose.release.yaml -o compose.yaml
+curl -fsSL https://raw.githubusercontent.com/Vishalsng112/VIRA/main/.env.example -o .env
 ```
 
-Edit `.env` if needed:
+Set the image tag and local options in `.env`:
 
 ```dotenv
+VIRA_SERVER_IMAGE=ghcr.io/vishalsng112/vira-server:0.8.0-alpha.1
 VIRA_BIND_ADDRESS=0.0.0.0
 VIRA_PORT=8000
 VIRA_OLLAMA_MODEL=qwen3.5:9b
@@ -43,34 +47,31 @@ VIRA_OLLAMA_MODEL=qwen3.5:9b
 
 - `VIRA_BIND_ADDRESS=127.0.0.1` exposes the server only on this machine.
 - `VIRA_BIND_ADDRESS=0.0.0.0` allows other devices on your LAN to connect.
-- `VIRA_OLLAMA_MODEL` must match an Ollama model you pull. The repository
-  default is `qwen3.5:9b`. If that model is not available from your Ollama
-  registry, use any capable model, for example `llama3.2:3b`, in both
-  `VIRA_OLLAMA_MODEL` and `ollama pull`.
+- `VIRA_OLLAMA_MODEL` must match the model you pull.
 
-### 2. Start the server and Ollama
+### 2. Start the image
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml up -d --build
-# convenience wrapper: ./deploy/docker_run.sh
+docker compose --env-file .env -f compose.yaml pull
+docker compose --env-file .env -f compose.yaml up -d
 ```
 
 This starts:
 
 - `vira-server` — API + web console on port `8000`
 - `vira-worker` — durable jobs, retention, rollups, backups
-- `vira-ollama` — Ollama on an internal Docker network (not exposed to the host)
+- `vira-ollama` — Ollama on an internal Docker network
 
 ### 3. Pull the model
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml --profile setup run --rm model-pull
+docker compose --env-file .env -f compose.yaml --profile setup run --rm model-pull
 ```
 
-Or pull a different model manually after editing `VIRA_OLLAMA_MODEL`:
+Or pull a different model manually:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml exec ollama ollama pull qwen3.5:9b
+docker compose --env-file .env -f compose.yaml exec ollama ollama pull qwen3.5:9b
 ```
 
 ### 4. Open VIRA
@@ -79,23 +80,21 @@ docker compose --env-file .env -f deploy/compose.yaml exec ollama ollama pull qw
 http://localhost:8000
 ```
 
-The first visit creates the administrator account. Then:
+The first visit creates the administrator account.
 
-- use `/app/overview` for the control center
-- use `/app/chat` for the chat workspace
-- open the server URL from another device using the host's LAN address, for example
-  `http://192.168.1.20:8000`
+- `/app/overview` — control center
+- `/app/chat` — chat workspace
+- `http://<server-LAN-IP>:8000` — server URL for VIRA Companion on other devices
 
-### 5. Connect VIRA Link
+### 5. Connect VIRA Companion
 
-Install/open VIRA Link and enter:
+Install/open VIRA Companion and enter:
 
 ```text
 Server URL: http://<server-LAN-IP>:8000
 ```
 
-Do not use `http://localhost:8000` inside a phone or another computer; that
-points at the client device itself.
+Do not use `localhost` on a phone or another computer.
 
 ## Ollama connectivity modes
 
@@ -108,14 +107,15 @@ Ollama is just an HTTP service. VIRA Server reads its endpoint from
 | Native Ollama on the host | `http://host.docker.internal:11434` | macOS Metal, existing installs, fastest host GPU |
 | Remote GPU server | `https://ollama.example.internal` | Teams, shared GPU machine |
 
-The default `deploy/compose.yaml` uses the bundled container.
+The default `compose.yaml` uses the bundled container.
 
 ### Native Ollama on macOS / Windows
 
-Use the host-ollama Compose file:
+Download the host-ollama Compose file:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.host-ollama.yaml up -d --build
+curl -fsSL https://raw.githubusercontent.com/Vishalsng112/VIRA/main/deploy/compose.release.host-ollama.yaml -o compose.host-ollama.yaml
+docker compose --env-file .env -f compose.host-ollama.yaml up -d
 ```
 
 It adds `host.docker.internal` automatically. Make sure the native Ollama service
@@ -137,7 +137,7 @@ Only expose `11434` on trusted networks. Do not publish it to the internet.
 
 ```bash
 OLLAMA_HOST=0.0.0.0:11434 ollama serve
-docker compose --env-file .env -f deploy/compose.host-ollama.yaml up -d --build
+docker compose --env-file .env -f compose.host-ollama.yaml up -d
 ```
 
 Alternative for a local-only setup: `network_mode: host` on Linux, but that
@@ -154,10 +154,11 @@ not expose an unauthenticated model server to the public internet.
 
 ### NVIDIA GPU with bundled Ollama
 
-Install the NVIDIA Container Toolkit, then:
+Install the NVIDIA Container Toolkit, then download the GPU override and start:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml -f deploy/compose.gpu.yaml up -d --build
+curl -fsSL https://raw.githubusercontent.com/Vishalsng112/VIRA/main/deploy/compose.release.gpu.yaml -o compose.gpu.yaml
+docker compose --env-file .env -f compose.yaml -f compose.gpu.yaml up -d
 ```
 
 For Apple Silicon, prefer native Ollama: Docker Desktop runs Linux containers in
@@ -177,6 +178,7 @@ vira_ollama-models    -> /root/.ollama (model weights)
 VIRA Server's important files:
 
 ```text
+/data/config.yaml           runtime configuration
 /data/vira-server.sqlite3   SQLite database
 /storage/                   uploaded objects
 /workspaces/                durable user workspaces
@@ -197,12 +199,12 @@ Also run the in-app backup job/settings if you use PostgreSQL or S3.
 ### Restore
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml down
+docker compose --env-file .env -f compose.yaml down
 docker run --rm \
   -v vira_vira-data:/data \
   -v "$PWD/backups":/backup \
   alpine sh -c 'cd /data && tar xzf /backup/vira-data-YYYYMMDD-HHMMSS.tgz'
-docker compose --env-file .env -f deploy/compose.yaml up -d
+docker compose --env-file .env -f compose.yaml up -d
 ```
 
 Back up all three data volumes together so the database, workspaces and stored
@@ -211,40 +213,42 @@ objects stay consistent.
 ### Reset everything (destructive)
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml down -v
+docker compose --env-file .env -f compose.yaml down -v
 ```
 
 This deletes the VIRA database, workspaces, objects and Ollama models.
 
 ## Upgrade
 
+Set `VIRA_SERVER_IMAGE` in `.env` to the new release tag, then:
+
 ```bash
-git pull
-docker compose --env-file .env -f deploy/compose.yaml up -d --build
+docker compose --env-file .env -f compose.yaml pull
+docker compose --env-file .env -f compose.yaml up -d
 ```
 
 Database migrations run automatically on server startup. Back up first. Check:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml ps
-docker compose --env-file .env -f deploy/compose.yaml logs --tail=100 vira
+docker compose --env-file .env -f compose.yaml ps
+docker compose --env-file .env -f compose.yaml logs --tail=100 vira
 ```
 
 ## Configuration
 
-The server reads `config.yaml` from the repository, mounted at
-`/app/config.yaml`. You can edit it on the host, or through the dashboard
-configuration page, then restart:
+The image includes a default configuration. On first boot it is copied to
+`/data/config.yaml` on the data volume. Edit it on the host or through the
+dashboard, then restart:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml restart vira worker
+docker compose --env-file .env -f compose.yaml restart vira worker
 ```
 
 If dashboard saves fail on Linux, the container user cannot write the host file.
 Set `VIRA_UID` and `VIRA_GID` in `.env` to your host UID/GID and rebuild:
 
 ```bash
-VIRA_UID=$(id -u) VIRA_GID=$(id -g) docker compose --env-file .env -f deploy/compose.yaml up -d --build
+VIRA_UID=$(id -u) VIRA_GID=$(id -g) docker compose --env-file .env -f compose.yaml up -d
 ```
 
 Environment overrides:
@@ -287,14 +291,14 @@ root filesystem.
 
 Docker limits host sensing. The server container sees its own CPU, memory,
 process, filesystem and network view, not the full host. App usage, focus,
-battery and health signals come from **VIRA Link** on phones and desktops. See
+battery and health signals come from **VIRA Companion** on phones and desktops. See
 the [security overview](../security.md#what-host-sensing-looks-like-inside-docker)
 for the exact boundaries.
 
 Verify the flags Compose will apply:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml config | grep -E 'privileged|cap_drop|read_only|no-new-privileges|docker.sock'
+docker compose --env-file .env -f compose.yaml config | grep -E 'privileged|cap_drop|read_only|no-new-privileges|docker.sock'
 ```
 
 ## Developer workflow
@@ -343,7 +347,7 @@ Python environment; see [Plugin SDK](../../dev/plugin-sdk.md).
 ### The server restarts immediately
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml logs --tail=120 vira
+docker compose --env-file .env -f compose.yaml logs --tail=120 vira
 ```
 
 Common causes: config parse error, database permission, or a missing Python
@@ -360,13 +364,13 @@ payload; unauthenticated callers receive only `status` and `service`.
 Check the endpoint from inside the VIRA container:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml exec vira python -c "import urllib.request,os; print(urllib.request.urlopen(os.environ['VIRA_OLLAMA_URL']+'/api/tags').status)"
+docker compose --env-file .env -f compose.yaml exec vira python -c "import urllib.request,os; print(urllib.request.urlopen(os.environ['VIRA_OLLAMA_URL']+'/api/tags').status)"
 ```
 
 Check the bundled service:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml exec ollama ollama list
+docker compose --env-file .env -f compose.yaml exec ollama ollama list
 ```
 
 If using native Ollama, make sure it is listening on `0.0.0.0:11434` and the
@@ -375,7 +379,7 @@ host-ollama compose file is in use.
 ### Model not found
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml exec ollama ollama pull qwen3.5:9b
+docker compose --env-file .env -f compose.yaml exec ollama ollama pull qwen3.5:9b
 ```
 
 Then set `VIRA_OLLAMA_MODEL` to the same name and restart `vira worker`.
@@ -386,9 +390,9 @@ Then set `VIRA_OLLAMA_MODEL` to the same name and restart `vira worker`.
 VIRA_PORT=8080
 ```
 
-Then `docker compose --env-file .env -f deploy/compose.yaml up -d`.
+Then `docker compose --env-file .env -f compose.yaml up -d`.
 
-### VIRA Link cannot connect
+### VIRA Companion cannot connect
 
 Use the server machine's LAN IP, not `localhost`, and ensure the host firewall
 allows port `8000`. If using Docker Desktop on macOS/Windows, the server container
@@ -397,35 +401,35 @@ is reachable through the published host port.
 ### Apple Silicon feels slow
 
 Docker runs a Linux VM. Use native Ollama on the host with
-`deploy/compose.host-ollama.yaml` so Ollama can use Metal.
+`compose.host-ollama.yaml` so Ollama can use Metal.
 
 ## Operator cheat sheet
 
 ```bash
 # start
-docker compose --env-file .env -f deploy/compose.yaml up -d --build
+docker compose --env-file .env -f compose.yaml up -d
 
 # pull model
-docker compose --env-file .env -f deploy/compose.yaml --profile setup run --rm model-pull
+docker compose --env-file .env -f compose.yaml --profile setup run --rm model-pull
 
 # status / logs
-docker compose --env-file .env -f deploy/compose.yaml ps
-docker compose --env-file .env -f deploy/compose.yaml logs -f vira worker ollama
+docker compose --env-file .env -f compose.yaml ps
+docker compose --env-file .env -f compose.yaml logs -f vira worker ollama
 
 # restart after config edit
-docker compose --env-file .env -f deploy/compose.yaml restart vira worker
+docker compose --env-file .env -f compose.yaml restart vira worker
 
 # stop
-docker compose --env-file .env -f deploy/compose.yaml down
+docker compose --env-file .env -f compose.yaml down
 
 # stop and delete all data/models
-docker compose --env-file .env -f deploy/compose.yaml down -v
+docker compose --env-file .env -f compose.yaml down -v
 
 # native Ollama on macOS/Linux
-docker compose --env-file .env -f deploy/compose.host-ollama.yaml up -d --build
+docker compose --env-file .env -f compose.host-ollama.yaml up -d
 
 # NVIDIA GPU
-docker compose --env-file .env -f deploy/compose.yaml -f deploy/compose.gpu.yaml up -d --build
+docker compose --env-file .env -f compose.yaml -f compose.gpu.yaml up -d
 
 # development
 docker compose --env-file .env -f deploy/compose.yaml -f deploy/compose.dev.yaml up -d --build
@@ -437,4 +441,4 @@ docker compose --env-file .env -f deploy/compose.yaml -f deploy/compose.dev.yaml
 - [Deployment roadmap](../../dev/roadmap/vira_server.md)
 - [Plugin SDK](../../dev/plugin-sdk.md)
 - [Server design](../../dev/designs/server/README.md)
-- [Client README](https://github.com/Vishalsng112/VIRA/blob/main/vira_client/README.md)
+- [Client README](https://github.com/Vishalsng112/VIRA/blob/main/vira_companion/README.md)

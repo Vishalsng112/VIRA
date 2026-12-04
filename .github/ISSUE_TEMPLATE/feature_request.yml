@@ -27,7 +27,7 @@ body:
       options:
         - Server / API
         - Chat / agents / tools
-        - Device companion (VIRA Link)
+        - Device companion (VIRA Companion)
         - Install / packaging
         - Docs / developer experience
         - Security / privacy

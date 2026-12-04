@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/Vishalsng112/VIRA/main/scripts/install.sh | bash
 #
 # It detects the OS, architecture, memory, disk and GPU, checks Docker/Ollama,
-# downloads VIRA, chooses a model, starts the server + worker and pulls the model.
+# pulls the release image, starts the server + worker and pulls the model.
 #
 # Review first if you prefer:
 #   curl -fsSL .../scripts/install.sh -o vira-install.sh
@@ -17,9 +17,9 @@ set -euo pipefail
 REPO_OWNER="${VIRA_REPO_OWNER:-Vishalsng112}"
 REPO_NAME="${VIRA_REPO_NAME:-VIRA}"
 REPO_REF="${VIRA_REF:-main}"
-REPO_URL="${VIRA_REPO_URL:-https://github.com/${REPO_OWNER}/${REPO_NAME}.git}"
-ARCHIVE_URL="${VIRA_ARCHIVE_URL:-https://github.com/${REPO_OWNER}/${REPO_NAME}/archive/refs/heads/${REPO_REF}.tar.gz}"
+IMAGE_OWNER="${VIRA_IMAGE_OWNER:-vishalsng112}"
 INSTALL_DIR="${VIRA_DIR:-$HOME/vira}"
+VERSION="${VIRA_VERSION:-}"
 PORT="${VIRA_PORT:-8000}"
 BIND_ADDRESS="${VIRA_BIND_ADDRESS:-0.0.0.0}"
 MODE="${VIRA_OLLAMA_MODE:-auto}"
@@ -296,31 +296,31 @@ ok "Docker $(docker --version 2>/dev/null | sed 's/^Docker version //;s/,.*//') 
 compose() { "${DOCKER[@]}" compose "$@"; }
 
 # ---------------------------------------------------------------------------
-# Fetch VIRA
+# Fetch the release Compose file
 # ---------------------------------------------------------------------------
-fetch_vira() {
-  if [ -f "$INSTALL_DIR/deploy/compose.yaml" ] && [ -d "$INSTALL_DIR/vira_server" ]; then
-    info "Existing VIRA checkout found at $INSTALL_DIR"
-    if [ -d "$INSTALL_DIR/.git" ] && have git; then
-      info "Updating existing checkout..."
-      git -C "$INSTALL_DIR" pull --ff-only || warn "Could not update; continuing with existing files."
-    fi
-    return 0
-  fi
-  if [ -e "$INSTALL_DIR" ] && [ "$(ls -A "$INSTALL_DIR" 2>/dev/null | head -n1)" ]; then
-    die "$INSTALL_DIR is not empty and does not look like a VIRA checkout. Choose another --dir."
-  fi
+if [ -z "$VERSION" ]; then
+  VERSION="$(curl -fsSL "https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_REF}/VERSION" 2>/dev/null | head -n1 || true)"
+fi
+VERSION="${VERSION#v}"
+if [ -z "$VERSION" ]; then
+  VERSION="latest"
+fi
+IMAGE="ghcr.io/$(printf '%s' "$IMAGE_OWNER" | tr '[:upper:]' '[:lower:]')/vira-server:${VERSION}"
+RAW_BASE="https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_REF}/deploy"
+
+fetch_compose() {
   mkdir -p "$INSTALL_DIR"
-  if have git; then
-    info "Downloading VIRA from GitHub ($REPO_REF)..."
-    git clone --depth 1 --branch "$REPO_REF" "$REPO_URL" "$INSTALL_DIR"
-  else
-    info "git not found; downloading a release archive..."
-    curl -fsSL "$ARCHIVE_URL" | tar -xz --strip-components=1 -C "$INSTALL_DIR"
+  info "Downloading release Compose file..."
+  curl -fsSL "$RAW_BASE/compose.release.yaml" -o "$INSTALL_DIR/compose.yaml"
+  if [ "$MODE" = "host" ]; then
+    curl -fsSL "$RAW_BASE/compose.release.host-ollama.yaml" -o "$INSTALL_DIR/compose.host-ollama.yaml"
+  fi
+  if [ "$GPU_OVERRIDE" = "1" ]; then
+    curl -fsSL "$RAW_BASE/compose.release.gpu.yaml" -o "$INSTALL_DIR/compose.gpu.yaml"
   fi
 }
-fetch_vira
-[ -f "$INSTALL_DIR/deploy/compose.yaml" ] || die "VIRA download did not contain deploy/compose.yaml."
+fetch_compose
+[ -f "$INSTALL_DIR/compose.yaml" ] || die "Could not download compose.yaml."
 
 # ---------------------------------------------------------------------------
 # Native Ollama (host mode)
@@ -384,6 +384,7 @@ else
 VIRA_BIND_ADDRESS=${BIND_ADDRESS}
 VIRA_PORT=${PORT}
 VIRA_OLLAMA_MODEL=${MODEL}
+VIRA_SERVER_IMAGE=${IMAGE}
 EOF
   if [ -n "$OLLAMA_URL" ]; then
     printf 'VIRA_OLLAMA_URL=%s\n' "$OLLAMA_URL" >> .env
@@ -393,20 +394,22 @@ fi
 
 COMPOSE_FILES=()
 if [ "$MODE" = "bundled" ]; then
-  COMPOSE_FILES=(--env-file "$INSTALL_DIR/.env" -f "$INSTALL_DIR/deploy/compose.yaml")
+  COMPOSE_FILES=(--env-file "$INSTALL_DIR/.env" -f "$INSTALL_DIR/compose.yaml")
   if [ "$GPU_OVERRIDE" = "1" ]; then
-    COMPOSE_FILES+=(-f "$INSTALL_DIR/deploy/compose.gpu.yaml")
+    COMPOSE_FILES+=(-f "$INSTALL_DIR/compose.gpu.yaml")
     ok "NVIDIA GPU detected; enabling bundled Ollama GPU override"
   fi
 else
-  COMPOSE_FILES=(--env-file "$INSTALL_DIR/.env" -f "$INSTALL_DIR/deploy/compose.host-ollama.yaml")
+  COMPOSE_FILES=(--env-file "$INSTALL_DIR/.env" -f "$INSTALL_DIR/compose.host-ollama.yaml")
 fi
 
 export VIRA_OLLAMA_MODEL="$MODEL"
 if [ -n "$OLLAMA_URL" ]; then export VIRA_OLLAMA_URL="$OLLAMA_URL"; fi
 
-info "Building and starting VIRA Server + worker..."
-compose "${COMPOSE_FILES[@]}" up -d --build
+info "Pulling VIRA Server ${VERSION}..."
+compose "${COMPOSE_FILES[@]}" pull
+info "Starting VIRA Server + worker..."
+compose "${COMPOSE_FILES[@]}" up -d
 
 info "Waiting for the server..."
 for _ in $(seq 1 90); do
@@ -444,7 +447,7 @@ say ""
 say "Create the admin account, then use the ${B}Check your setup${RESET} card on the"
 say "dashboard. It runs a real tool call and tells you if anything needs fixing."
 say ""
-say "Install VIRA Link later on each device and use http://<server-LAN-IP>:${PORT}"
+say "Install VIRA Companion later on each device and use http://<server-LAN-IP>:${PORT}"
 say "as its server URL."
 if [ "$OS_FAMILY" = "linux" ] && [ "$(id -u)" -ne 0 ] && ! docker info >/dev/null 2>&1; then
   say ""

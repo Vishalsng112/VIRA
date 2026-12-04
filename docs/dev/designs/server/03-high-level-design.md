@@ -7,7 +7,7 @@ Status: proposed
 ```mermaid
 flowchart LR
     U[User browser] -->|HTTPS| API[VIRA API container]
-    D[VIRA Link device] -->|HTTPS events and commands| API
+    D[VIRA Companion device] -->|HTTPS events and commands| API
     C[CLI operator] -->|same image, command mode| API
     P[External plugin] -->|SDK or MCP| API
     L[LLM provider] <-->|chat and embeddings| API

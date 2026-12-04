@@ -2,8 +2,8 @@
 
 These installers are the fastest path for a new user. They detect the operating
 system, architecture, memory, free disk and GPU, install/check Docker, choose a
-sensible Ollama model, download VIRA, start the server and worker, and pull the
-model.
+sensible Ollama model, pull the release image, start the server and worker, and
+pull the model.
 
 ## Linux and macOS
 
@@ -18,8 +18,8 @@ What it does:
 3. Installs Docker Engine automatically on Linux if needed.
 4. Uses Docker Desktop on macOS if present; otherwise explains the requirement.
 5. Chooses a model based on available RAM.
-6. Downloads VIRA to `~/vira` (or updates an existing checkout).
-7. Starts VIRA Server, the worker and Ollama.
+6. Writes the release Compose file to `~/vira`.
+7. Pulls the server image and starts the server, worker and Ollama.
 8. Pulls the model and opens the dashboard (or prints the URL on a headless host).
 
 Default Ollama mode:
@@ -38,8 +38,8 @@ What it does:
 1. Detects Windows, CPU architecture, RAM, free disk and NVIDIA GPU.
 2. Checks Docker Desktop; tries to install it with `winget` if missing.
 3. Chooses a model based on available RAM.
-4. Downloads VIRA to `%USERPROFILE%\VIRA`.
-5. Starts VIRA Server, the worker and bundled Ollama.
+4. Writes the release Compose file to `%USERPROFILE%\VIRA`.
+5. Pulls the server image and starts the worker and bundled Ollama.
 6. Pulls the model and opens the dashboard.
 
 Docker Desktop may require WSL2 and a reboot on first install. If the installer
@@ -136,29 +136,29 @@ Then use:
 
 - `/app/overview` — control center
 - `/chat` — chat workspace
-- `http://<server-LAN-IP>:8000` — server URL for VIRA Link on other devices
+- `http://<server-LAN-IP>:8000` — server URL for VIRA Companion on other devices
 
-**VIRA Server** is the Dockerized runtime. **VIRA Link** is the native device
+**VIRA Server** is the Dockerized runtime. **VIRA Companion** is the native device
 companion that collects usage, focus, battery and health data. You do not need
-VIRA Link to use the dashboard or chat.
+VIRA Companion to use the dashboard or chat.
 
 ## Change the model later
 
 ```bash
 cd ~/vira
 # edit VIRA_OLLAMA_MODEL in .env, then
-docker compose --env-file .env -f deploy/compose.yaml up -d
-docker compose --env-file .env -f deploy/compose.yaml exec ollama ollama pull llama3.1:8b
+docker compose --env-file .env -f compose.yaml up -d
+docker compose --env-file .env -f compose.yaml exec ollama ollama pull llama3.1:8b
 ```
 
 ## Stop / restart / logs
 
 ```bash
 cd ~/vira
-docker compose --env-file .env -f deploy/compose.yaml ps
-docker compose --env-file .env -f deploy/compose.yaml logs -f vira worker
-docker compose --env-file .env -f deploy/compose.yaml restart vira worker
-docker compose --env-file .env -f deploy/compose.yaml down
+docker compose --env-file .env -f compose.yaml ps
+docker compose --env-file .env -f compose.yaml logs -f vira worker
+docker compose --env-file .env -f compose.yaml restart vira worker
+docker compose --env-file .env -f compose.yaml down
 ```
 
 ## Uninstall
@@ -167,13 +167,13 @@ Stop the containers:
 
 ```bash
 cd ~/vira
-docker compose --env-file .env -f deploy/compose.yaml down
+docker compose --env-file .env -f compose.yaml down
 ```
 
 Remove everything, including the database, master key and models:
 
 ```bash
-docker compose --env-file .env -f deploy/compose.yaml down -v
+docker compose --env-file .env -f compose.yaml down -v
 rm -rf ~/vira
 ```
 
@@ -181,7 +181,7 @@ Windows:
 
 ```powershell
 cd $env:USERPROFILE\VIRA
-docker compose --env-file .env -f deploy/compose.yaml down -v
+docker compose --env-file .env -f compose.yaml down -v
 Remove-Item $env:USERPROFILE\VIRA -Recurse -Force
 ```
 

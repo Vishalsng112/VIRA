@@ -99,7 +99,7 @@
       <rect width="320" height="300" rx="18" class="card" filter="url(#softShadow)"/>
       <rect x="18" y="18" width="34" height="34" rx="10" fill="#EAF3FF"/>
       <text x="35" y="41" text-anchor="middle" class="tag" fill="#0071E3">L</text>
-      <text x="66" y="34" class="card-title">VIRA Link</text>
+      <text x="66" y="34" class="card-title">VIRA Companion</text>
       <text x="66" y="52" class="mono">Flutter companion</text>
       <rect x="244" y="18" width="58" height="22" rx="11" class="pill"/>
       <text x="254" y="33" class="pill-text">1 client</text>
@@ -231,7 +231,7 @@
       <text x="18" y="28" class="card-title-sm">Update channels</text>
       <text x="18" y="52" class="body">stable · beta · dev</text>
       <text x="18" y="74" class="body">Semver checks · minimum version gates</text>
-      <text x="18" y="96" class="body">Server and VIRA Link releases</text>
+      <text x="18" y="96" class="body">Server and VIRA Companion releases</text>
     </g>
 
     <g transform="translate(1424 1340)">

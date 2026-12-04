@@ -20,7 +20,7 @@ For the full dataclass, priority levels and publishing examples, see
 | `workflow.*` | `workflow.started`, `workflow.completed`, `workflow.failed` | WorkflowEngine |
 | `memory.*` | `memory.stored`, `memory.retrieved` | MemoryManager |
 | `tool.*` | `tool.invoked`, `tool.result` | ToolExecutor |
-| `device.*` | `device.enrolled`, `device.focus.session` | Device service / VIRA Link |
+| `device.*` | `device.enrolled`, `device.focus.session` | Device service / VIRA Companion |
 
 ## Priority levels
 

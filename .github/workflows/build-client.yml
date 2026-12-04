@@ -1,29 +1,26 @@
-name: Build VIRA Link (all platforms)
+name: Build VIRA Companion (all platforms)
 
 on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to build; defaults to the root VERSION file"
+        required: false
+        default: ""
+        type: string
   workflow_dispatch:
     inputs:
       version:
-        description: "Client version (example: 1.0.0)"
-        required: true
-        default: "1.0.0"
+        description: "Optional version override; defaults to the root VERSION file"
+        required: false
+        default: ""
         type: string
-      create_release:
-        description: "Publish a GitHub Release with every client build"
-        required: true
-        default: false
-        type: boolean
-      prerelease:
-        description: "Mark the release as a pre-release"
-        required: true
-        default: true
-        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: vira-link-build-${{ github.ref }}
+  group: vira-companion-build-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -36,19 +33,18 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
       base: ${{ steps.ver.outputs.base }}
-      tag: ${{ steps.ver.outputs.tag }}
     steps:
       - name: Work out version
         id: ver
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${INPUT_VERSION#v}"
-          BASE="vira-link-${VERSION}"
+          VERSION="${INPUT_VERSION:-$(cat VERSION)}"
+          VERSION="${VERSION#v}"
+          BASE="vira-companion-${VERSION}"
           {
             echo "version=$VERSION"
             echo "base=$BASE"
-            echo "tag=vira-link-v${VERSION}"
           } >> "$GITHUB_OUTPUT"
 
   verify:
@@ -65,21 +61,16 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      - name: Validate client release metadata
-        env:
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: python3 scripts/release_tools.py check "$TAG" --product client
-
       - name: Install dependencies
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter pub get
 
       - name: Analyze
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter analyze
 
       - name: Test
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter test
 
   android:
@@ -102,11 +93,11 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter pub get
 
       - name: Configure optional Android release signing
-        working-directory: vira_client
+        working-directory: vira_companion
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -126,11 +117,11 @@ jobs:
           EOF
 
       - name: Build release APK
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter build apk --release
 
       - name: Stage artifact
-        working-directory: vira_client
+        working-directory: vira_companion
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp build/app/outputs/flutter-apk/app-release.apk \
@@ -159,15 +150,15 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter pub get
 
       - name: Build iOS app without code signing
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter build ios --release --no-codesign
 
       - name: Stage artifact
-        working-directory: vira_client
+        working-directory: vira_companion
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           ditto -c -k --sequesterRsrc --keepParent \
@@ -197,15 +188,15 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter pub get
 
       - name: Build web release
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter build web --release --no-wasm-dry-run
 
       - name: Stage artifact
-        working-directory: vira_client/build/web
+        working-directory: vira_companion/build/web
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           zip -qr "$GITHUB_WORKSPACE/dist/${{ needs.meta.outputs.base }}-web.zip" .
@@ -240,11 +231,11 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter pub get
 
       - name: Download appimagetool
-        working-directory: vira_client
+        working-directory: vira_companion
         run: |
           mkdir -p build/tools
           wget -q -O build/tools/appimagetool \
@@ -252,14 +243,14 @@ jobs:
           chmod +x build/tools/appimagetool
 
       - name: Build AppImage
-        working-directory: vira_client
+        working-directory: vira_companion
         env:
-          APPIMAGETOOL: ${{ github.workspace }}/vira_client/build/tools/appimagetool
+          APPIMAGETOOL: ${{ github.workspace }}/vira_companion/build/tools/appimagetool
           APPIMAGETOOL_FLAGS: --appimage-extract-and-run
         run: ./packaging/build_appimage.sh
 
       - name: Stage artifact
-        working-directory: vira_client
+        working-directory: vira_companion
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp build/VIRA-Link-x86_64.AppImage \
@@ -280,7 +271,7 @@ jobs:
     timeout-minutes: 45
     defaults:
       run:
-        working-directory: vira_client
+        working-directory: vira_companion
     steps:
       - uses: actions/checkout@v4
 
@@ -326,19 +317,19 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter pub get
 
       - name: Build macOS app
-        working-directory: vira_client
+        working-directory: vira_companion
         run: flutter build macos --release
 
       - name: Stage artifact
-        working-directory: vira_client
+        working-directory: vira_companion
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           ditto -c -k --sequesterRsrc --keepParent \
-            build/macos/Build/Products/Release/vira_link.app \
+            build/macos/Build/Products/Release/vira_companion.app \
             "$GITHUB_WORKSPACE/dist/${{ needs.meta.outputs.base }}-macos-arm64.zip"
 
       - name: Upload macOS app
@@ -348,53 +339,3 @@ jobs:
           path: dist/${{ needs.meta.outputs.base }}-macos-arm64.zip
           if-no-files-found: error
           retention-days: 30
-
-  release:
-    name: Publish release
-    if: ${{ inputs.create_release }}
-    needs: [meta, android, ios, web, linux, windows, macos]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-
-      - name: Flatten artifacts
-        run: |
-          cd dist
-          find . -mindepth 2 -type f -exec mv -t . {} +
-          find . -mindepth 1 -type d -empty -delete
-
-      - name: Verify assets and generate checksums
-        env:
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          python3 scripts/release_tools.py assets "$TAG" \
-            --product client \
-            --dist dist \
-            --write-checksums
-
-      - name: Generate release notes
-        env:
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          python3 scripts/release_tools.py notes "$TAG" \
-            --product client \
-            --dist dist > release-notes.md
-
-      - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.meta.outputs.tag }}
-          name: VIRA Link ${{ needs.meta.outputs.version }}
-          body_path: release-notes.md
-          prerelease: ${{ inputs.prerelease }}
-          make_latest: "false"
-          fail_on_unmatched_files: true
-          files: |
-            dist/*
