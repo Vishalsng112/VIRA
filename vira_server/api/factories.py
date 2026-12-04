@@ -61,7 +61,7 @@ from vira_server.tools.mcp.manager import MCPManager
 from vira_server.tools.packs.web import WebService
 from vira_server.tools.policy_defaults import read_only_policy_rules
 from vira_server.tools.registry import ToolCatalog, ToolRegistryImpl
-from vira_server.tools.store import ToolCallStore
+from vira_server.tools.store import ToolCallStore, ToolEffectStore
 
 
 @dataclass(frozen=True)
@@ -264,6 +264,7 @@ def build_tool_module(container: DependencyContainer) -> ToolModule:
         web=WebService(settings),
     )
     audit = ToolCallStore(database, registry)
+    effects = ToolEffectStore(database, registry)
     tools = build_builtin_registry(services)
     return ToolModule(
         registry=tools,
@@ -275,6 +276,7 @@ def build_tool_module(container: DependencyContainer) -> ToolModule:
             audit,
             platform.metrics,
             timeout_seconds=settings.tool_timeout_seconds,
+            effects=effects,
         ),
         mcp=MCPManager(database, registry, tools, settings),
     )

@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from fnmatch import fnmatch
 
-from vira_server.core.contracts import StrictModel
+from vira_server.core.contracts import NotFoundError, StrictModel
 from vira_server.execution.contracts import (
     WorkspaceFileContent,
     WorkspaceFileEntry,
     WorkspaceSearchResult,
 )
-from vira_server.tools.contracts import ToolContext, ToolMetadata, ToolPackManifest
+from vira_server.tools.contracts import (
+    ToolContext,
+    ToolEffect,
+    ToolMetadata,
+    ToolPackManifest,
+)
 from vira_server.tools.packs.context import PackServices, require_user, require_workspace
 from vira_server.tools.tool import BaseTool
 
@@ -104,6 +109,52 @@ class WriteTool(BaseTool[WriteInput, WriteOutput]):
 
     def __init__(self, services: PackServices) -> None:
         self.services = services
+
+    def effect_target(self, arguments: dict, context: ToolContext) -> str:
+        return str(arguments.get("path") or "")
+
+    def effect_snapshot(self, arguments: dict, context: ToolContext) -> dict:
+        workspace_id = require_workspace(context)
+        user_id = require_user(context)
+        path = str(arguments.get("path") or "")
+        try:
+            existing = self.services.workspaces.read_file(
+                workspace_id, user_id, path)
+            return {
+                "path": path,
+                "workspace_id": workspace_id,
+                "exists": True,
+                "content": existing.content,
+                "reversible": True,
+            }
+        except NotFoundError:
+            return {
+                "path": path,
+                "workspace_id": workspace_id,
+                "exists": False,
+                "content": "",
+                "reversible": True,
+            }
+
+    def effect_undo(self, effect: ToolEffect, context: ToolContext) -> bool:
+        before = effect.before_state
+        path = str(before.get("path") or effect.target or "")
+        if not path:
+            return False
+        workspace_id = str(
+            before.get("workspace_id") or require_workspace(context))
+        user_id = require_user(context)
+        if before.get("exists"):
+            self.services.workspaces.write_file(
+                workspace_id,
+                user_id,
+                path,
+                str(before.get("content") or ""),
+            )
+        else:
+            self.services.workspaces.delete_file(
+                workspace_id, user_id, path)
+        return True
 
     async def execute(self, value: WriteInput, context: ToolContext) -> WriteOutput:
         content = self.services.workspaces.write_file(

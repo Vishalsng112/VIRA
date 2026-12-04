@@ -11,6 +11,7 @@ TABLES = (
     "mcp_servers",
     "tool_usage",
     "mcp_policies",
+    "tool_effects",
 )
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(
@@ -83,6 +84,32 @@ MIGRATIONS: tuple[Migration, ...] = (
                 allowed_tools TEXT NOT NULL DEFAULT '[]',
                 denied_tools TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL
+            )
+            """,
+        ),
+    ),
+    Migration(
+        module=MODULE,
+        version=4,
+        name="tool_effects",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS tool_effects (
+                effect_id TEXT PRIMARY KEY,
+                call_id TEXT NOT NULL,
+                run_id TEXT NOT NULL DEFAULT '',
+                tool_name TEXT NOT NULL,
+                action TEXT NOT NULL DEFAULT 'execute',
+                target TEXT NOT NULL DEFAULT '',
+                user_id INTEGER,
+                workspace_id TEXT NOT NULL DEFAULT '',
+                reversible INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'recorded',
+                before_state TEXT NOT NULL DEFAULT '{}',
+                after_state TEXT NOT NULL DEFAULT '{}',
+                undo_detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                undone_at TEXT NOT NULL DEFAULT ''
             )
             """,
         ),

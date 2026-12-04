@@ -55,4 +55,34 @@ def read_only_policy_rules() -> tuple[PolicyRule, ...]:
             capability="external.tool",
             resource_pattern="mcp_*",
         ),
+        PolicyRule(
+            rule_id="builtin-workspace-write",
+            effect="allow",
+            capability="workspace.write",
+            resource_pattern="workspace.*",
+        ),
+        PolicyRule(
+            rule_id="builtin-execution-manage",
+            effect="ask",
+            capability="execution.manage",
+            resource_pattern="sandbox.*",
+        ),
+        PolicyRule(
+            rule_id="builtin-execution-write",
+            effect="ask",
+            capability="execution.write",
+            resource_pattern="sandbox.*",
+        ),
+        PolicyRule(
+            rule_id="builtin-execution-run",
+            effect="allow",
+            capability="execution.run",
+            resource_pattern="shell.*",
+        ),
+        PolicyRule(
+            rule_id="builtin-knowledge-write",
+            effect="ask",
+            capability="knowledge.write",
+            resource_pattern="knowledge.*",
+        ),
     )

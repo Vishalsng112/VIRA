@@ -49,6 +49,7 @@ def build_web_compat_router(
                 "description": definition.description,
                 "mode": definition.mode.value,
                 "policy": definition.policy,
+                "strategy": definition.strategy,
             }
             for definition in agents.list_definitions()
         ]
@@ -64,6 +65,7 @@ def build_web_compat_router(
                 "mode": definition.mode.value,
                 "policy": definition.policy,
                 "max_steps": definition.max_steps,
+                "strategy": definition.strategy,
                 "expose": list(definition.tools),
                 "prompt": definition.prompt,
                 "model": definition.model,
@@ -96,6 +98,7 @@ def build_web_compat_router(
                 model=body.get("model") or None,
                 tools=tuple(tools),
                 hidden=bool(body.get("hidden") or False),
+                strategy=str(body.get("strategy") or "react"),
             ), user.user_id)
         else:
             agents.update_agent(name, AgentDefinitionUpdate(
@@ -107,6 +110,7 @@ def build_web_compat_router(
                 model=body.get("model") or None,
                 tools=tuple(tools),
                 hidden=bool(body.get("hidden") or False),
+                strategy=str(body.get("strategy") or current.strategy),
             ), user.user_id)
         return {"applied": True, "name": name}
 
@@ -319,18 +323,12 @@ def build_web_compat_router(
         run_id: str,
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
-        run = agents.get_run(run_id, user.user_id)
-        events = agents.list_events(run_id) if run is not None else []
-        messages = agents.list_messages(run_id) if run is not None else []
-        return {"metrics": {
-            "run_id": run_id,
-            "status": run.status.value if run else "unknown",
-            "events": len(events),
-            "messages": len(messages),
-            "tool_calls": len([
-                event for event in events if event.event_type == "tool.call"
-            ]),
-        }}
+        if agents.get_run(run_id, user.user_id) is None:
+            return {"metrics": {
+                "run_id": run_id,
+                "status": "unknown",
+            }}
+        return {"metrics": agents.run_metrics(run_id)}
 
     @router.get("/permissions")
     def permissions(

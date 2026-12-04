@@ -160,6 +160,185 @@ class ApiWebCliParityTests(unittest.TestCase):
         self.assertEqual(self.client.get("/app/admin").status_code, 200)
         self.assertEqual(self.client.get("/app/account").status_code, 200)
 
+    def test_chat_assigns_default_workspace(self):
+        chat = self.client.post("/api/v1/chat", json={"message": "hello"})
+        self.assertEqual(chat.status_code, 200)
+        workspaces = self.client.get(
+            "/api/v1/workspaces", headers={"x-vira-console": "1"})
+        self.assertEqual(workspaces.status_code, 200)
+        items = workspaces.json()["workspaces"]
+        self.assertTrue(items)
+        self.assertIn("workspace_id", items[0])
+
+    def test_approval_decision_route(self):
+        rule = self.client.post("/api/v1/policy/rules", json={
+            "rule_id": "ask-echo-decide",
+            "effect": "ask",
+            "capability": "tool.execute",
+            "resource_pattern": "core.echo",
+        })
+        self.assertEqual(rule.status_code, 200)
+        first = self.client.post("/api/v1/tools/core.echo/invoke", json={
+            "arguments": {"text": "hello"},
+        })
+        approval_id = first.json()["error"]["details"]["approval_id"]
+        decided = self.client.post(
+            f"/api/v1/approvals/{approval_id}",
+            json={"approved": True},
+        )
+        self.assertEqual(decided.status_code, 200)
+        self.assertTrue(decided.json()["updated"])
+        second = self.client.post("/api/v1/tools/core.echo/invoke", json={
+            "arguments": {"text": "hello"},
+            "approval_id": approval_id,
+        })
+        self.assertTrue(second.json()["ok"])
+
+    def test_run_checkpoints_and_branching(self):
+        run = self.client.post("/api/v1/agents/assistant/runs", json={
+            "message": "checkpoint source",
+        })
+        self.assertEqual(run.status_code, 200)
+        run_id = run.json()["run_id"]
+        checkpoints = self.client.get(
+            f"/api/v1/runs/{run_id}/checkpoints")
+        self.assertEqual(checkpoints.status_code, 200)
+        items = checkpoints.json()
+        self.assertTrue(items)
+        selected = next(
+            item for item in items if item["reason"] == "model.response")
+        branched = self.client.post(
+            f"/api/v1/runs/{run_id}/checkpoints/"
+            f"{selected['checkpoint_id']}/branch",
+            json={"message": "branch instruction"},
+        )
+        self.assertEqual(branched.status_code, 200)
+        payload = branched.json()
+        self.assertEqual(payload["checkpoint_id"], selected["checkpoint_id"])
+        self.assertEqual(payload["branch_of_run_id"], run_id)
+
+    def test_tool_effects_and_undo_route(self):
+        workspace = self.client.post("/api/v1/workspaces", json={
+            "name": "Effect API",
+        })
+        workspace_id = workspace.json()["workspace_id"]
+        for content in ("before", "after"):
+            result = self.client.post(
+                "/api/v1/tools/workspace.write/invoke",
+                json={
+                    "arguments": {"path": "note.txt", "content": content},
+                    "workspace": workspace_id,
+                    "run_id": "effect-api-run",
+                },
+            )
+            self.assertTrue(result.json()["ok"])
+        effects = self.client.get(
+            "/api/v1/tools/effects",
+            params={"run_id": "effect-api-run"},
+        )
+        self.assertEqual(effects.status_code, 200)
+        items = effects.json()
+        self.assertEqual(len(items), 2)
+        latest = items[0]
+        self.assertTrue(latest["reversible"])
+        undone = self.client.post(
+            f"/api/v1/tools/effects/{latest['effect_id']}/undo"
+        )
+        self.assertEqual(undone.status_code, 200)
+        self.assertTrue(undone.json()["undone"])
+        restored = self.client.get(
+            f"/api/v1/workspaces/{workspace_id}/file",
+            params={"path": "note.txt"},
+        )
+        self.assertEqual(restored.json()["content"], "before")
+
+    def test_conversation_edit_revert_and_fork_routes(self):
+        created = self.client.post("/api/v1/conversations", json={
+            "title": "Branch test",
+        })
+        conversation_id = created.json()["conversation_id"]
+        chat = self.client.post(
+            f"/api/v1/conversations/{conversation_id}/chat",
+            json={"content": "original question"},
+        )
+        self.assertEqual(chat.status_code, 200)
+        messages = self.client.get(
+            f"/api/v1/conversations/{conversation_id}/messages"
+        ).json()
+        self.assertEqual([item["role"] for item in messages], ["user", "assistant"])
+        user_message = messages[0]
+        assistant_message = messages[1]
+        edited = self.client.post(
+            f"/api/v1/conversations/{conversation_id}/messages/"
+            f"{user_message['message_id']}/edit",
+            json={"content": "edited question"},
+        )
+        self.assertEqual(edited.status_code, 200)
+        self.assertEqual(edited.json()["content"], "edited question")
+        active = self.client.get(
+            f"/api/v1/conversations/{conversation_id}/messages"
+        ).json()
+        self.assertEqual([item["content"] for item in active], ["edited question"])
+        branches = self.client.get(
+            f"/api/v1/conversations/{conversation_id}/branches"
+        ).json()
+        self.assertEqual(len(branches), 2)
+        reverted = self.client.post(
+            f"/api/v1/conversations/{conversation_id}/messages/"
+            f"{assistant_message['message_id']}/revert"
+        )
+        self.assertEqual(reverted.status_code, 200)
+        restored = self.client.get(
+            f"/api/v1/conversations/{conversation_id}/messages"
+        ).json()
+        self.assertEqual(
+            [item["content"] for item in restored],
+            ["original question", "Echo: original question"],
+        )
+        forked = self.client.post(
+            f"/api/v1/conversations/{conversation_id}/fork",
+            json={"message_id": assistant_message["message_id"]},
+        )
+        self.assertEqual(forked.status_code, 200)
+        fork_id = forked.json()["conversation_id"]
+        forked_messages = self.client.get(
+            f"/api/v1/conversations/{fork_id}/messages"
+        ).json()
+        self.assertEqual(len(forked_messages), 2)
+
+    def test_agent_strategy_profile_and_run_metrics(self):
+        catalog = self.client.get("/api/v1/agents/catalog")
+        self.assertEqual(catalog.status_code, 200)
+        self.assertTrue(catalog.json()["items"])
+        self.assertIn("strategy", catalog.json()["items"][0])
+        created = self.client.post("/api/v1/agents/profiles", json={
+            "name": "custom/metrics",
+            "prompt": "Answer clearly.",
+            "mode": "primary",
+            "policy": "chat",
+            "strategy": "auto",
+            "max_steps": 3,
+        })
+        self.assertEqual(created.status_code, 200)
+        items = self.client.get("/api/v1/agents/catalog").json()["items"]
+        profile = next(
+            item for item in items if item["name"] == "custom_metrics"
+        )
+        self.assertEqual(profile["strategy"], "auto")
+        run = self.client.post(
+            "/api/v1/agents/custom_metrics/runs",
+            json={"message": "Hello"},
+        )
+        self.assertEqual(run.status_code, 200)
+        run_id = run.json()["run_id"]
+        metrics = self.client.get(f"/api/v1/runs/{run_id}/metrics")
+        self.assertEqual(metrics.status_code, 200)
+        payload = metrics.json()["metrics"]
+        self.assertEqual(payload["strategy"], "direct")
+        self.assertEqual(payload["strategy_source"], "auto")
+        self.assertGreaterEqual(payload["model_calls"], 1)
+        self.assertFalse(payload["partial"])
+
     def test_route_group_parity(self):
         paths = set(self.app.openapi()["paths"])
         groups = {

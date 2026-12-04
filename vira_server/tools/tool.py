@@ -11,6 +11,7 @@ from vira_server.core.contracts import StrictModel
 from vira_server.tools.contracts import (
     ToolContext,
     ToolDescriptor,
+    ToolEffect,
     ToolEnvelope,
     ToolError,
     ToolMetadata,
@@ -28,6 +29,19 @@ class BaseTool(ABC, Generic[InputT, OutputT]):
     @abstractmethod
     async def execute(self, value: InputT, context: ToolContext) -> OutputT:
         raise NotImplementedError
+
+    @property
+    def effectful(self) -> bool:
+        return any(action != "read" for action in self.metadata.actions)
+
+    def effect_target(self, arguments: dict, context: ToolContext) -> str:
+        return ""
+
+    def effect_snapshot(self, arguments: dict, context: ToolContext) -> dict:
+        return {}
+
+    def effect_undo(self, effect: ToolEffect, context: ToolContext) -> bool:
+        return False
 
     @classmethod
     def input_schema(cls) -> dict:

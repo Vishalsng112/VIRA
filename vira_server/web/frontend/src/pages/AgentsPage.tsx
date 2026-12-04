@@ -5,22 +5,32 @@ import type { Principal } from "../types";
 
 interface AgentRow {
   agent_id: string; name: string; version: string; description: string;
-  module: string; class_name: string; enabled: boolean;
+  module: string; class_name: string; enabled: boolean; strategy?: string;
   config: Record<string, any>; capabilities?: any[]; subscribed_events?: string[];
 }
 interface CatalogItem {
   name: string; description: string; prompt: string; mode: string; policy: string;
+  strategy: string;
   max_steps: number; expose: string[] | null; model?: string | null;
   temperature?: number | null; color?: string | null; hidden: boolean;
   source: string; editable: boolean; kind: string;
 }
 interface ProfileForm {
-  name: string; description: string; mode: string; policy: string;
+  name: string; description: string; mode: string; policy: string; strategy: string;
   max_steps: number; expose: string; prompt: string; model: string;
   temperature: string; color: string; hidden: boolean;
 }
+const strategies = [
+  ["auto", "Auto — evaluate the request and choose"],
+  ["direct", "Direct — one model call, no tools"],
+  ["react", "ReAct — tool loop"],
+  ["plan_execute", "Plan + execute — structured plan"],
+  ["review", "Review — answer, review and repair"],
+  ["reflexion", "Reflexion — reflect and retry"],
+  ["supervisor", "Supervisor — route to specialists"],
+];
 const emptyProfile: ProfileForm = {
-  name: "", description: "", mode: "primary", policy: "chat",
+  name: "", description: "", mode: "primary", policy: "chat", strategy: "auto",
   max_steps: 5, expose: "", prompt: "", model: "", temperature: "",
   color: "", hidden: false,
 };
@@ -101,6 +111,7 @@ export function AgentsPage({ user }: { user: Principal }) {
       description: item.description,
       mode: item.mode,
       policy: item.policy,
+      strategy: item.strategy || "react",
       max_steps: item.max_steps,
       expose: (item.expose || []).join(", "),
       prompt: item.prompt,
@@ -191,7 +202,7 @@ export function AgentsPage({ user }: { user: Principal }) {
               <span class="avatar">{item.name.charAt(0).toUpperCase()}</span>
               <div class="grow">
                 <strong>{item.name}</strong>
-                <small>{item.kind} · {item.mode} · {item.policy} · {item.max_steps} steps</small>
+                <small>{item.kind} · {item.mode} · {item.policy} · {item.strategy} · {item.max_steps} steps</small>
                 <small>{item.description}</small>
               </div>
               <div class="row-actions">
@@ -217,8 +228,10 @@ export function AgentsPage({ user }: { user: Principal }) {
           <label class="field"><span>Description</span><input value={profile.description} onInput={(e) => setProfile({ ...profile, description: (e.target as HTMLInputElement).value })} placeholder="When should this agent be selected or delegated to?" /></label>
           <div class="form-row">
             <label class="field grow"><span>Policy</span><select value={profile.policy} onInput={(e) => setProfile({ ...profile, policy: (e.target as HTMLSelectElement).value })}><option value="chat">chat</option><option value="coder">coder</option></select></label>
-            <label class="field grow"><span>Max steps</span><input type="number" min={1} max={16} value={profile.max_steps} onInput={(e) => setProfile({ ...profile, max_steps: Number((e.target as HTMLInputElement).value) })} /></label>
+            <label class="field grow"><span>Strategy</span><select value={profile.strategy} onInput={(e) => setProfile({ ...profile, strategy: (e.target as HTMLSelectElement).value })}>{strategies.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            <label class="field"><span>Max steps</span><input type="number" min={1} max={50} value={profile.max_steps} onInput={(e) => setProfile({ ...profile, max_steps: Number((e.target as HTMLInputElement).value) })} /></label>
           </div>
+          <p class="field-help">Auto uses tool need, complexity, risk, domains, attachments, previous failures and remaining budget. Explicit strategies always win.</p>
           <label class="field"><span>Expose tools</span><input value={profile.expose} onInput={(e) => setProfile({ ...profile, expose: (e.target as HTMLInputElement).value })} placeholder="workspace.read_file, vira.knowledge_search (blank = all visible)" /></label>
           <label class="field"><span>System prompt</span><textarea class="prompt-editor" rows={9} value={profile.prompt} onInput={(e) => setProfile({ ...profile, prompt: (e.target as HTMLTextAreaElement).value })} required /></label>
           <div class="row-actions"><button class="btn primary" type="submit"><Icon name="agents" />Save profile</button>
@@ -242,7 +255,7 @@ export function AgentsPage({ user }: { user: Principal }) {
           {agents.map((item) => (
             <button key={item.agent_id} class={`list-card ${selected === item.agent_id ? "active" : ""}`} onClick={() => selectAgent(item.agent_id)}>
               <span class="avatar">{item.name.charAt(0)}</span>
-              <span class="grow"><strong>{item.name}</strong><small>{item.agent_id} · v{item.version}</small></span>
+              <span class="grow"><strong>{item.name}</strong><small>{item.agent_id} · v{item.version}{item.strategy ? ` · ${item.strategy}` : ""}</small></span>
               <span class={`badge ${item.enabled ? "ok" : ""}`}>{item.enabled ? "Enabled" : "Disabled"}</span>
             </button>
           ))}
@@ -252,7 +265,7 @@ export function AgentsPage({ user }: { user: Principal }) {
       <section class="panel">
         {agent ? (
           <>
-            <header class="panel-head"><div><span class="eyebrow">Definition</span><h2>{agent.name}</h2></div><span class="badge">{agent.class_name}</span></header>
+            <header class="panel-head"><div><span class="eyebrow">Definition</span><h2>{agent.name}</h2></div><div class="row-actions">{agent.strategy && <span class="badge ok">{agent.strategy}</span>}<span class="badge">{agent.class_name}</span></div></header>
             {error && <p class="error-text">{error}</p>}
             {notice && <p class="notice success">{notice}</p>}
             <label class="field"><span>System prompt</span>

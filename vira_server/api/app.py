@@ -127,8 +127,16 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     app.include_router(build_system_router(identity_module.service, host))
     app.include_router(build_identity_router(identity_module.service))
     app.include_router(build_identity_admin_router(identity_module.service, account))
-    app.include_router(build_agent_router(identity_module.service, agent_module.service))
-    app.include_router(build_chat_router(identity_module.service, agent_module.service))
+    app.include_router(build_agent_router(
+        identity_module.service,
+        agent_module.service,
+        execution_module.workspaces,
+    ))
+    app.include_router(build_chat_router(
+        identity_module.service,
+        agent_module.service,
+        execution_module.workspaces,
+    ))
     app.include_router(build_device_router(identity_module.service, device_module.service))
     app.include_router(build_execution_router(
         identity_module.service,

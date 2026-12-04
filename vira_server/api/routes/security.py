@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from vira_server.api.dependencies import current_user_dependency
 from vira_server.core.contracts import Authorization, ForbiddenError, NotFoundError
@@ -80,8 +80,34 @@ def build_security_router(
         return {"revoked": security.revoke_grant(grant_id, principal_id(user))}
 
     @router.get("/approvals", response_model=list[Approval])
-    def list_approvals(user: UserPrincipal = Depends(current_user)) -> list[Approval]:
-        return security.list_approvals(principal_id(user))
+    def list_approvals(
+        status: str | None = Query(default=None),
+        run_id: str | None = Query(default=None),
+        user: UserPrincipal = Depends(current_user),
+    ) -> list[Approval]:
+        items = security.list_approvals(principal_id(user))
+        if status:
+            items = [item for item in items if item.status == status]
+        return items
+
+    @router.post("/approvals/{approval_id}")
+    def decide_approval(
+        approval_id: str,
+        body: dict,
+        user: UserPrincipal = Depends(current_user),
+    ) -> dict:
+        if not user.is_admin:
+            raise ForbiddenError("administrator role required")
+        approved = bool(body.get("approved"))
+        changed = (
+            security.approve(approval_id)
+            if approved else security.deny(approval_id)
+        )
+        return {
+            "approval_id": approval_id,
+            "approved": approved,
+            "updated": changed,
+        }
 
     @router.get("/approvals/{approval_id}", response_model=Approval)
     def get_approval(

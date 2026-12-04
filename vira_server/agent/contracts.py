@@ -7,6 +7,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from vira_server.core.contracts import StrictModel
 from vira_server.identity.contracts import Principal
+from vira_server.integrations.contracts import LLMMessage
 
 
 class AgentMode(str, Enum):
@@ -68,6 +69,7 @@ class ChatRequest(StrictModel):
     conversation_id: str | None = None
     title: str = "Chat"
     organization_id: str | None = None
+    workspace_id: str | None = None
     attachments: list[ChatAttachment] = []
 
 
@@ -85,6 +87,7 @@ class TaskRequest(StrictModel):
     user_id: int | None = None
     conversation_id: str | None = None
     run_id: str | None = None
+    history: list[LLMMessage] = []
     metadata: dict[str, Any] = {}
 
 
@@ -120,6 +123,50 @@ class TaskResult(StrictModel):
     metadata: dict[str, Any] = {}
 
 
+class PlanStep(StrictModel):
+    step_id: str
+    goal: str
+    tools: tuple[str, ...] = ()
+    acceptance: str = ""
+    depends_on: tuple[str, ...] = ()
+    status: str = "pending"
+    result: str = ""
+    error: str = ""
+
+
+class Plan(StrictModel):
+    plan_id: str = ""
+    goal: str
+    steps: list[PlanStep]
+    revision: int = 1
+    source: str = "model"
+    status: str = "active"
+    run_id: str = ""
+    created_at: str = ""
+
+
+class Reflection(StrictModel):
+    reflection_id: str
+    run_id: str = ""
+    attempt: int = 1
+    failure: str = ""
+    lesson: str = ""
+    source: str = "model"
+    created_at: str = ""
+
+
+class ReviewResult(StrictModel):
+    review_id: str
+    run_id: str = ""
+    attempt: int = 1
+    passed: bool = False
+    issues: tuple[str, ...] = ()
+    required_fixes: tuple[str, ...] = ()
+    source: str = "model"
+    summary: str = ""
+    created_at: str = ""
+
+
 class RunStatus(str, Enum):
     QUEUED = "queued"
     RUNNING = "running"
@@ -138,8 +185,31 @@ class Run(StrictModel):
     error: str = ""
     parent_run_id: str = ""
     depth: int = 0
+    checkpoint_id: str = ""
+    branch_of_run_id: str = ""
     created_at: str = ""
     updated_at: str = ""
+
+
+class RunCheckpoint(StrictModel):
+    checkpoint_id: str
+    run_id: str
+    conversation_id: str = ""
+    branch_id: str = ""
+    step_index: int = 0
+    reason: str = ""
+    strategy: str = ""
+    messages: list[LLMMessage] = []
+    steps: list[TaskStep] = []
+    plan: Plan | None = None
+    metadata: dict[str, Any] = {}
+    created_at: str = ""
+
+
+class RunBranchRequest(StrictModel):
+    message: str
+    workspace_id: str | None = None
+    organization_id: str | None = None
 
 
 class RunEvent(StrictModel):
@@ -255,8 +325,18 @@ class Conversation(StrictModel):
     id: str = ""
     user_id: int
     title: str = ""
+    active_branch_id: str = ""
+    active_head_message_id: str = ""
     created_at: str = ""
     updated_at: str = ""
+
+
+class ConversationBranch(StrictModel):
+    branch_id: str
+    conversation_id: str
+    parent_branch_id: str = ""
+    forked_from_message_id: str = ""
+    created_at: str = ""
 
 
 class ConversationMessage(StrictModel):
@@ -265,6 +345,11 @@ class ConversationMessage(StrictModel):
     conversation_id: str
     role: str
     content: str
+    parent_message_id: str = ""
+    branch_id: str = ""
+    revision: int = 1
+    status: str = "active"
+    edited_at: str = ""
     created_at: str = ""
 
 
@@ -274,6 +359,26 @@ class ConversationCreateRequest(StrictModel):
 
 class ConversationMessageRequest(StrictModel):
     content: str
+    workspace_id: str | None = None
+
+
+class ConversationEditRequest(StrictModel):
+    content: str
+
+
+class ConversationForkRequest(StrictModel):
+    message_id: str
+    title: str = ""
+
+
+class ConversationBranchRequest(StrictModel):
+    branch_id: str
+
+
+class ConversationRegenerateRequest(StrictModel):
+    agent_id: str = "chat"
+    workspace_id: str | None = None
+    organization_id: str | None = None
 
 
 class AgentMetrics(StrictModel):

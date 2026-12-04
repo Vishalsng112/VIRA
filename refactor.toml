@@ -15,7 +15,7 @@ tools = ["core", "execution", "identity", "knowledge", "platform", "security"]
 integrations = ["core", "platform", "tools"]
 agent = ["core", "identity", "integrations", "knowledge", "platform", "tools"]
 operations = ["agent", "core", "devices", "execution", "identity", "integrations", "knowledge", "platform", "security", "tools"]
-evaluation = ["core"]
+evaluation = ["agent", "core", "devices", "execution", "identity", "integrations", "knowledge", "operations", "platform", "security", "tools"]
 api = ["*"]
 cli = ["*"]
 

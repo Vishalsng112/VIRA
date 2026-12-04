@@ -19,10 +19,19 @@ from vira_server.knowledge.contracts import KnowledgeCreateRequest
 from vira_server.knowledge.service import KnowledgeService
 from vira_server.knowledge.store import DocumentStore, KnowledgeStore, MemoryStore
 from vira_server.platform.settings import ServerSettings
-from vira_server.tools.contracts import ToolContext, ToolPackManifest
+from vira_server.security.policy import PolicyEngine
+from vira_server.security.service import SecurityService
+from vira_server.security.store import ApprovalStore, GrantStore
+from vira_server.tools.contracts import (
+    ToolCall,
+    ToolContext,
+    ToolPackManifest,
+)
+from vira_server.tools.executor import ToolExecutor
 from vira_server.tools.packs import PackServices, build_builtin_registry, build_pack_manifests
 from vira_server.tools.packs.web import WebService
 from vira_server.tools.policy_defaults import read_only_policy_rules
+from vira_server.tools.store import ToolCallStore, ToolEffectStore
 
 
 class PackParityTests(unittest.TestCase):
@@ -90,6 +99,18 @@ class PackParityTests(unittest.TestCase):
             username="admin",
             roles=("admin",),
         )
+        self.security = SecurityService(
+            PolicyEngine(read_only_policy_rules()),
+            ApprovalStore(self.database, self.ownership),
+            GrantStore(self.database, self.ownership),
+        )
+        self.effects = ToolEffectStore(self.database, self.ownership)
+        self.executor = ToolExecutor(
+            self.registry,
+            self.security,
+            ToolCallStore(self.database, self.ownership),
+            effects=self.effects,
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -123,9 +144,75 @@ class PackParityTests(unittest.TestCase):
         for capability in (
             "web.read", "workspace.read", "database.read",
             "knowledge.read", "vira.read", "execution.read",
+            "execution.manage", "execution.write", "workspace.write",
             "external.tool",
         ):
             self.assertIn(capability, capabilities)
+        effects = {
+            (rule.capability, rule.effect)
+            for rule in read_only_policy_rules()
+        }
+        self.assertIn(("execution.manage", "ask"), effects)
+        self.assertIn(("workspace.write", "allow"), effects)
+        self.assertIn(("execution.run", "allow"), effects)
+
+    def test_workspace_write_effect_can_be_undone(self):
+        workspace = self.workspaces.create(WorkspaceCreateRequest(
+            user_id=1,
+            name="Effects",
+        ))
+        context = ToolContext(
+            principal=self.principal,
+            user_id=1,
+            workspace=workspace.workspace_id,
+            run_id="effect-run",
+        )
+        first = asyncio.run(self.executor.execute(ToolCall(
+            call_id="write-1",
+            name="workspace.write",
+            arguments={"path": "note.txt", "content": "before"},
+        ), context))
+        self.assertTrue(first.envelope.ok)
+        second = asyncio.run(self.executor.execute(ToolCall(
+            call_id="write-2",
+            name="workspace.write",
+            arguments={"path": "note.txt", "content": "after"},
+        ), context))
+        self.assertTrue(second.envelope.ok)
+        effects = self.effects.list(run_id="effect-run")
+        self.assertEqual(len(effects), 2)
+        latest = effects[0]
+        self.assertTrue(latest.reversible)
+        self.assertEqual(latest.target, "note.txt")
+        self.assertEqual(latest.before_state["content"], "before")
+        undone = self.executor.undo_effect(latest.effect_id, context)
+        self.assertTrue(undone.undone)
+        restored = self.workspaces.read_file(
+            workspace.workspace_id, 1, "note.txt")
+        self.assertEqual(restored.content, "before")
+        self.assertEqual(self.effects.get(latest.effect_id).status, "undone")
+
+    def test_shell_effect_is_irreversible(self):
+        workspace = self.workspaces.create(WorkspaceCreateRequest(
+            user_id=1,
+            name="ShellEffects",
+        ))
+        context = ToolContext(
+            principal=self.principal,
+            user_id=1,
+            workspace=workspace.workspace_id,
+            run_id="shell-effect",
+        )
+        result = asyncio.run(self.executor.execute(ToolCall(
+            call_id="shell-1",
+            name="shell.run",
+            arguments={"command": "echo effect"},
+        ), context))
+        self.assertTrue(result.envelope.ok)
+        effect = self.effects.list(run_id="shell-effect")[0]
+        self.assertFalse(effect.reversible)
+        undo = self.executor.undo_effect(effect.effect_id, context)
+        self.assertFalse(undo.undone)
 
     def test_web_tools(self):
         searched = self._call("web.search", {"query": "vira"})

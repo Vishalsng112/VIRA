@@ -15,9 +15,13 @@ from vira_server.agent.contracts import (
     ChatRequest,
     ChatResponse,
     Conversation,
+    ConversationBranch,
     ConversationCreateRequest,
+    ConversationEditRequest,
+    ConversationForkRequest,
     ConversationMessage,
     ConversationMessageRequest,
+    ConversationRegenerateRequest,
     Lesson,
     LessonCreateRequest,
     MailboxMessage,
@@ -26,6 +30,8 @@ from vira_server.agent.contracts import (
     Question,
     QuestionCreateRequest,
     Run,
+    RunBranchRequest,
+    RunCheckpoint,
     RunCreateRequest,
     RunEvent,
     Schedule,
@@ -41,11 +47,39 @@ from vira_server.agent.contracts import (
 from vira_server.agent.service import AgentService
 from vira_server.api.dependencies import current_user_dependency
 from vira_server.core.contracts import NotFoundError
+from vira_server.execution.contracts import WorkspaceCreateRequest
 from vira_server.identity.contracts import UserPrincipal
 from vira_server.identity.service import IdentityService
 
 
-def build_agent_router(identity: IdentityService, agents: AgentService) -> APIRouter:
+def _resolve_workspace(
+    workspaces,
+    user: UserPrincipal,
+    workspace_id: str | None,
+    organization_id: str | None = None,
+) -> str | None:
+    if workspaces is None:
+        return workspace_id
+    if workspace_id:
+        return workspaces.get(workspace_id, user.user_id).workspace_id
+    existing = workspaces.list_for_user(user.user_id)
+    if existing:
+        return existing[0].workspace_id
+    try:
+        return workspaces.create(WorkspaceCreateRequest(
+            user_id=user.user_id,
+            name="Chat",
+            organization_id=organization_id,
+        )).workspace_id
+    except OSError:
+        return None
+
+
+def build_agent_router(
+    identity: IdentityService,
+    agents: AgentService,
+    workspaces=None,
+) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
     current_user = current_user_dependency(identity)
 
@@ -160,6 +194,110 @@ def build_agent_router(identity: IdentityService, agents: AgentService) -> APIRo
             raise NotFoundError("conversation not found")
         return agents.list_conversation_messages(conversation_id)
 
+    @router.patch(
+        "/conversations/{conversation_id}",
+        response_model=Conversation,
+    )
+    def update_conversation(
+        conversation_id: str,
+        body: ConversationCreateRequest,
+        user: UserPrincipal = Depends(current_user),
+    ) -> Conversation:
+        conversation = agents.update_conversation_title(
+            conversation_id, user.user_id, body.title)
+        if conversation is None:
+            raise NotFoundError("conversation not found")
+        return conversation
+
+    @router.get(
+        "/conversations/{conversation_id}/branches",
+        response_model=list[ConversationBranch],
+    )
+    def list_conversation_branches(
+        conversation_id: str,
+        user: UserPrincipal = Depends(current_user),
+    ) -> list[ConversationBranch]:
+        return agents.list_conversation_branches(
+            conversation_id, user.user_id)
+
+    @router.post(
+        "/conversations/{conversation_id}/messages/{message_id}/edit",
+        response_model=ConversationMessage,
+    )
+    def edit_conversation_message(
+        conversation_id: str,
+        message_id: str,
+        body: ConversationEditRequest,
+        user: UserPrincipal = Depends(current_user),
+    ) -> ConversationMessage:
+        return agents.edit_conversation_message(
+            conversation_id, user.user_id, message_id, body.content)
+
+    @router.post(
+        "/conversations/{conversation_id}/messages/{message_id}/revert",
+        response_model=Conversation,
+    )
+    def revert_conversation(
+        conversation_id: str,
+        message_id: str,
+        user: UserPrincipal = Depends(current_user),
+    ) -> Conversation:
+        return agents.revert_conversation(
+            conversation_id, user.user_id, message_id)
+
+    @router.post(
+        "/conversations/{conversation_id}/branches/{branch_id}/activate",
+        response_model=Conversation,
+    )
+    def activate_conversation_branch(
+        conversation_id: str,
+        branch_id: str,
+        user: UserPrincipal = Depends(current_user),
+    ) -> Conversation:
+        return agents.switch_conversation_branch(
+            conversation_id, user.user_id, branch_id)
+
+    @router.post(
+        "/conversations/{conversation_id}/messages/{message_id}/regenerate",
+        response_model=ConversationMessage,
+    )
+    async def regenerate_conversation_message(
+        conversation_id: str,
+        message_id: str,
+        body: ConversationRegenerateRequest,
+        user: UserPrincipal = Depends(current_user),
+    ) -> ConversationMessage:
+        return await agents.regenerate_conversation_message(
+            conversation_id,
+            user.user_id,
+            message_id,
+            agent_id=body.agent_id,
+            principal=user,
+            organization_id=body.organization_id,
+            workspace_id=_resolve_workspace(
+                workspaces,
+                user,
+                body.workspace_id,
+                body.organization_id,
+            ),
+        )
+
+    @router.post(
+        "/conversations/{conversation_id}/fork",
+        response_model=Conversation,
+    )
+    def fork_conversation(
+        conversation_id: str,
+        body: ConversationForkRequest,
+        user: UserPrincipal = Depends(current_user),
+    ) -> Conversation:
+        return agents.fork_conversation(
+            conversation_id,
+            user.user_id,
+            body.message_id,
+            body.title,
+        )
+
     @router.post(
         "/conversations/{conversation_id}/chat",
         response_model=ConversationMessage,
@@ -174,6 +312,8 @@ def build_agent_router(identity: IdentityService, agents: AgentService) -> APIRo
             user.user_id,
             body.content,
             principal=user,
+            workspace_id=_resolve_workspace(
+                workspaces, user, body.workspace_id),
         )
 
     @router.post("/conversations/{conversation_id}/chat/stream")
@@ -188,6 +328,8 @@ def build_agent_router(identity: IdentityService, agents: AgentService) -> APIRo
                 user.user_id,
                 body.content,
                 principal=user,
+                workspace_id=_resolve_workspace(
+                    workspaces, user, body.workspace_id),
             ):
                 yield f"data: {event.model_dump_json()}\n\n"
 
@@ -218,6 +360,43 @@ def build_agent_router(identity: IdentityService, agents: AgentService) -> APIRo
         if agents.get_run(run_id, user.user_id) is None:
             raise NotFoundError("run not found")
         return agents.timeline(run_id)
+
+    @router.get(
+        "/runs/{run_id}/checkpoints",
+        response_model=list[RunCheckpoint],
+    )
+    def list_run_checkpoints(
+        run_id: str,
+        user: UserPrincipal = Depends(current_user),
+    ) -> list[RunCheckpoint]:
+        if agents.get_run(run_id, user.user_id) is None:
+            raise NotFoundError("run not found")
+        return agents.store.list_checkpoints(run_id)
+
+    @router.post(
+        "/runs/{run_id}/checkpoints/{checkpoint_id}/branch",
+        response_model=Run,
+    )
+    async def branch_run_checkpoint(
+        run_id: str,
+        checkpoint_id: str,
+        body: RunBranchRequest,
+        user: UserPrincipal = Depends(current_user),
+    ) -> Run:
+        return await agents.branch_from_checkpoint(
+            run_id,
+            checkpoint_id,
+            user.user_id,
+            body.message,
+            principal=user,
+            workspace_id=_resolve_workspace(
+                workspaces,
+                user,
+                body.workspace_id,
+                body.organization_id,
+            ),
+            organization_id=body.organization_id,
+        )
 
     @router.get("/runs/{run_id}/verify", response_model=VerificationResult)
     def verify_run(
@@ -408,7 +587,11 @@ def build_agent_router(identity: IdentityService, agents: AgentService) -> APIRo
     return router
 
 
-def build_chat_router(identity: IdentityService, agents: AgentService) -> APIRouter:
+def build_chat_router(
+    identity: IdentityService,
+    agents: AgentService,
+    workspaces=None,
+) -> APIRouter:
     router = APIRouter()
     current_user = current_user_dependency(identity)
 
@@ -426,6 +609,12 @@ def build_chat_router(identity: IdentityService, agents: AgentService) -> APIRou
             conversation_id=body.conversation_id,
             title=body.title,
             organization_id=body.organization_id,
+            workspace_id=_resolve_workspace(
+                workspaces,
+                user,
+                body.workspace_id,
+                body.organization_id,
+            ),
             attachments=body.attachments,
         )
 
@@ -447,6 +636,12 @@ def build_chat_router(identity: IdentityService, agents: AgentService) -> APIRou
                 agent_id=body.agent_id or "chat",
                 principal=user,
                 organization_id=body.organization_id,
+                workspace_id=_resolve_workspace(
+                    workspaces,
+                    user,
+                    body.workspace_id,
+                    body.organization_id,
+                ),
                 attachments=body.attachments,
             ):
                 yield f"data: {event.model_dump_json()}\n\n"
@@ -474,6 +669,12 @@ def build_chat_router(identity: IdentityService, agents: AgentService) -> APIRou
                     agent_id=body.agent_id or "chat",
                     principal=user,
                     organization_id=body.organization_id,
+                    workspace_id=_resolve_workspace(
+                        workspaces,
+                        user,
+                        body.workspace_id,
+                        body.organization_id,
+                    ),
                     attachments=body.attachments,
                 ):
                     if event.run_id:

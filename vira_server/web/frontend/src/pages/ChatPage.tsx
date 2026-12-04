@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, streamChat } from "../api";
 import { Icon } from "../components/Icon";
+import { RunEventCard } from "../components/RunTimeline";
 import { renderMarkdown } from "../markdown";
 import { navigate, usePathname } from "../router";
 import { useActiveOrganization } from "../org";
@@ -15,6 +16,13 @@ function author(role: string): string {
   if (role === "user") return "You";
   if (role === "assistant") return "VIRA";
   return role;
+}
+
+function messageTime(value?: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 function ApprovalCard({ approval, busy, onDecide }: {
@@ -103,6 +111,8 @@ export function ChatPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [agentId, setAgentId] = useState<string>("");
+  const [workspaces, setWorkspaces] = useState<{ workspace_id: string; name: string }[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<string>("");
   const [activeId, setActiveId] = useState<string | null>(pathConversation());
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -115,6 +125,12 @@ export function ChatPage() {
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [approvalBusy, setApprovalBusy] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [branches, setBranches] = useState<{ branch_id: string; created_at: string }[]>([]);
+  const [activeBranchId, setActiveBranchId] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState("");
   const [historyOpen, setHistoryOpen] = useState(true);
   const abortRef = useRef<AbortController | null>(null);
@@ -126,6 +142,17 @@ export function ChatPage() {
   async function loadConversations() {
     const data = await api<{ conversations: Conversation[] }>("/api/v1/conversations?limit=50");
     setConversations(data.conversations || []);
+  }
+
+  async function loadWorkspaces() {
+    try {
+      const data = await api<{ workspaces: { workspace_id: string; name: string }[] }>("/api/v1/workspaces");
+      const items = data.workspaces || [];
+      setWorkspaces(items);
+      setWorkspaceId((current) => current || items[0]?.workspace_id || "");
+    } catch {
+      // Workspace selection is optional for read-only chats.
+    }
   }
 
   async function loadApprovals(id: string) {
@@ -195,10 +222,16 @@ export function ChatPage() {
   async function loadMessages(id: string) {
     setActiveId(id);
     resolvedApprovals.current.clear();
+    setEditingId(null);
     try {
-      const data = await api<{ messages: Message[] }>(`/api/v1/conversations/${encodeURIComponent(id)}/messages?limit=100`);
+      const [data, branchData] = await Promise.all([
+        api<{ messages: Message[] }>(`/api/v1/conversations/${encodeURIComponent(id)}/messages?limit=100`),
+        api<{ branch_id: string; created_at: string }[]>(`/api/v1/conversations/${encodeURIComponent(id)}/branches`).catch(() => []),
+      ]);
       const list = data.messages || [];
       setMessages(list);
+      setBranches(Array.isArray(branchData) ? branchData : []);
+      setActiveBranchId(list.length ? String(list[list.length - 1].branch_id || "") : "");
       const lastRun = [...list].reverse().find((item) => item.run_id)?.run_id;
       const waiting = await api<{ runs: any[] }>(
         "/api/v1/runs?status=awaiting_approval&limit=20")
@@ -209,9 +242,9 @@ export function ChatPage() {
       else if (lastRun) await loadRun(lastRun);
       else {
         setTrace([]); lastTraceRun.current = ""; setRunId(null); setRunStatus(null); setMetrics(null);
-        setApprovals([]);
+        setApprovals([]); setBranches([]); setActiveBranchId("");
       }
-    } catch { setMessages([]); }
+    } catch { setMessages([]); setBranches([]); setActiveBranchId(""); }
   }
 
   useEffect(() => {
@@ -243,6 +276,121 @@ export function ChatPage() {
     const timer = setInterval(() => { loadApprovals(runId); }, 3000);
     return () => clearInterval(timer);
   }, [busy, runId]);
+
+  async function copyMessage(message: Message) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(message.content || "");
+      } else {
+        const area = document.createElement("textarea");
+        area.value = message.content || "";
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        area.remove();
+      }
+      setCopiedId(message.id);
+      window.setTimeout(() => setCopiedId(null), 1400);
+    } catch {
+      setError("Could not copy this message.");
+    }
+  }
+
+  async function reloadConversation() {
+    if (!activeId) return;
+    await loadMessages(activeId);
+  }
+
+  async function beginEdit(message: Message) {
+    setEditingId(message.id);
+    setEditText(message.content);
+  }
+
+  async function saveEdit(message: Message) {
+    const text = editText.trim();
+    if (!text || actionBusy) return;
+    setActionBusy(true); setError("");
+    try {
+      await api(`/api/v1/conversations/${encodeURIComponent(activeId || "")}/messages/${encodeURIComponent(message.id)}/edit`, {
+        method: "POST",
+        body: JSON.stringify({ content: text }),
+      });
+      setEditingId(null);
+      await reloadConversation();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Edit failed");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function revertTo(message: Message) {
+    if (!activeId || actionBusy) return;
+    if (!confirm("Revert the conversation to this message? Later messages stay on their branch but are hidden from this branch.")) return;
+    setActionBusy(true); setError("");
+    try {
+      await api(`/api/v1/conversations/${encodeURIComponent(activeId)}/messages/${encodeURIComponent(message.id)}/revert`, { method: "POST" });
+      await reloadConversation();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Revert failed");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function forkFrom(message: Message) {
+    if (!activeId || actionBusy) return;
+    setActionBusy(true); setError("");
+    try {
+      const created = await api<Conversation>(`/api/v1/conversations/${encodeURIComponent(activeId)}/fork`, {
+        method: "POST",
+        body: JSON.stringify({ message_id: message.id }),
+      });
+      const conversationId = created.conversation_id || created.id;
+      await loadConversations();
+      await loadMessages(conversationId);
+      navigate(`/app/chat/${conversationId}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Fork failed");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function regenerate(message: Message) {
+    if (!activeId || actionBusy) return;
+    setActionBusy(true); setError("");
+    try {
+      await api(`/api/v1/conversations/${encodeURIComponent(activeId)}/messages/${encodeURIComponent(message.id)}/regenerate`, {
+        method: "POST",
+        body: JSON.stringify({
+          agent_id: agentId || "chat",
+          workspace_id: workspaceId || null,
+          organization_id: activeOrganization || null,
+        }),
+      });
+      await reloadConversation();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Regenerate failed");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function switchBranch(branchId: string) {
+    if (!activeId || !branchId || branchId === activeBranchId) return;
+    setActionBusy(true); setError("");
+    try {
+      await api(`/api/v1/conversations/${encodeURIComponent(activeId)}/branches/${encodeURIComponent(branchId)}/activate`, { method: "POST" });
+      await loadMessages(activeId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Branch switch failed");
+    } finally {
+      setActionBusy(false);
+    }
+  }
 
   async function newChat() {
     abortRef.current?.abort();
@@ -321,6 +469,7 @@ export function ChatPage() {
         message: text,
         agent_id: agentId || null,
         organization_id: activeOrganization || null,
+        workspace_id: workspaceId || null,
         attachments,
       }, (event) => {
         if (event.run_id) {
@@ -372,6 +521,7 @@ export function ChatPage() {
         }
       }, controller.signal);
       if (latestRun) await loadRun(latestRun, false);
+      await loadWorkspaces();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Request failed";
       if (message !== "The operation was aborted.") setError(message);
@@ -431,7 +581,24 @@ export function ChatPage() {
             aria-expanded={historyOpen} onClick={() => setHistoryOpen((value) => !value)}><Icon name="chevron" /></button>
           <div class="chat-head-title"><span class="eyebrow">Workspace</span><h2>{conversations.find((item) => item.id === activeId)?.title || "New conversation"}</h2></div>
           <div class="chat-head-actions">
+            {activeId && messages.length > 0 && (
+              <button class="btn ghost" disabled={actionBusy} onClick={() => forkFrom(messages[messages.length - 1])}>Fork chat</button>
+            )}
             {activeId && <button class="btn ghost danger" onClick={() => removeConversation(activeId)}>Delete chat</button>}
+            {branches.length > 1 && (
+              <label class="agent-picker"><span>Branch</span>
+                <select value={activeBranchId} disabled={actionBusy} onChange={(event) => switchBranch((event.target as HTMLSelectElement).value)}>
+                  {branches.map((branch, index) => <option key={branch.branch_id} value={branch.branch_id}>{index === 0 ? "Main" : `Branch ${index + 1}`}</option>)}
+                </select>
+              </label>
+            )}
+            {workspaces.length > 0 && (
+              <label class="agent-picker"><span>Workspace</span>
+                <select value={workspaceId} onChange={(event) => setWorkspaceId((event.target as HTMLSelectElement).value)}>
+                  {workspaces.map((item) => <option key={item.workspace_id} value={item.workspace_id}>{item.name}</option>)}
+                </select>
+              </label>
+            )}
             <label class="agent-picker"><span>Agent</span>
               <select value={agentId} onChange={(event) => setAgentId((event.target as HTMLSelectElement).value)}>
                 {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
@@ -452,40 +619,90 @@ export function ChatPage() {
               </div>
             </div>
           )}
-          {messages.map((message) => (
-            <article key={message.id} class={`message ${message.role}`}>
-              <div class="message-author"><span class={`avatar small ${message.role}`}>{message.role === "user" ? "Y" : "V"}</span>{author(message.role)}</div>
-              {message.role === "assistant"
-                ? <div class="answer" dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content || "…") }} />
-                : <div class="answer plain">{message.content}</div>}
+          {messages.map((message) => message.role === "user" ? (
+            <article key={message.id} class="message user">
+              <div class="user-message-wrap">
+                {editingId === message.id ? (
+                  <div class="message-editor">
+                    <textarea value={editText} rows={3} autoFocus
+                      onInput={(event) => setEditText((event.target as HTMLTextAreaElement).value)} />
+                    <div class="message-editor-actions">
+                      <button type="button" class="btn ghost" onClick={() => setEditingId(null)}>Cancel</button>
+                      <button type="button" class="btn primary" disabled={!editText.trim() || actionBusy} onClick={() => saveEdit(message)}>{actionBusy ? "Saving…" : "Save & branch"}</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div class="user-bubble">{message.content}</div>
+                )}
+                {editingId !== message.id && (
+                  <div class="message-actions user-actions">
+                    <button type="button" class="message-action" disabled={actionBusy} onClick={() => beginEdit(message)}>Edit</button>
+                    <button type="button" class="message-action" disabled={actionBusy} onClick={() => revertTo(message)}>Revert to here</button>
+                    <button type="button" class="message-action" disabled={actionBusy} onClick={() => forkFrom(message)}>Fork</button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ) : (
+            <article key={message.id} class="message assistant">
+              <span class="assistant-avatar" aria-hidden="true">V</span>
+              <div class="assistant-body">
+                <div class="assistant-meta"><strong>{author(message.role)}</strong>{messageTime(message.created_at) && <span>{messageTime(message.created_at)}</span>}</div>
+                {message.content
+                  ? <div class="answer markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }} />
+                  : <div class="thinking" aria-label="VIRA is thinking"><span /><span /><span /></div>}
+                {message.content && (
+                  <div class="message-actions">
+                    <button type="button" class="message-action" onClick={() => copyMessage(message)} aria-label="Copy response">
+                      <Icon name={copiedId === message.id ? "check" : "copy"} size={13} />
+                      {copiedId === message.id ? "Copied" : "Copy"}
+                    </button>
+                    <button type="button" class="message-action" disabled={actionBusy} onClick={() => regenerate(message)}>Regenerate</button>
+                    <button type="button" class="message-action" disabled={actionBusy} onClick={() => revertTo(message)}>Revert to here</button>
+                    <button type="button" class="message-action" disabled={actionBusy} onClick={() => forkFrom(message)}>Fork</button>
+                  </div>
+                )}
+              </div>
             </article>
           ))}
           <div ref={bottomRef} />
         </div>
         {error && <div class="inline-error">{error}</div>}
         <form class="composer" onSubmit={send}>
-          <textarea value={input} rows={1} placeholder="Message VIRA…"
-            onInput={(event) => {
-              const target = event.target as HTMLTextAreaElement;
-              setInput(target.value);
-              target.style.height = "auto"; target.style.height = `${Math.min(180, target.scrollHeight)}px`;
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); }
-            }} />
-          <div class="composer-actions">
-            <span class="hint">Enter to send · Shift+Enter for newline</span>
-            {attachment && <span class="badge">{attachment.name}<button type="button" class="icon-btn tiny"
-              onClick={() => setAttachment(null)}>×</button></span>}
-            <label class="btn ghost attach-btn" title="Attach a file">
-              <Icon name="plus" />
-              <input type="file" hidden onChange={(event) => {
-                const files = (event.target as HTMLInputElement).files;
-                setAttachment(files?.[0] || null);
+          <div class="composer-shell">
+            <textarea value={input} rows={1} placeholder="Message VIRA…"
+              onInput={(event) => {
+                const target = event.target as HTMLTextAreaElement;
+                setInput(target.value);
+                target.style.height = "auto";
+                target.style.height = `${Math.min(200, target.scrollHeight)}px`;
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); }
               }} />
-            </label>
-            {busy ? <button type="button" class="btn danger" onClick={stop}><Icon name="stop" />Stop</button>
-              : <button type="submit" class="btn primary" disabled={!input.trim()}><Icon name="send" />Send</button>}
+            {attachment && (
+              <div class="composer-attachment">
+                <span class="badge">{attachment.name}</span>
+                <button type="button" class="icon-btn tiny" onClick={() => setAttachment(null)} aria-label="Remove attachment">×</button>
+              </div>
+            )}
+            <div class="composer-actions">
+              <div class="composer-tools">
+                <label class="composer-icon" title="Attach a file">
+                  <Icon name="plus" size={17} />
+                  <input type="file" hidden onChange={(event) => {
+                    const files = (event.target as HTMLInputElement).files;
+                    setAttachment(files?.[0] || null);
+                  }} />
+                </label>
+              </div>
+              <div class="composer-submit">
+                <span class="hint">Shift + Enter for new line</span>
+                {busy
+                  ? <button type="button" class="composer-send-button stop" onClick={stop} aria-label="Stop response"><Icon name="stop" size={15} /></button>
+                  : <button type="submit" class="composer-send-button" disabled={!input.trim()} aria-label="Send message"><Icon name="send" size={16} /></button>}
+              </div>
+            </div>
           </div>
         </form>
       </section>
@@ -495,12 +712,18 @@ export function ChatPage() {
           <span class={`status ${approvals.length ? "warn" : busy ? "warn" : runStatus === "failed" ? "bad" : runStatus ? "ok" : ""}`}><i />{approvals.length ? "Approval needed" : busy ? "Running" : runStatus || "Idle"}</span>
         </div>
         {runId && <div class="kv"><span>Run</span><code>{runId.slice(0, 12)}…</code></div>}
+        {metrics?.strategy && (
+          <div class="kv"><span>Strategy</span><span class="strategy-pill"><code>{metrics.strategy}</code><span class="badge ok">{metrics.strategy_source || "explicit"}</span></span></div>
+        )}
+        {metrics?.strategy_reason && <p class="inspector-reason">{metrics.strategy_reason}</p>}
         {metrics && (
           <div class="inspector-kpis">
-            <div><span>Steps</span><strong>{metrics.steps ?? 0}</strong></div>
+            <div><span>Steps</span><strong>{metrics.model_calls ?? metrics.steps ?? 0}</strong></div>
             <div><span>Tools</span><strong>{metrics.tool_calls ?? 0}</strong></div>
             <div><span>Tokens</span><strong>{metrics.total_tokens ?? 0}</strong></div>
-            <div><span>TTFT</span><strong>{metrics.ttft_ms != null ? `${metrics.ttft_ms}ms` : "—"}</strong></div>
+            <div><span>Retries</span><strong>{metrics.retries ?? 0}</strong></div>
+            <div><span>Reviews</span><strong>{metrics.reviews ?? 0}</strong></div>
+            <div><span>Duration</span><strong>{metrics.duration_ms != null ? `${Math.round(metrics.duration_ms)}ms` : "—"}</strong></div>
           </div>
         )}
         {approvals.length > 0 && (
@@ -525,37 +748,8 @@ export function ChatPage() {
                 </div>
               );
             }
-            if (event.type === "tool_start") {
-              return (
-                <details key={index} class="trace-card">
-                  <summary><span class="trace-dot" /><span class="trace-main"><span class="trace-title"><Icon name="tools" size={13} />{event.tool || "tool"}</span><small class="trace-snippet">{JSON.stringify(event.params ?? {}).slice(0, 100)}</small></span><span class="badge">started</span></summary>
-                  <div class="trace-body">
-                    <span class="trace-label">Input</span>
-                    <pre>{JSON.stringify(event.params ?? {}, null, 2)}</pre>
-                  </div>
-                </details>
-              );
-            }
-            if (event.type === "tool_end") {
-              return (
-                <details key={index} class="trace-card">
-                  <summary><span class={`trace-dot ${event.ok === false ? "error" : "ok"}`} /><span class="trace-main"><span class="trace-title">{event.tool || "tool"}</span><small class="trace-snippet">{String(event.preview || "No output preview.").slice(0, 110)}</small></span><span class={`badge ${event.ok === false ? "bad" : "ok"}`}>{event.ok === false ? "error" : "ok"}{event.ms != null ? ` · ${event.ms}ms` : ""}</span></summary>
-                  <div class="trace-body">
-                    <span class="trace-label">Output</span>
-                    <pre>{event.preview || "No output preview."}</pre>
-                  </div>
-                </details>
-              );
-            }
-            const label = event.type === "thought" ? "Thinking" : event.type.replaceAll("_", " ");
-            const detail = event.tool || event.label || event.text || event.agent || "";
-            return (
-              <div key={index} class={`trace ${event.type}`}>
-                <span class="trace-dot" />
-                <div><strong>{label}</strong><small>{detail}</small></div>
-              </div>
-            );
-          }) : <p class="empty">Send a message to see tool calls, inputs, outputs and run status.</p>}
+            return <RunEventCard key={`${event.type}-${index}`} event={event} />;
+          }) : <p class="empty">Send a message to see strategy, plans, tool calls, reviews and run status.</p>}
         </div>
       </aside>
     </div>

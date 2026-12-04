@@ -17,6 +17,8 @@ from vira_server.tools.contracts import (
     ToolCallRecord,
     ToolContext,
     ToolDescriptor,
+    ToolEffect,
+    ToolEffectUndoResult,
     ToolEnvelope,
     ToolInvokeRequest,
     ToolMetadata,
@@ -128,6 +130,36 @@ def build_tool_router(
         user: UserPrincipal = Depends(current_user),
     ) -> list[ToolCallRecord]:
         return audit.list_calls(user.user_id, limit)
+
+    @router.get("/tools/effects", response_model=list[ToolEffect])
+    def list_effects(
+        run_id: str = Query(default=""),
+        limit: int = Query(default=100, ge=1, le=500),
+        user: UserPrincipal = Depends(current_user),
+    ) -> list[ToolEffect]:
+        if executor.effects is None:
+            return []
+        return executor.effects.list(
+            run_id=run_id,
+            user_id=None if user.is_admin else user.user_id,
+            limit=limit,
+        )
+
+    @router.post(
+        "/tools/effects/{effect_id}/undo",
+        response_model=ToolEffectUndoResult,
+    )
+    def undo_effect(
+        effect_id: str,
+        user: UserPrincipal = Depends(current_user),
+    ) -> ToolEffectUndoResult:
+        return executor.undo_effect(
+            effect_id,
+            ToolContext(
+                principal=user,
+                user_id=user.user_id,
+            ),
+        )
 
     @router.get("/tools/{tool_name}", response_model=ToolDescriptor)
     def describe_tool(tool_name: str) -> ToolDescriptor:

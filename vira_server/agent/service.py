@@ -13,6 +13,7 @@ from vira_server.agent.contracts import (
     AgentMetrics,
     AgentMode,
     Conversation,
+    ConversationBranch,
     ConversationMessage,
     Lesson,
     MailboxMessage,
@@ -35,6 +36,7 @@ from vira_server.agent.scheduler import cron_matches
 from vira_server.agent.strategies import STRATEGIES
 from vira_server.agent.store import AgentStore
 from vira_server.core.contracts import ConflictError, NotFoundError, ValidationError
+from vira_server.integrations.contracts import LLMMessage, LLMRole
 from vira_server.platform.settings import ServerSettings
 
 _NAME = re.compile(r"^[a-z][a-z0-9_-]{1,63}$")
@@ -63,6 +65,8 @@ class AgentService:
         self.settings = settings or ServerSettings()
         self.catalog = catalog or ProfileCatalog()
         self.outbox = None
+        self.runtime.subagent_runner = self.run_subagent
+        self.runtime.definition_provider = self.list_definitions
 
     def list_definitions(self) -> list[AgentDefinition]:
         definitions = self.store.list_definitions()
@@ -161,10 +165,18 @@ class AgentService:
         request: TaskRequest,
         parent_run_id: str = "",
         depth: int = 0,
+        checkpoint_id: str = "",
+        branch_of_run_id: str = "",
     ) -> Run:
         definition = self.definition(agent_id)
         if self.store.get_definition(definition.name) is None:
             self.store.upsert_definition(definition)
+        metadata = dict(request.metadata or {})
+        if "previous_failure" not in metadata:
+            metadata["previous_failure"] = self.store.previous_run_failed(
+                request.conversation_id or "",
+                request.user_id or 0,
+            )
         run = self.store.create_run(
             definition.name if agent_id == "" else agent_id,
             request.user_id or 0,
@@ -172,13 +184,16 @@ class AgentService:
             request.conversation_id or "",
             parent_run_id=parent_run_id,
             depth=depth,
+            checkpoint_id=checkpoint_id,
+            branch_of_run_id=branch_of_run_id,
         )
         request = request.model_copy(update={
             "run_id": run.run_id,
             "metadata": {
-                **(request.metadata or {}),
+                **metadata,
                 "depth": depth,
                 "parent_run_id": parent_run_id,
+                "run_id": run.run_id,
             },
         })
         timeout = (
@@ -250,6 +265,49 @@ class AgentService:
             depth=parent.depth + 1,
         )
 
+    async def branch_from_checkpoint(
+        self,
+        run_id: str,
+        checkpoint_id: str,
+        user_id: int,
+        message: str,
+        *,
+        principal=None,
+        workspace_id: str | None = None,
+        organization_id: str | None = None,
+    ) -> Run:
+        run = self.store.get_run(run_id, user_id)
+        checkpoint = self.store.get_checkpoint(checkpoint_id)
+        if run is None or checkpoint is None or checkpoint.run_id != run_id:
+            raise NotFoundError("run checkpoint not found")
+        if not message.strip():
+            raise ValidationError("branch message is required")
+        history = [
+            item for item in checkpoint.messages
+            if item.role.value in {"user", "assistant"}
+        ]
+        return await self.run(
+            run.agent_id,
+            TaskRequest(
+                message=message,
+                principal=principal,
+                user_id=user_id,
+                conversation_id=(
+                    checkpoint.conversation_id or run.conversation_id
+                ),
+                history=history,
+                metadata={
+                    **self._run_metadata(organization_id, workspace_id),
+                    "checkpoint_id": checkpoint_id,
+                    "branch_of_run_id": run_id,
+                },
+            ),
+            parent_run_id=run.parent_run_id,
+            depth=run.depth,
+            checkpoint_id=checkpoint_id,
+            branch_of_run_id=run_id,
+        )
+
     def get_run(self, run_id: str, user_id: int) -> Run | None:
         return self.store.get_run(run_id, user_id)
 
@@ -279,6 +337,119 @@ class AgentService:
                 }
                 for event in events
             ],
+        }
+
+    def metrics(self, user_id: int) -> AgentMetrics:
+        return self.store.run_metrics(user_id)
+
+    def run_metrics(self, run_id: str) -> dict:
+        run = self.store.get_run_any(run_id)
+        events = self.store.list_events(run_id)
+        messages = self.store.list_messages(run_id)
+        model_calls = [
+            event for event in events if event.event_type == "llm.response"
+        ]
+        tool_events = [
+            event for event in events if event.event_type == "tool.call"
+        ]
+        review_events = [
+            event for event in events if event.event_type == "run.review"
+        ]
+        decision = next(
+            (
+                event.payload for event in events
+                if event.event_type == "run.strategy"
+            ),
+            None,
+        )
+        started = next(
+            (
+                event.payload for event in events
+                if event.event_type == "run.started"
+            ),
+            {},
+        )
+        finished = next(
+            (
+                event.payload for event in reversed(events)
+                if event.event_type == "run.finished"
+            ),
+            {},
+        )
+        retries = sum(
+            1 for event in events
+            if event.event_type in {"run.replan", "run.reflection"}
+        ) + sum(
+            1 for event in review_events
+            if int(event.payload.get("attempt", 1) or 1) > 1
+        )
+        input_tokens = sum(
+            int(event.payload.get("input_tokens", 0) or 0)
+            for event in model_calls
+        )
+        output_tokens = sum(
+            int(event.payload.get("output_tokens", 0) or 0)
+            for event in model_calls
+        )
+        duration_ms = 0.0
+        if run is not None and run.created_at and run.updated_at:
+            try:
+                start = datetime.fromisoformat(run.created_at)
+                end = datetime.fromisoformat(run.updated_at)
+                duration_ms = max(0.0, (end - start).total_seconds() * 1000)
+            except ValueError:
+                duration_ms = 0.0
+        return {
+            "run_id": run_id,
+            "status": run.status.value if run else "unknown",
+            "events": len(events),
+            "messages": len(messages),
+            "model_calls": len(model_calls),
+            "steps": len(model_calls),
+            "tool_calls": len(tool_events),
+            "tool_failures": sum(
+                1 for event in tool_events
+                if event.payload.get("ok") is False
+                or bool(event.payload.get("error"))
+            ),
+            "plans": sum(
+                1 for event in events if event.event_type == "run.plan"
+            ),
+            "plan_steps": sum(
+                1 for event in events
+                if event.event_type == "plan.step.finished"
+            ),
+            "plan_failures": sum(
+                1 for event in events
+                if event.event_type == "plan.step.finished"
+                and event.payload.get("status") == "failed"
+            ),
+            "reviews": len(review_events),
+            "review_passes": sum(
+                1 for event in review_events if event.payload.get("passed")
+            ),
+            "review_failures": sum(
+                1 for event in review_events if not event.payload.get("passed")
+            ),
+            "reflections": sum(
+                1 for event in events
+                if event.event_type == "run.reflection"
+            ),
+            "retries": retries,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "total_tokens": input_tokens + output_tokens,
+            "duration_ms": round(duration_ms, 3),
+            "strategy": (
+                decision.get("strategy")
+                if decision else started.get("strategy", "")
+            ),
+            "strategy_source": "auto" if decision else "explicit",
+            "strategy_reason": decision.get("reason", "") if decision else "",
+            "strategy_signals": (
+                decision.get("signals", {}) if decision else {}
+            ),
+            "partial": bool(finished.get("partial")),
         }
 
     def metrics(self, user_id: int) -> AgentMetrics:
@@ -334,6 +505,7 @@ class AgentService:
         conversation_id: str | None = None,
         title: str = "Chat",
         organization_id: str | None = None,
+        workspace_id: str | None = None,
         attachments: tuple | list = (),
     ):
         from vira_server.agent.contracts import ChatResponse
@@ -345,7 +517,9 @@ class AgentService:
         if conversation is None:
             conversation = self.store.create_conversation(user_id, title)
         message = self._with_attachments(content, attachments)
-        self.store.add_conversation_message(
+        history = self._conversation_history(
+            conversation.conversation_id, user_id)
+        user_message = self.store.add_conversation_message(
             conversation.conversation_id, "user", content
         )
         run = await self.run(agent_id, TaskRequest(
@@ -353,7 +527,12 @@ class AgentService:
             principal=principal,
             user_id=user_id,
             conversation_id=conversation.conversation_id,
-            metadata={"organization_id": organization_id} if organization_id else {},
+            history=history,
+            metadata={
+                **self._run_metadata(organization_id, workspace_id),
+                "message_id": user_message.message_id,
+                "branch_id": user_message.branch_id,
+            },
         ))
         text = run.result or run.error
         self.store.add_conversation_message(
@@ -375,6 +554,7 @@ class AgentService:
         agent_id: str = "assistant",
         principal=None,
         organization_id: str | None = None,
+        workspace_id: str | None = None,
         attachments: tuple | list = (),
     ) -> ConversationMessage:
         conversation = self.store.get_conversation(conversation_id, user_id)
@@ -383,13 +563,21 @@ class AgentService:
 
             raise NotFoundError("conversation not found")
         message = self._with_attachments(content, attachments)
-        self.store.add_conversation_message(conversation_id, "user", content)
+        history = self._conversation_history(conversation_id, user_id)
+        user_message = self.store.add_conversation_message(
+            conversation_id, "user", content
+        )
         run = await self.run(agent_id, TaskRequest(
             message=message,
             principal=principal,
             user_id=user_id,
             conversation_id=conversation_id,
-            metadata={"organization_id": organization_id} if organization_id else {},
+            history=history,
+            metadata={
+                **self._run_metadata(organization_id, workspace_id),
+                "message_id": user_message.message_id,
+                "branch_id": user_message.branch_id,
+            },
         ))
         return self.store.add_conversation_message(
             conversation_id,
@@ -405,6 +593,7 @@ class AgentService:
         agent_id: str = "assistant",
         principal=None,
         organization_id: str | None = None,
+        workspace_id: str | None = None,
         attachments: tuple | list = (),
     ):
         conversation = self.store.get_conversation(conversation_id, user_id)
@@ -413,14 +602,22 @@ class AgentService:
 
             raise NotFoundError("conversation not found")
         message = self._with_attachments(content, attachments)
-        self.store.add_conversation_message(conversation_id, "user", content)
+        history = self._conversation_history(conversation_id, user_id)
+        user_message = self.store.add_conversation_message(
+            conversation_id, "user", content
+        )
         text = ""
         async for event in self.stream(agent_id, TaskRequest(
             message=message,
             principal=principal,
             user_id=user_id,
             conversation_id=conversation_id,
-            metadata={"organization_id": organization_id} if organization_id else {},
+            history=history,
+            metadata={
+                **self._run_metadata(organization_id, workspace_id),
+                "message_id": user_message.message_id,
+                "branch_id": user_message.branch_id,
+            },
         )):
             if event.event_type == "llm.response":
                 text = str(event.payload.get("text") or text)
@@ -565,6 +762,163 @@ class AgentService:
     def delete_user_data(self, user_id: int) -> dict[str, int]:
         return self.store.delete_user_data(user_id)
 
+    def update_conversation_title(
+        self,
+        conversation_id: str,
+        user_id: int,
+        title: str,
+    ) -> Conversation | None:
+        return self.store.update_conversation_title(
+            conversation_id, user_id, title)
+
+    def list_conversation_branches(
+        self,
+        conversation_id: str,
+        user_id: int,
+    ) -> list[ConversationBranch]:
+        if self.store.get_conversation(conversation_id, user_id) is None:
+            raise NotFoundError("conversation not found")
+        return self.store.list_conversation_branches(conversation_id)
+
+    async def regenerate_conversation_message(
+        self,
+        conversation_id: str,
+        user_id: int,
+        message_id: str,
+        *,
+        agent_id: str = "chat",
+        principal=None,
+        organization_id: str | None = None,
+        workspace_id: str | None = None,
+    ) -> ConversationMessage:
+        conversation = self.store.get_conversation(conversation_id, user_id)
+        if conversation is None:
+            raise NotFoundError("conversation not found")
+        assistant = self.store.get_conversation_message(
+            conversation_id, message_id)
+        if assistant is None:
+            raise NotFoundError("conversation message not found")
+        if assistant.role != "assistant" or not assistant.parent_message_id:
+            raise ValidationError("regenerate requires an assistant message")
+        path = self.store.conversation_path_to_message(
+            conversation_id, assistant.parent_message_id)
+        if not path or path[-1].message_id != assistant.parent_message_id:
+            raise NotFoundError("parent message not found")
+        user_message = path[-1]
+        history = self._message_history(path[:-1])
+        branch = self.store.create_conversation_branch(
+            conversation_id,
+            parent_branch_id=assistant.branch_id,
+            forked_from_message_id=user_message.message_id,
+        )
+        run = await self.run(agent_id, TaskRequest(
+            message=user_message.content,
+            principal=principal,
+            user_id=user_id,
+            conversation_id=conversation_id,
+            history=history,
+            metadata={
+                **self._run_metadata(organization_id, workspace_id),
+                "message_id": user_message.message_id,
+                "branch_id": branch.branch_id,
+            },
+        ))
+        return self.store.add_conversation_message(
+            conversation_id,
+            "assistant",
+            run.result or run.error,
+            parent_message_id=user_message.message_id,
+            branch_id=branch.branch_id,
+        )
+
+    def edit_conversation_message(
+        self,
+        conversation_id: str,
+        user_id: int,
+        message_id: str,
+        content: str,
+    ) -> ConversationMessage:
+        message = self.store.edit_conversation_message(
+            conversation_id, user_id, message_id, content)
+        if message is None:
+            raise NotFoundError("conversation message not found")
+        return message
+
+    def revert_conversation(
+        self,
+        conversation_id: str,
+        user_id: int,
+        message_id: str,
+    ) -> Conversation:
+        conversation = self.store.revert_conversation(
+            conversation_id, user_id, message_id)
+        if conversation is None:
+            raise NotFoundError("conversation message not found")
+        return conversation
+
+    def switch_conversation_branch(
+        self,
+        conversation_id: str,
+        user_id: int,
+        branch_id: str,
+    ) -> Conversation:
+        conversation = self.store.switch_conversation_branch(
+            conversation_id, user_id, branch_id)
+        if conversation is None:
+            raise NotFoundError("conversation branch not found")
+        return conversation
+
+    def fork_conversation(
+        self,
+        conversation_id: str,
+        user_id: int,
+        message_id: str,
+        title: str = "",
+    ) -> Conversation:
+        conversation = self.store.fork_conversation(
+            conversation_id, user_id, message_id, title)
+        if conversation is None:
+            raise NotFoundError("conversation message not found")
+        return conversation
+
+    @staticmethod
+    def _message_history(messages) -> list[LLMMessage]:
+        roles = {
+            "user": LLMRole.USER,
+            "assistant": LLMRole.ASSISTANT,
+            "system": LLMRole.SYSTEM,
+            "tool": LLMRole.TOOL,
+        }
+        return [
+            LLMMessage(role=roles[message.role], content=message.content)
+            for message in messages
+            if message.role in roles and message.status == "active"
+        ]
+
+    def _conversation_history(
+        self,
+        conversation_id: str,
+        user_id: int,
+    ) -> list[LLMMessage]:
+        if not conversation_id:
+            return []
+        if self.store.get_conversation(conversation_id, user_id) is None:
+            return []
+        return self._message_history(
+            self.store.list_conversation_messages(conversation_id))
+
+    @staticmethod
+    def _run_metadata(
+        organization_id: str | None = None,
+        workspace_id: str | None = None,
+    ) -> dict:
+        metadata = {}
+        if organization_id:
+            metadata["organization_id"] = organization_id
+        if workspace_id:
+            metadata["workspace"] = workspace_id
+        return metadata
+
     def _with_attachments(self, content: str, attachments) -> str:
         if not attachments:
             return content
@@ -590,9 +944,8 @@ class AgentService:
         if definition.max_steps < 1 or definition.max_steps > 50:
             raise ValidationError("max_steps must be between 1 and 50")
         if definition.strategy not in STRATEGIES and definition.strategy != "auto":
-            raise ValidationError(
-                "strategy must be direct, react, plan_execute, review or auto"
-            )
+            choices = ", ".join((*STRATEGIES, "auto"))
+            raise ValidationError(f"strategy must be one of: {choices}")
         registry = getattr(getattr(self.runtime, "tools", None), "registry", None)
         if registry is not None:
             known = set(registry.names())

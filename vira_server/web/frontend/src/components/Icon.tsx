@@ -20,6 +20,8 @@ const paths: Record<string, string> = {
   moon: "M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z",
   menu: "M4 6h16M4 12h16M4 18h16",
   trash: "M4 7h16M9 3h6l1 4H8zM6 7l1 14h10l1-14M10 11v6M14 11v6",
+  copy: "M9 9h10v10H9zM5 15H3V3h12v2",
+  check: "M5 12l4 4L19 6",
 };
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {

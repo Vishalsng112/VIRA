@@ -101,6 +101,30 @@ class ToolInvokeRequest(StrictModel):
     run_id: str | None = None
 
 
+class ToolEffect(StrictModel):
+    effect_id: str
+    call_id: str
+    run_id: str = ""
+    tool_name: str
+    action: str = "execute"
+    target: str = ""
+    user_id: int | None = None
+    workspace_id: str = ""
+    reversible: bool = False
+    status: str = "recorded"
+    before_state: dict[str, Any] = {}
+    after_state: dict[str, Any] = {}
+    undo_detail: str = ""
+    created_at: str = ""
+    undone_at: str = ""
+
+
+class ToolEffectUndoResult(StrictModel):
+    effect_id: str
+    undone: bool = False
+    detail: str = ""
+
+
 class ToolCallRecord(StrictModel):
     call_id: str
     tool_name: str

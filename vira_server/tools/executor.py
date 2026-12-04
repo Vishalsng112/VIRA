@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import time
+import uuid
 
 from vira_server.core.contracts import Decision
 from vira_server.security.contracts import PolicyRequest
 from vira_server.security.service import SecurityService
 from vira_server.platform.metrics import MetricsService
 from vira_server.core.redaction import redact, redact_value
+from vira_server.platform.clock import iso_now
 from vira_server.tools.contracts import (
     ToolBatchResult,
     ToolCall,
     ToolContext,
+    ToolEffect,
+    ToolEffectUndoResult,
     ToolEnvelope,
     ToolError,
     ToolResult,
@@ -30,12 +34,14 @@ class ToolExecutor:
         audit: ToolCallStore | None = None,
         metrics: MetricsService | None = None,
         timeout_seconds: float = 30.0,
+        effects=None,
     ) -> None:
         self.registry = registry
         self.security = security
         self.audit = audit
         self.metrics = metrics
         self.timeout_seconds = timeout_seconds
+        self.effects = effects
 
     async def execute(self, call: ToolCall, context: ToolContext) -> ToolResult:
         if context.principal is None:
@@ -83,6 +89,20 @@ class ToolExecutor:
                     details={"approval_id": approval.approval_id},
                 )
 
+        effect_target = ""
+        effect_snapshot: dict = {}
+        effect_reversible = False
+        effectful = bool(getattr(tool, "effectful", False))
+        if self.effects is not None and effectful:
+            try:
+                effect_target = tool.effect_target(call.arguments, context)
+                effect_snapshot = tool.effect_snapshot(
+                    call.arguments, context) or {}
+                effect_reversible = bool(
+                    effect_snapshot.get("reversible"))
+            except Exception as exc:
+                effect_snapshot = {"snapshot_error": str(exc)}
+
         started = time.monotonic()
         try:
             envelope = await asyncio.wait_for(
@@ -118,6 +138,16 @@ class ToolExecutor:
         status = "ok" if envelope.ok else "failed"
         self._record(call, context, status, envelope, duration)
         self._metric(call.name, envelope.ok)
+        self._record_effect(
+            call,
+            context,
+            tool,
+            effect_target,
+            effect_snapshot,
+            effect_reversible,
+            envelope,
+            status,
+        )
         return ToolResult(call_id=call.call_id, envelope=envelope)
 
     async def execute_many(
@@ -186,6 +216,115 @@ class ToolExecutor:
     def _metric(self, name: str, ok: bool) -> None:
         if self.metrics is not None:
             self.metrics.record_tool(name, ok)
+
+    def _record_effect(
+        self,
+        call: ToolCall,
+        context: ToolContext,
+        tool,
+        target: str,
+        before_state: dict,
+        reversible: bool,
+        envelope: ToolEnvelope,
+        status: str,
+    ) -> None:
+        if self.effects is None or not getattr(tool, "effectful", False):
+            return
+        effect = ToolEffect(
+            effect_id=str(uuid.uuid4()),
+            call_id=call.call_id,
+            run_id=context.run_id or "",
+            tool_name=call.name,
+            action=(tool.metadata.actions[0] if tool.metadata.actions else "execute"),
+            target=target,
+            user_id=context.user_id,
+            workspace_id=context.workspace or "",
+            reversible=reversible and status == "ok",
+            status="recorded" if status == "ok" else "failed",
+            before_state=before_state,
+            after_state={
+                "ok": envelope.ok,
+                "error": envelope.error.message if envelope.error else "",
+            },
+            created_at=iso_now(),
+        )
+        self.effects.record(effect)
+
+    def undo_effect(
+        self,
+        effect_id: str,
+        context: ToolContext,
+    ) -> ToolEffectUndoResult:
+        if self.effects is None:
+            return ToolEffectUndoResult(
+                effect_id=effect_id,
+                undone=False,
+                detail="effect journal is not configured",
+            )
+        effect = self.effects.get(effect_id)
+        if effect is None:
+            return ToolEffectUndoResult(
+                effect_id=effect_id,
+                undone=False,
+                detail="effect not found",
+            )
+        if (
+            context.user_id is not None
+            and effect.user_id is not None
+            and context.user_id != effect.user_id
+            and not getattr(context.principal, "is_admin", False)
+        ):
+            return ToolEffectUndoResult(
+                effect_id=effect_id,
+                undone=False,
+                detail="effect belongs to another user",
+            )
+        if not effect.reversible:
+            return ToolEffectUndoResult(
+                effect_id=effect_id,
+                undone=False,
+                detail="effect is not reversible",
+            )
+        if effect.status == "undone":
+            return ToolEffectUndoResult(
+                effect_id=effect_id,
+                undone=True,
+                detail="effect already undone",
+            )
+        try:
+            tool = self.registry.require(effect.tool_name)
+        except ToolRegistryError:
+            return ToolEffectUndoResult(
+                effect_id=effect_id,
+                undone=False,
+                detail="tool is no longer registered",
+            )
+        target_context = ToolContext(
+            principal=context.principal,
+            user_id=effect.user_id,
+            run_id=effect.run_id,
+            workspace=effect.workspace_id or None,
+        )
+        try:
+            undone = getattr(tool, "effect_undo")(effect, target_context)
+        except Exception as exc:
+            return ToolEffectUndoResult(
+                effect_id=effect_id,
+                undone=False,
+                detail=str(exc) or type(exc).__name__,
+            )
+        if not undone:
+            return ToolEffectUndoResult(
+                effect_id=effect_id,
+                undone=False,
+                detail="tool could not undo this effect",
+            )
+        self.effects.mark_undone(effect_id, "undone by tool")
+        return ToolEffectUndoResult(
+            effect_id=effect_id,
+            undone=True,
+            detail="effect undone",
+        )
 
     def _record(
         self,

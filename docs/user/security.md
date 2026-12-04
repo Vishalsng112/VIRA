@@ -154,10 +154,11 @@ actions and leaves an audit trail.
   user; explicit sandbox IDs owned by another user are rejected. Commands run
   with a cleared environment, read-only system paths, `--cap-drop ALL`, and only
   the workspace and artifacts mounts writable.
-- The shipped `security.policy` allows sandbox write/execute by default, so a
-  ChatAgent can build and test inside its isolated environment without a prompt
-  for every command. Host-workspace writes and sensitive host reads still ask.
-  Change the policy rules to tighten or relax this.
+- The shipped policy allows workspace read/write and shell execution by
+  default, so a chat agent can inspect, edit and build inside its assigned
+  workspace without a prompt for every action. Sandbox lifecycle/write and
+  knowledge writes still ask for approval. Change the policy rules to tighten
+  or relax this.
 - Plugins run in-process and are treated as trusted local code. Install only
   plugins you trust.
 

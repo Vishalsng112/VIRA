@@ -84,6 +84,7 @@ nav:
           - Tool risk policy: dev/designs/tool-risk-policy.md
           - Permission architecture: dev/designs/permission-architecture.md
           - Scoped permissions: dev/designs/permission-scopes.md
+          - Agent system: dev/designs/agent-system.md
           - Server redesign:
               - Overview: dev/designs/server/README.md
               - Functional requirements: dev/designs/server/01-functional-requirements.md

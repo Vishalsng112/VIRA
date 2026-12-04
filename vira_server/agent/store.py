@@ -10,12 +10,18 @@ from vira_server.agent.contracts import (
     AgentMetrics,
     AgentMode,
     Conversation,
+    ConversationBranch,
     ConversationMessage,
     Lesson,
     MailboxMessage,
+    Plan,
+    PlanStep,
     PromptVersion,
+    Reflection,
+    ReviewResult,
     Question,
     Run,
+    RunCheckpoint,
     RunEvent,
     RunStatus,
     Schedule,
@@ -38,6 +44,10 @@ TABLES = (
     "agent_questions",
     "agent_schedules",
     "agent_mailbox",
+    "agent_run_plans",
+    "agent_run_plan_steps",
+    "agent_run_reviews",
+    "agent_run_reflections",
     "workflows",
     "workflow_steps",
 )
@@ -129,6 +139,266 @@ class AgentStore:
             )
         return definition
 
+    def save_plan(self, plan: Plan) -> Plan:
+        now = iso_now()
+        with self.scope.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO agent_run_plans
+                    (plan_id, run_id, revision, goal, source, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (plan_id) DO UPDATE SET
+                    revision = excluded.revision,
+                    goal = excluded.goal,
+                    source = excluded.source,
+                    status = excluded.status
+                """,
+                (
+                    plan.plan_id,
+                    plan.run_id,
+                    plan.revision,
+                    plan.goal,
+                    plan.source,
+                    plan.status,
+                    plan.created_at or now,
+                ),
+            )
+            for index, step in enumerate(plan.steps):
+                connection.execute(
+                    """
+                    INSERT INTO agent_run_plan_steps
+                        (step_id, plan_id, step_index, goal, tools, acceptance,
+                         depends_on, status, result, error, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (step_id) DO UPDATE SET
+                        goal = excluded.goal,
+                        tools = excluded.tools,
+                        acceptance = excluded.acceptance,
+                        depends_on = excluded.depends_on,
+                        status = excluded.status,
+                        result = excluded.result,
+                        error = excluded.error,
+                        updated_at = excluded.updated_at
+                    """,
+                    (
+                        f"{plan.plan_id}:{step.step_id}",
+                        plan.plan_id,
+                        index,
+                        step.goal,
+                        _json(list(step.tools)),
+                        step.acceptance,
+                        _json(list(step.depends_on)),
+                        step.status,
+                        step.result,
+                        step.error,
+                        plan.created_at or now,
+                        now,
+                    ),
+                )
+        return plan
+
+    def update_plan_step(self, plan_id: str, step_id: str, *,
+                         status: str, result: str = "",
+                         error: str = "") -> bool:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE agent_run_plan_steps
+                SET status = ?, result = ?, error = ?, updated_at = ?
+                WHERE plan_id = ? AND step_id = ?
+                """,
+                (
+                    status,
+                    result,
+                    error,
+                    iso_now(),
+                    plan_id,
+                    f"{plan_id}:{step_id}",
+                ),
+            )
+            return cursor.rowcount > 0
+
+    def save_review(self, review: ReviewResult) -> ReviewResult:
+        with self.scope.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO agent_run_reviews
+                    (review_id, run_id, attempt, passed, issues,
+                     required_fixes, source, summary, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (review_id) DO UPDATE SET
+                    passed = excluded.passed,
+                    issues = excluded.issues,
+                    required_fixes = excluded.required_fixes,
+                    source = excluded.source,
+                    summary = excluded.summary
+                """,
+                (
+                    review.review_id,
+                    review.run_id,
+                    review.attempt,
+                    int(review.passed),
+                    _json(list(review.issues)),
+                    _json(list(review.required_fixes)),
+                    review.source,
+                    review.summary,
+                    review.created_at or iso_now(),
+                ),
+            )
+        return review
+
+    def save_reflection(self, reflection: Reflection) -> Reflection:
+        with self.scope.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO agent_run_reflections
+                    (reflection_id, run_id, attempt, failure, lesson,
+                     source, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (reflection_id) DO UPDATE SET
+                    failure = excluded.failure,
+                    lesson = excluded.lesson,
+                    source = excluded.source
+                """,
+                (
+                    reflection.reflection_id,
+                    reflection.run_id,
+                    reflection.attempt,
+                    reflection.failure,
+                    reflection.lesson,
+                    reflection.source,
+                    reflection.created_at or iso_now(),
+                ),
+            )
+        return reflection
+
+    def list_reflections(self, run_id: str) -> list[Reflection]:
+        rows = self.scope.fetchall(
+            "SELECT * FROM agent_run_reflections WHERE run_id = ? "
+            "ORDER BY attempt, created_at",
+            (run_id,),
+        )
+        return [
+            Reflection(
+                reflection_id=row["reflection_id"],
+                run_id=row["run_id"],
+                attempt=int(row["attempt"]),
+                failure=row["failure"],
+                lesson=row["lesson"],
+                source=row["source"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    def save_checkpoint(self, checkpoint: RunCheckpoint) -> RunCheckpoint:
+        with self.scope.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO agent_run_checkpoints
+                    (checkpoint_id, run_id, conversation_id, branch_id,
+                     step_index, reason, strategy, messages, steps, plan,
+                     metadata, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (checkpoint_id) DO UPDATE SET
+                    reason = excluded.reason,
+                    strategy = excluded.strategy,
+                    messages = excluded.messages,
+                    steps = excluded.steps,
+                    plan = excluded.plan,
+                    metadata = excluded.metadata
+                """,
+                (
+                    checkpoint.checkpoint_id,
+                    checkpoint.run_id,
+                    checkpoint.conversation_id,
+                    checkpoint.branch_id,
+                    checkpoint.step_index,
+                    checkpoint.reason,
+                    checkpoint.strategy,
+                    _json([
+                        message.model_dump(mode="json")
+                        for message in checkpoint.messages
+                    ]),
+                    _json([
+                        step.model_dump(mode="json")
+                        for step in checkpoint.steps
+                    ]),
+                    _json(
+                        checkpoint.plan.model_dump(mode="json")
+                        if checkpoint.plan else None
+                    ),
+                    _json(checkpoint.metadata),
+                    checkpoint.created_at or iso_now(),
+                ),
+            )
+        return checkpoint
+
+    def get_checkpoint(self, checkpoint_id: str) -> RunCheckpoint | None:
+        row = self.scope.fetchone(
+            "SELECT * FROM agent_run_checkpoints WHERE checkpoint_id = ?",
+            (checkpoint_id,),
+        )
+        return self._checkpoint(row) if row else None
+
+    def list_checkpoints(self, run_id: str) -> list[RunCheckpoint]:
+        rows = self.scope.fetchall(
+            "SELECT * FROM agent_run_checkpoints WHERE run_id = ? "
+            "ORDER BY step_index, created_at",
+            (run_id,),
+        )
+        return [self._checkpoint(row) for row in rows]
+
+    @staticmethod
+    def _checkpoint(row) -> RunCheckpoint:
+        plan = _load(row["plan"]) if row["plan"] and row["plan"] != "null" else None
+        return RunCheckpoint.model_validate({
+            "checkpoint_id": row["checkpoint_id"],
+            "run_id": row["run_id"],
+            "conversation_id": row["conversation_id"],
+            "branch_id": row["branch_id"],
+            "step_index": int(row["step_index"]),
+            "reason": row["reason"],
+            "strategy": row["strategy"],
+            "messages": _load_list(row["messages"]),
+            "steps": _load_list(row["steps"]),
+            "plan": plan,
+            "metadata": _load(row["metadata"]),
+            "created_at": row["created_at"],
+        })
+
+    def list_reviews(self, run_id: str) -> list[ReviewResult]:
+        rows = self.scope.fetchall(
+            "SELECT * FROM agent_run_reviews WHERE run_id = ? "
+            "ORDER BY attempt, created_at",
+            (run_id,),
+        )
+        return [
+            ReviewResult(
+                review_id=row["review_id"],
+                run_id=row["run_id"],
+                attempt=int(row["attempt"]),
+                passed=bool(row["passed"]),
+                issues=tuple(_load_list(row["issues"])),
+                required_fixes=tuple(_load_list(row["required_fixes"])),
+                source=row["source"],
+                summary=row["summary"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    def list_plans(self, run_id: str) -> list[Plan]:
+        rows = self.scope.fetchall(
+            "SELECT * FROM agent_run_plans WHERE run_id = ? ORDER BY revision",
+            (run_id,),
+        )
+        return [self._plan(row) for row in rows]
+
+    def latest_plan(self, run_id: str) -> Plan | None:
+        plans = self.list_plans(run_id)
+        return plans[-1] if plans else None
+
     def get_definition(self, agent_id: str) -> AgentDefinition | None:
         row = self.scope.fetchone(
             "SELECT * FROM agent_definitions WHERE agent_id = ?",
@@ -158,6 +428,8 @@ class AgentStore:
         conversation_id: str = "",
         parent_run_id: str = "",
         depth: int = 0,
+        checkpoint_id: str = "",
+        branch_of_run_id: str = "",
     ) -> Run:
         now = iso_now()
         run = Run(
@@ -168,6 +440,8 @@ class AgentStore:
             agent_id=agent_id,
             parent_run_id=parent_run_id,
             depth=depth,
+            checkpoint_id=checkpoint_id,
+            branch_of_run_id=branch_of_run_id,
             created_at=now,
             updated_at=now,
         )
@@ -177,8 +451,8 @@ class AgentStore:
                 INSERT INTO agent_runs
                     (run_id, agent_id, user_id, conversation_id, status,
                      input, result, error, cancel_requested, parent_run_id,
-                     depth, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, '', '', 0, ?, ?, ?, ?)
+                     depth, checkpoint_id, branch_of_run_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, '', '', 0, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     run.run_id,
@@ -189,6 +463,8 @@ class AgentStore:
                     message,
                     parent_run_id,
                     depth,
+                    checkpoint_id,
+                    branch_of_run_id,
                     now,
                     now,
                 ),
@@ -236,6 +512,22 @@ class AgentStore:
             running=counts.get("running", 0) + counts.get("queued", 0),
             tool_calls=int(tool_calls["count"]) if tool_calls else 0,
         )
+
+    def previous_run_failed(
+        self,
+        conversation_id: str,
+        user_id: int,
+        exclude_run_id: str = "",
+    ) -> bool:
+        if not conversation_id:
+            return False
+        row = self.scope.fetchone(
+            "SELECT status FROM agent_runs "
+            "WHERE conversation_id = ? AND user_id = ? AND run_id != ? "
+            "ORDER BY created_at DESC LIMIT 1",
+            (conversation_id, user_id, exclude_run_id),
+        )
+        return bool(row and row["status"] == RunStatus.FAILED.value)
 
     def list_runs(self, user_id: int, limit: int = 50) -> list[Run]:
         rows = self.scope.fetchall(
@@ -644,29 +936,69 @@ class AgentStore:
                 )
         return self.get_workflow(workflow_id, user_id)
 
+    @staticmethod
+    def _conversation(row) -> Conversation:
+        return Conversation(
+            conversation_id=row["conversation_id"],
+            id=row["conversation_id"],
+            user_id=int(row["user_id"]),
+            title=row["title"],
+            active_branch_id=row["active_branch_id"],
+            active_head_message_id=row["active_head_message_id"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    @staticmethod
+    def _conversation_message(row) -> ConversationMessage:
+        return ConversationMessage(
+            message_id=row["message_id"],
+            id=row["message_id"],
+            conversation_id=row["conversation_id"],
+            role=row["role"],
+            content=row["content"],
+            parent_message_id=row["parent_message_id"],
+            branch_id=row["branch_id"],
+            revision=int(row["revision"]),
+            status=row["status"],
+            edited_at=row["edited_at"],
+            created_at=row["created_at"],
+        )
+
     def create_conversation(self, user_id: int, title: str = "") -> Conversation:
         now = iso_now()
         conversation_id = str(uuid.uuid4())
+        branch_id = str(uuid.uuid4())
         conversation = Conversation(
             conversation_id=conversation_id,
             id=conversation_id,
             user_id=user_id,
             title=title,
+            active_branch_id=branch_id,
             created_at=now,
             updated_at=now,
         )
         with self.scope.transaction() as connection:
             connection.execute(
                 "INSERT INTO conversations "
-                "(conversation_id, user_id, title, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "(conversation_id, user_id, title, active_branch_id, "
+                " active_head_message_id, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, '', ?, ?)",
                 (
                     conversation.conversation_id,
                     user_id,
                     title,
+                    branch_id,
                     now,
                     now,
                 ),
+            )
+            connection.execute(
+                "INSERT INTO conversation_branches "
+                "(branch_id, conversation_id, parent_branch_id, "
+                " forked_from_message_id, created_at) "
+                "VALUES (?, ?, '', '', ?)",
+                (branch_id, conversation_id, now),
             )
         return conversation
 
@@ -676,32 +1008,30 @@ class AgentStore:
             "ORDER BY updated_at DESC LIMIT ?",
             (user_id, max(1, min(int(limit), 200))),
         )
-        return [
-            Conversation(
-                conversation_id=row["conversation_id"],
-                id=row["conversation_id"],
-                user_id=int(row["user_id"]),
-                title=row["title"],
-                created_at=row["created_at"],
-                updated_at=row["updated_at"],
-            )
-            for row in rows
-        ]
+        return [self._conversation(row) for row in rows]
 
     def get_conversation(self, conversation_id: str, user_id: int) -> Conversation | None:
         row = self.scope.fetchone(
             "SELECT * FROM conversations WHERE conversation_id = ? AND user_id = ?",
             (conversation_id, user_id),
         )
-        if row is None:
-            return None
-        return Conversation(
-            conversation_id=row["conversation_id"],
-            user_id=int(row["user_id"]),
-            title=row["title"],
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-        )
+        return self._conversation(row) if row else None
+
+    def update_conversation_title(
+        self,
+        conversation_id: str,
+        user_id: int,
+        title: str,
+    ) -> Conversation | None:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                "UPDATE conversations SET title = ?, updated_at = ? "
+                "WHERE conversation_id = ? AND user_id = ?",
+                (title, iso_now(), conversation_id, user_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+        return self.get_conversation(conversation_id, user_id)
 
     def delete_conversation(self, conversation_id: str, user_id: int) -> bool:
         with self.scope.transaction() as connection:
@@ -713,6 +1043,10 @@ class AgentStore:
                 return False
             connection.execute(
                 "DELETE FROM conversation_messages WHERE conversation_id = ?",
+                (conversation_id,),
+            )
+            connection.execute(
+                "DELETE FROM conversation_branches WHERE conversation_id = ?",
                 (conversation_id,),
             )
             connection.execute(
@@ -735,6 +1069,10 @@ class AgentStore:
                     "DELETE FROM conversation_messages WHERE conversation_id = ?",
                     (conversation_id,),
                 )
+                connection.execute(
+                    "DELETE FROM conversation_branches WHERE conversation_id = ?",
+                    (conversation_id,),
+                )
             cursor = connection.execute(
                 "DELETE FROM conversations WHERE user_id = ?",
                 (user_id,),
@@ -746,7 +1084,29 @@ class AgentStore:
         conversation_id: str,
         role: str,
         content: str,
+        *,
+        parent_message_id: str = "",
+        branch_id: str = "",
+        revision: int = 1,
+        status: str = "active",
+        edited_at: str = "",
     ) -> ConversationMessage:
+        conversation = self.scope.fetchone(
+            "SELECT * FROM conversations WHERE conversation_id = ?",
+            (conversation_id,),
+        )
+        if conversation is None:
+            raise ValueError("conversation not found")
+        selected_branch = (
+            branch_id
+            or conversation["active_branch_id"]
+            or conversation_id
+        )
+        selected_parent = (
+            parent_message_id
+            if parent_message_id
+            else conversation["active_head_message_id"]
+        )
         message_id = str(uuid.uuid4())
         message = ConversationMessage(
             message_id=message_id,
@@ -754,44 +1114,368 @@ class AgentStore:
             conversation_id=conversation_id,
             role=role,
             content=content,
+            parent_message_id=selected_parent,
+            branch_id=selected_branch,
+            revision=revision,
+            status=status,
+            edited_at=edited_at,
             created_at=iso_now(),
         )
         with self.scope.transaction() as connection:
             connection.execute(
                 "INSERT INTO conversation_messages "
-                "(message_id, conversation_id, role, content, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "(message_id, conversation_id, role, content, parent_message_id, "
+                " branch_id, revision, status, edited_at, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     message.message_id,
                     conversation_id,
                     role,
                     content,
+                    message.parent_message_id,
+                    message.branch_id,
+                    message.revision,
+                    message.status,
+                    message.edited_at,
                     message.created_at,
                 ),
             )
             connection.execute(
-                "UPDATE conversations SET updated_at = ? WHERE conversation_id = ?",
-                (message.created_at, conversation_id),
+                "UPDATE conversations SET active_branch_id = ?, "
+                "active_head_message_id = ?, updated_at = ? "
+                "WHERE conversation_id = ?",
+                (
+                    message.branch_id,
+                    message.message_id,
+                    message.created_at,
+                    conversation_id,
+                ),
             )
         return message
 
-    def list_conversation_messages(self, conversation_id: str) -> list[ConversationMessage]:
+    def _message_path(
+        self,
+        conversation_id: str,
+        head_message_id: str,
+        messages: dict[str, ConversationMessage] | None = None,
+    ) -> list[ConversationMessage]:
+        if messages is None:
+            rows = self.scope.fetchall(
+                "SELECT * FROM conversation_messages WHERE conversation_id = ? "
+                "ORDER BY created_at, rowid",
+                (conversation_id,),
+            )
+            messages = {
+                row["message_id"]: self._conversation_message(row)
+                for row in rows
+            }
+        path: list[ConversationMessage] = []
+        seen: set[str] = set()
+        current = head_message_id
+        while current and current in messages and current not in seen:
+            seen.add(current)
+            message = messages[current]
+            path.append(message)
+            current = message.parent_message_id
+        return list(reversed(path))
+
+    def list_conversation_messages(
+        self,
+        conversation_id: str,
+        branch_id: str = "",
+    ) -> list[ConversationMessage]:
+        conversation = self.scope.fetchone(
+            "SELECT * FROM conversations WHERE conversation_id = ?",
+            (conversation_id,),
+        )
+        if conversation is None:
+            return []
         rows = self.scope.fetchall(
             "SELECT * FROM conversation_messages WHERE conversation_id = ? "
-            "ORDER BY created_at",
+            "ORDER BY created_at, rowid",
+            (conversation_id,),
+        )
+        messages = {
+            row["message_id"]: self._conversation_message(row)
+            for row in rows
+        }
+        if not messages:
+            return []
+        selected_branch = branch_id or conversation["active_branch_id"]
+        if selected_branch and selected_branch != conversation["active_branch_id"]:
+            branch_messages = [
+                message for message in messages.values()
+                if message.branch_id == selected_branch
+            ]
+            if not branch_messages:
+                return []
+            head = max(
+                branch_messages,
+                key=lambda message: (message.created_at, message.message_id),
+            ).message_id
+        else:
+            head = conversation["active_head_message_id"]
+        path = self._message_path(conversation_id, head, messages)
+        if not path:
+            return []
+        branches = {message.branch_id for message in messages.values()}
+        legacy = (
+            len(branches) == 1
+            and all(not message.parent_message_id for message in messages.values())
+        )
+        if legacy:
+            return sorted(
+                messages.values(),
+                key=lambda message: (message.created_at, message.message_id),
+            )
+        return path
+
+    def conversation_path_to_message(
+        self,
+        conversation_id: str,
+        message_id: str,
+    ) -> list[ConversationMessage]:
+        rows = self.scope.fetchall(
+            "SELECT * FROM conversation_messages WHERE conversation_id = ? "
+            "ORDER BY created_at, rowid",
+            (conversation_id,),
+        )
+        messages = {
+            row["message_id"]: self._conversation_message(row)
+            for row in rows
+        }
+        if message_id not in messages:
+            return []
+        return self._message_path(conversation_id, message_id, messages)
+
+    def get_conversation_message(
+        self,
+        conversation_id: str,
+        message_id: str,
+    ) -> ConversationMessage | None:
+        row = self.scope.fetchone(
+            "SELECT * FROM conversation_messages "
+            "WHERE conversation_id = ? AND message_id = ?",
+            (conversation_id, message_id),
+        )
+        return self._conversation_message(row) if row else None
+
+    def create_conversation_branch(
+        self,
+        conversation_id: str,
+        *,
+        parent_branch_id: str = "",
+        forked_from_message_id: str = "",
+    ) -> ConversationBranch:
+        branch = ConversationBranch(
+            branch_id=str(uuid.uuid4()),
+            conversation_id=conversation_id,
+            parent_branch_id=parent_branch_id,
+            forked_from_message_id=forked_from_message_id,
+            created_at=iso_now(),
+        )
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "INSERT INTO conversation_branches "
+                "(branch_id, conversation_id, parent_branch_id, "
+                " forked_from_message_id, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    branch.branch_id,
+                    branch.conversation_id,
+                    branch.parent_branch_id,
+                    branch.forked_from_message_id,
+                    branch.created_at,
+                ),
+            )
+        return branch
+
+    def list_conversation_branches(self, conversation_id: str) -> list[ConversationBranch]:
+        rows = self.scope.fetchall(
+            "SELECT * FROM conversation_branches WHERE conversation_id = ? "
+            "ORDER BY created_at, rowid",
             (conversation_id,),
         )
         return [
-            ConversationMessage(
-                message_id=row["message_id"],
-                id=row["message_id"],
+            ConversationBranch(
+                branch_id=row["branch_id"],
                 conversation_id=row["conversation_id"],
-                role=row["role"],
-                content=row["content"],
+                parent_branch_id=row["parent_branch_id"],
+                forked_from_message_id=row["forked_from_message_id"],
                 created_at=row["created_at"],
             )
             for row in rows
         ]
+
+    def edit_conversation_message(
+        self,
+        conversation_id: str,
+        user_id: int,
+        message_id: str,
+        content: str,
+    ) -> ConversationMessage | None:
+        if self.get_conversation(conversation_id, user_id) is None:
+            return None
+        row = self.scope.fetchone(
+            "SELECT * FROM conversation_messages "
+            "WHERE conversation_id = ? AND message_id = ?",
+            (conversation_id, message_id),
+        )
+        if row is None:
+            return None
+        original = self._conversation_message(row)
+        now = iso_now()
+        branch_id = str(uuid.uuid4())
+        revised_id = str(uuid.uuid4())
+        revised = ConversationMessage(
+            message_id=revised_id,
+            id=revised_id,
+            conversation_id=conversation_id,
+            role=original.role,
+            content=content,
+            parent_message_id=original.parent_message_id,
+            branch_id=branch_id,
+            revision=original.revision + 1,
+            status="active",
+            edited_at=now,
+            created_at=now,
+        )
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "INSERT INTO conversation_branches "
+                "(branch_id, conversation_id, parent_branch_id, "
+                " forked_from_message_id, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    branch_id,
+                    conversation_id,
+                    original.branch_id,
+                    original.parent_message_id,
+                    now,
+                ),
+            )
+            connection.execute(
+                "INSERT INTO conversation_messages "
+                "(message_id, conversation_id, role, content, parent_message_id, "
+                " branch_id, revision, status, edited_at, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    revised.message_id,
+                    conversation_id,
+                    revised.role,
+                    revised.content,
+                    revised.parent_message_id,
+                    revised.branch_id,
+                    revised.revision,
+                    revised.status,
+                    revised.edited_at,
+                    revised.created_at,
+                ),
+            )
+            connection.execute(
+                "UPDATE conversations SET active_branch_id = ?, "
+                "active_head_message_id = ?, updated_at = ? "
+                "WHERE conversation_id = ?",
+                (branch_id, revised.message_id, now, conversation_id),
+            )
+        return revised
+
+    def revert_conversation(
+        self,
+        conversation_id: str,
+        user_id: int,
+        message_id: str,
+    ) -> Conversation | None:
+        if self.get_conversation(conversation_id, user_id) is None:
+            return None
+        row = self.scope.fetchone(
+            "SELECT * FROM conversation_messages "
+            "WHERE conversation_id = ? AND message_id = ?",
+            (conversation_id, message_id),
+        )
+        if row is None:
+            return None
+        message = self._conversation_message(row)
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "UPDATE conversations SET active_branch_id = ?, "
+                "active_head_message_id = ?, updated_at = ? "
+                "WHERE conversation_id = ? AND user_id = ?",
+                (
+                    message.branch_id,
+                    message.message_id,
+                    iso_now(),
+                    conversation_id,
+                    user_id,
+                ),
+            )
+        return self.get_conversation(conversation_id, user_id)
+
+    def switch_conversation_branch(
+        self,
+        conversation_id: str,
+        user_id: int,
+        branch_id: str,
+    ) -> Conversation | None:
+        if self.get_conversation(conversation_id, user_id) is None:
+            return None
+        row = self.scope.fetchone(
+            "SELECT * FROM conversation_messages "
+            "WHERE conversation_id = ? AND branch_id = ? "
+            "ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (conversation_id, branch_id),
+        )
+        if row is None:
+            return None
+        message = self._conversation_message(row)
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "UPDATE conversations SET active_branch_id = ?, "
+                "active_head_message_id = ?, updated_at = ? "
+                "WHERE conversation_id = ? AND user_id = ?",
+                (
+                    branch_id,
+                    message.message_id,
+                    iso_now(),
+                    conversation_id,
+                    user_id,
+                ),
+            )
+        return self.get_conversation(conversation_id, user_id)
+
+    def fork_conversation(
+        self,
+        conversation_id: str,
+        user_id: int,
+        message_id: str,
+        title: str = "",
+    ) -> Conversation | None:
+        source = self.get_conversation(conversation_id, user_id)
+        if source is None:
+            return None
+        rows = self.scope.fetchall(
+            "SELECT * FROM conversation_messages WHERE conversation_id = ? "
+            "ORDER BY created_at, rowid",
+            (conversation_id,),
+        )
+        messages = {
+            row["message_id"]: self._conversation_message(row)
+            for row in rows
+        }
+        if message_id not in messages:
+            return None
+        path = self._message_path(conversation_id, message_id, messages)
+        forked = self.create_conversation(
+            user_id,
+            title or (f"{source.title} (fork)" if source.title else "Fork"),
+        )
+        for message in path:
+            self.add_conversation_message(
+                forked.conversation_id,
+                message.role,
+                message.content,
+            )
+        return self.get_conversation(forked.conversation_id, user_id)
 
     def delete_user_data(self, user_id: int) -> dict[str, int]:
         with self.scope.transaction() as connection:
@@ -830,6 +1514,10 @@ class AgentStore:
             for conversation_id in conversation_ids:
                 connection.execute(
                     "DELETE FROM conversation_messages WHERE conversation_id = ?",
+                    (conversation_id,),
+                )
+                connection.execute(
+                    "DELETE FROM conversation_branches WHERE conversation_id = ?",
                     (conversation_id,),
                 )
             connection.execute(
@@ -932,6 +1620,35 @@ class AgentStore:
             next_run_at=row["next_run_at"] if "next_run_at" in row.keys() else "",
         )
 
+    def _plan(self, row) -> Plan:
+        steps = self.scope.fetchall(
+            "SELECT * FROM agent_run_plan_steps "
+            "WHERE plan_id = ? ORDER BY step_index",
+            (row["plan_id"],),
+        )
+        return Plan(
+            plan_id=row["plan_id"],
+            run_id=row["run_id"],
+            revision=int(row["revision"]),
+            goal=row["goal"],
+            source=row["source"],
+            status=row["status"],
+            created_at=row["created_at"],
+            steps=[
+                PlanStep(
+                    step_id=step["step_id"].split(":", 1)[-1],
+                    goal=step["goal"],
+                    tools=tuple(_load_list(step["tools"])),
+                    acceptance=step["acceptance"],
+                    depends_on=tuple(_load_list(step["depends_on"])),
+                    status=step["status"],
+                    result=step["result"],
+                    error=step["error"],
+                )
+                for step in steps
+            ],
+        )
+
     @staticmethod
     def _definition(row) -> AgentDefinition:
         return AgentDefinition(
@@ -960,6 +1677,8 @@ class AgentStore:
             error=row["error"],
             parent_run_id=row["parent_run_id"] if "parent_run_id" in row.keys() else "",
             depth=int(row["depth"]) if "depth" in row.keys() else 0,
+            checkpoint_id=row["checkpoint_id"] if "checkpoint_id" in row.keys() else "",
+            branch_of_run_id=row["branch_of_run_id"] if "branch_of_run_id" in row.keys() else "",
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )

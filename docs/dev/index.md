@@ -21,6 +21,7 @@ This manual is for people who **build, extend or operate VIRA from source**.
 - [Multi-device design](designs/multi-device-design.md)
 - [Multi-device implementation notes](designs/multi-device-implementation.md)
 - [Server redesign](designs/server/README.md)
+- [Agent system](designs/agent-system.md)
 - [Wayland sensor design](designs/wayland-sensor.md)
 
 ## Reference

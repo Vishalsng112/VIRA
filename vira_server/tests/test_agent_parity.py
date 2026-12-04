@@ -191,6 +191,25 @@ class AgentParityTests(unittest.TestCase):
         self.assertIn("attachment secret", content)
         self.assertIn("notes.txt", content)
 
+    def test_run_context_event_order(self):
+        service = self._service()
+        run = asyncio.run(service.run(
+            "assistant", TaskRequest(message="hello", user_id=1)
+        ))
+        types = [
+            event.event_type
+            for event in service.list_events(run.run_id)
+        ]
+        self.assertEqual(types, [
+            "run.started",
+            "context.assembled",
+            "run.checkpoint",
+            "llm.response",
+            "run.checkpoint",
+            "run.finished",
+            "run.checkpoint",
+        ])
+
     def test_chat_agent_is_builtin(self):
         service = self._service()
         chat = service.definition("chat")
@@ -220,6 +239,152 @@ class AgentParityTests(unittest.TestCase):
         events = [event.event_type for event in service.list_events(run.run_id)]
         self.assertIn("context.assembled", events)
         self.assertIn("run.plan", events)
+        plans = self.store.list_plans(run.run_id)
+        self.assertTrue(plans)
+        self.assertTrue(plans[0].steps)
+        self.assertTrue(all(
+            step.status == "completed" for step in plans[0].steps
+        ))
+
+    def test_reflexion_retries_without_prompt_mutation(self):
+        reflection = json.dumps({
+            "failure": "invalid tool arguments",
+            "lesson": "call core.echo with a text field",
+        })
+        provider = CapturingProvider([
+            LLMResponse(
+                text="",
+                model="fake",
+                tool_calls=[{
+                    "id": "bad",
+                    "name": "core.echo",
+                    "arguments": {},
+                }],
+            ),
+            LLMResponse(text="draft", model="fake"),
+            LLMResponse(text=reflection, model="fake"),
+            LLMResponse(text="recovered", model="fake"),
+        ])
+        service = self._service(provider)
+        created = service.create_agent(AgentDefinitionCreate(
+            name="reflector",
+            description="reflection test",
+            prompt="Do not change this prompt.",
+            strategy="reflexion",
+            max_steps=5,
+        ))
+        run = asyncio.run(service.run(
+            "reflector", TaskRequest(message="try the tool", user_id=1)
+        ))
+        self.assertEqual(run.status, RunStatus.SUCCEEDED)
+        self.assertEqual(run.result, "recovered")
+        reflections = self.store.list_reflections(run.run_id)
+        self.assertEqual(len(reflections), 1)
+        self.assertIn("text field", reflections[0].lesson)
+        self.assertEqual(
+            service.definition("reflector").prompt,
+            "Do not change this prompt.",
+        )
+        events = [
+            event.event_type for event in service.list_events(run.run_id)
+        ]
+        self.assertIn("run.reflection", events)
+
+    def test_review_failure_repairs_once(self):
+        first_review = json.dumps({
+            "passed": False,
+            "issues": ["missing evidence"],
+            "required_fixes": ["add evidence"],
+            "summary": "needs repair",
+        })
+        second_review = json.dumps({
+            "passed": True,
+            "issues": [],
+            "required_fixes": [],
+            "summary": "accepted",
+        })
+        provider = CapturingProvider([
+            LLMResponse(text="draft", model="fake"),
+            LLMResponse(text=first_review, model="fake"),
+            LLMResponse(text="fixed", model="fake"),
+            LLMResponse(text=second_review, model="fake"),
+        ])
+        service = self._service(provider)
+        run = asyncio.run(service.run(
+            "reviewer", TaskRequest(message="review this", user_id=1)
+        ))
+        self.assertEqual(run.status, RunStatus.SUCCEEDED)
+        self.assertEqual(run.result, "fixed")
+        reviews = self.store.list_reviews(run.run_id)
+        self.assertEqual(len(reviews), 2)
+        self.assertFalse(reviews[0].passed)
+        self.assertTrue(reviews[1].passed)
+        events = [
+            event.event_type for event in service.list_events(run.run_id)
+        ]
+        self.assertEqual(events.count("run.review"), 2)
+
+    def test_plan_failure_replans_once(self):
+        first_plan = json.dumps({
+            "goal": "recover from a failed step",
+            "steps": [
+                {
+                    "step_id": "a",
+                    "goal": "call echo with invalid arguments",
+                    "tools": ["core.echo"],
+                },
+                {
+                    "step_id": "b",
+                    "goal": "return the answer",
+                    "depends_on": ["a"],
+                },
+            ],
+        })
+        second_plan = json.dumps({
+            "goal": "recover from a failed step",
+            "steps": [
+                {"step_id": "b", "goal": "return the answer"},
+            ],
+        })
+        provider = CapturingProvider([
+            LLMResponse(text=first_plan, model="fake"),
+            LLMResponse(
+                text="",
+                model="fake",
+                tool_calls=[{
+                    "id": "bad",
+                    "name": "core.echo",
+                    "arguments": {},
+                }],
+            ),
+            LLMResponse(text=second_plan, model="fake"),
+            LLMResponse(text="recovered", model="fake"),
+        ])
+        service = self._service(provider)
+        run = asyncio.run(service.run(
+            "curator", TaskRequest(message="recover", user_id=1)
+        ))
+        self.assertEqual(run.status, RunStatus.SUCCEEDED)
+        self.assertEqual(run.result, "recovered")
+        events = [
+            event.event_type for event in service.list_events(run.run_id)
+        ]
+        self.assertIn("run.replan", events)
+        plans = self.store.list_plans(run.run_id)
+        self.assertEqual(len(plans), 2)
+        self.assertEqual(plans[0].steps[0].status, "failed")
+        self.assertEqual(plans[1].steps[0].status, "completed")
+
+    def test_review_strategy_event(self):
+        service = self._service()
+        run = asyncio.run(service.run(
+            "reviewer", TaskRequest(message="review this", user_id=1)
+        ))
+        self.assertEqual(run.status, RunStatus.SUCCEEDED)
+        events = [
+            event.event_type for event in service.list_events(run.run_id)
+        ]
+        self.assertIn("run.review", events)
 
     def test_todos_questions_lessons_and_verification(self):
         service = self._service()

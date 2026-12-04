@@ -46,6 +46,8 @@ def shape_payload(path: str, data: Any) -> Any:
                 return {"documents": [_document(item) for item in data]}
             if path == "/api/v1/memories":
                 return {"memories": [_memory(item) for item in data]}
+            if path == "/api/v1/approvals":
+                return {"approvals": [_approval(item) for item in data]}
             return {field: data}
         if path == "/api/v1/models":
             active = next((item for item in data if item.get("default")), None)
@@ -54,6 +56,19 @@ def shape_payload(path: str, data: Any) -> Any:
                 "default_model": (active or (data[0] if data else {})).get("name", ""),
             }
     return data
+
+
+def _approval(item: dict) -> dict:
+    approval_id = item.get("approval_id") or item.get("id", "")
+    resource = item.get("resource", "")
+    return {
+        **item,
+        "id": approval_id,
+        "tool_name": item.get("tool_name") or resource,
+        "action": item.get("action", "execute"),
+        "reason": item.get("reason") or f"Approval required for {resource}",
+        "arguments": item.get("arguments", {}),
+    }
 
 
 def _knowledge(item: dict) -> dict:

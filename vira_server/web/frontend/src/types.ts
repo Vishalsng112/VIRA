@@ -1,6 +1,13 @@
 export interface Principal { user_id: number; username: string; roles: string[]; public_id?: string; }
-export interface Conversation { id: string; title: string; created_at: string; updated_at: string; }
-export interface Message { id: string; role: string; content: string; created_at: string; run_id?: string; }
+export interface Conversation {
+  id: string; conversation_id?: string; title: string; created_at: string; updated_at: string;
+  active_branch_id?: string; active_head_message_id?: string;
+}
+export interface Message {
+  id: string; role: string; content: string; created_at: string; run_id?: string;
+  conversation_id?: string; parent_message_id?: string; branch_id?: string;
+  revision?: number; status?: string; edited_at?: string;
+}
 export interface AgentSummary { id: string; name: string; description: string; default: boolean; profile?: string; }
 export interface TraceEvent { type: string; [key: string]: any; }
 export interface ApprovalProposal {

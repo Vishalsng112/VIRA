@@ -91,7 +91,9 @@ class AgentServiceTests(unittest.TestCase):
         self.assertEqual(run.result, "Echo: hello")
         events = self.agents.list_events(run.run_id)
         self.assertEqual(events[0].event_type, "run.started")
-        self.assertEqual(events[-1].event_type, "run.finished")
+        self.assertIn("run.finished", [event.event_type for event in events])
+        self.assertEqual(events[-1].event_type, "run.checkpoint")
+        self.assertEqual(events[-1].payload["reason"], "run.finished")
         self.assertEqual(len(self.agents.list_messages(run.run_id)), 2)
 
     def test_tool_call_is_executed(self):
@@ -102,8 +104,19 @@ class AgentServiceTests(unittest.TestCase):
             TaskRequest(message="use tool", principal=self.principal, user_id=1),
         ))
         self.assertEqual(run.result, "finished")
-        event_types = [event.event_type for event in service.list_events(run.run_id)]
+        events = service.list_events(run.run_id)
+        event_types = [event.event_type for event in events]
         self.assertIn("tool.call", event_types)
+        tool_event = next(
+            event for event in events if event.event_type == "tool.call"
+        )
+        self.assertEqual(tool_event.payload["tool"], "core.echo")
+        self.assertEqual(
+            tool_event.payload["input"], {"text": "tool-result"}
+        )
+        self.assertIn("tool-result", tool_event.payload["output"])
+        self.assertTrue(tool_event.payload["ok"])
+        self.assertEqual(tool_event.payload["error"], "")
 
     def test_cancelled_run_stops(self):
         run = self.store.create_run("assistant", 1, "hello")
