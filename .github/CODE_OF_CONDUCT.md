@@ -1,50 +1,39 @@
 # Code of Conduct
 
-## Our pledge
+## Our standard
 
-We pledge to make participation in VIRA a harassment-free experience for
-everyone, regardless of age, body size, visible or invisible disability,
-ethnicity, sex characteristics, gender identity and expression, level of
-experience, education, socio-economic status, nationality, personal appearance,
-race, religion or sexual identity and orientation.
+Treat people with respect. Disagreement about code, design or priorities is
+welcome; personal attacks, harassment and discrimination are not.
 
-We act in ways that contribute to an open, welcoming, diverse, inclusive and
-healthy community.
+Examples of expected behavior:
 
-## Expected behaviour
+- give and accept constructive feedback;
+- assume good intent and ask before escalating;
+- respect privacy and never publish another person's credentials, device data or
+  private messages;
+- keep issues and pull requests relevant to the project.
 
-- Be respectful of differing opinions, viewpoints and experiences.
-- Give and gracefully accept constructive feedback.
-- Focus on what is best for the community and the users who trust VIRA with
-  private data.
-- Do not publish others’ private information without permission.
-- Do not use the project spaces for spam, harassment or bad-faith disruption.
+Examples of unacceptable behavior:
 
-## Unacceptable behaviour
-
-- Sexualised language or imagery, and unwelcome sexual attention.
-- Trolling, insulting or derogatory comments, and personal or political attacks.
-- Public or private harassment.
-- Publishing others’ private information, credentials or device data.
-- Other conduct which could reasonably be considered inappropriate in a
-  professional setting.
+- harassment, threats, insults or discriminatory language;
+- sexualized language or attention;
+- publishing private information without permission;
+- spam, deliberate disruption or bad-faith participation.
 
 ## Scope
 
-This applies in all project spaces: issues, pull requests, discussions, reviews,
-chats and events, and when representing the project in public.
+This applies in repository issues, pull requests, reviews, discussions, chat and
+any space where someone represents VIRA.
 
 ## Enforcement
 
-Maintainers may remove, edit or reject comments, commits, code, issues and other
-contributions that violate this code. Repeated or serious violations may result
-in a temporary or permanent ban.
+Maintainers may edit or remove content and may temporarily or permanently block
+participation for behavior that violates this policy.
 
-Report incidents privately to the maintainer through the GitHub profile listed
-on the repository. Reports will be reviewed promptly and handled with respect
-for the reporter’s privacy.
+Report incidents privately to the maintainer through the GitHub profile on the
+repository. Reports are handled with respect for the reporter's privacy.
 
 ## Attribution
 
-This code is adapted from the
+This policy is based on the
 [Contributor Covenant](https://www.contributor-covenant.org/), version 2.1.

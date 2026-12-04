@@ -2,55 +2,48 @@
 
 ## Supported versions
 
-Security fixes are applied to the latest published release and the `main` branch.
-Older tags may not receive backports.
+Security fixes go to `main` and the latest published release. Older releases may
+not receive backports.
 
-## Reporting a vulnerability
+## Report a vulnerability
 
-Please **do not open a public issue** for a security vulnerability.
+Do not open a public issue for a security problem. Use GitHub private
+vulnerability reporting:
 
-Use GitHub’s private vulnerability reporting for this repository:
-
-1. Open the repository’s **Security** tab.
-2. Select **Advisories** → **Report a vulnerability**.
-3. Include:
-   - affected version or commit;
-   - deployment mode (Docker, source, OS);
-   - reproduction steps or a proof of concept;
-   - impact and any known mitigations.
+1. Open the repository **Security** tab.
+2. Choose **Advisories** → **Report a vulnerability**.
+3. Include the affected commit or version, deployment method, reproduction
+   steps and impact.
 
 If private reporting is unavailable, contact the maintainer through the GitHub
-profile listed on the repository before disclosing publicly.
+profile on the repository before publishing details.
 
-## What to report
+## In scope
 
 - authentication or session bypass;
-- cross-user or cross-device data access;
-- credential, token or encryption-key exposure;
-- prompt-injection paths that execute tools or exfiltrate data;
-- sandbox escape or container misconfiguration;
-- SQL injection or read-only database bypass;
-- plugin/MCP supply-chain issues;
-- backup, restore or update integrity issues.
+- access to another user's or device's data;
+- credential, token or secret exposure;
+- prompt injection that causes unintended tool execution or data exposure;
+- sandbox escape, container breakout or privilege escalation;
+- SQL injection or a read-only database bypass;
+- malicious plugin or MCP behavior;
+- backup, restore or update integrity failures.
 
-## What not to report as a vulnerability
+## Out of scope
 
-- missing features or roadmap items;
-- default local-development settings (`auth.https_only: false`) when the server is
-  not exposed;
-- the documented limits of the Bubblewrap sandbox;
-- self-XSS requiring the victim to paste attacker code into their own browser;
-- findings that require an already-compromised host or admin account.
+- missing features and roadmap items;
+- local HTTP development settings when the server is not exposed;
+- documented limits of the Bubblewrap sandbox;
+- attacks that require an already compromised host or administrator account;
+- self-XSS caused by pasting attacker-supplied code into a browser.
 
 ## Disclosure
 
-Please allow a reasonable window to investigate and ship a fix before public
-disclosure. Credit will be given if requested and if coordinated disclosure is
-followed.
+Please allow time to reproduce, fix and release before public disclosure. If you
+want credit, say so in the report.
 
-## Security documentation
+## More context
 
-See [the security overview](../docs/user/security.md) for implemented controls and
-known limitations, the [threat model](../docs/dev/security/threat-model.md) for the
-engineering analysis, and the
-[backup/restore drill](../docs/dev/runbooks/backup-restore.md) for recovery evidence.
+- [Security overview](../docs/user/security.md)
+- [Threat model](../docs/dev/security/threat-model.md)
+- [Backup and restore drill](../docs/dev/runbooks/backup-restore.md)
