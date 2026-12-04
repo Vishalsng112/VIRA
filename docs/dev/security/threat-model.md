@@ -281,7 +281,7 @@ Phone/desktop signals come from VIRA Link, not from the server container.
 **Verify**
 
 ```bash
-docker compose config | grep -E 'privileged|cap_drop|read_only|no-new-privileges|docker.sock'
+docker compose --env-file .env -f deploy/compose.yaml config | grep -E 'privileged|cap_drop|read_only|no-new-privileges|docker.sock'
 python3 -m unittest vira.tests.execution.test_sandbox -v
 ```
 

@@ -16,7 +16,7 @@ from typing import Dict, Iterable, List, Set, Tuple
 
 SKIP_PARTS = {
     "__pycache__", ".git", ".venv", "node_modules", "dist", "build", "data",
-    "client", "site", "site-pdf",
+    "vira_client", "site", "site-pdf",
 }
 SKIP_PREFIXES = ("vira_server/web/static", "vira_server/web/frontend")
 SKIP_TOP_LEVEL = {"tests", "web", "__pycache__"}

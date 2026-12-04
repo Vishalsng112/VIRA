@@ -71,7 +71,7 @@ class ActiveWindowCollector extends Collector {
     final window = await this.probe.activeWindow();
     if (window == null) {
       return const CollectorResult.unavailable(
-        'No active-window API was found. On GNOME Wayland run client/packaging/gnome-extension/install.sh, then log out and back in. X11, Sway, Hyprland, KDE, Windows and macOS work without it.',
+        'No active-window API was found. On GNOME Wayland run vira_client/packaging/gnome-extension/install.sh, then log out and back in. X11, Sway, Hyprland, KDE, Windows and macOS work without it.',
       );
     }
     final now = _clock();

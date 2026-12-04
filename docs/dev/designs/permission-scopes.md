@@ -423,7 +423,7 @@ Outcomes:
 | Operation | Result |
 |---|---|
 | write `flutter_gym_app/lib/main.dart` | allowed, no prompt |
-| write `client/pubspec.yaml` | asks again |
+| write `vira_client/pubspec.yaml` | asks again |
 | sandbox write in the same folder | separate environment; asks or follows sandbox policy |
 | next run in same conversation | asks again unless conversation-scoped |
 | `coder` subagent writes in the folder | allowed only when delegation was included |

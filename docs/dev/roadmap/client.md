@@ -384,7 +384,7 @@ future opt-ins.
 4. Add it to `CaptureService._collectors`.
 5. Add category/summary logic to the relevant ledger or page if needed.
 6. Write a unit test with a fake platform probe/source.
-7. Document the new event in this roadmap and in `client/README.md`.
+7. Document the new event in this roadmap and in `vira_client/README.md`.
 
 Removing a collector is the reverse: remove it from `CaptureService`, delete the
 file, and remove its capability from the UI.

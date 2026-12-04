@@ -299,7 +299,7 @@ compose() { "${DOCKER[@]}" compose "$@"; }
 # Fetch VIRA
 # ---------------------------------------------------------------------------
 fetch_vira() {
-  if [ -f "$INSTALL_DIR/compose.yaml" ] && [ -d "$INSTALL_DIR/vira" ]; then
+  if [ -f "$INSTALL_DIR/deploy/compose.yaml" ] && [ -d "$INSTALL_DIR/vira_server" ]; then
     info "Existing VIRA checkout found at $INSTALL_DIR"
     if [ -d "$INSTALL_DIR/.git" ] && have git; then
       info "Updating existing checkout..."
@@ -320,7 +320,7 @@ fetch_vira() {
   fi
 }
 fetch_vira
-[ -f "$INSTALL_DIR/compose.yaml" ] || die "VIRA download did not contain compose.yaml."
+[ -f "$INSTALL_DIR/deploy/compose.yaml" ] || die "VIRA download did not contain deploy/compose.yaml."
 
 # ---------------------------------------------------------------------------
 # Native Ollama (host mode)
@@ -393,13 +393,13 @@ fi
 
 COMPOSE_FILES=()
 if [ "$MODE" = "bundled" ]; then
-  COMPOSE_FILES=(-f compose.yaml)
+  COMPOSE_FILES=(--env-file "$INSTALL_DIR/.env" -f "$INSTALL_DIR/deploy/compose.yaml")
   if [ "$GPU_OVERRIDE" = "1" ]; then
-    COMPOSE_FILES+=(-f compose.gpu.yaml)
+    COMPOSE_FILES+=(-f "$INSTALL_DIR/deploy/compose.gpu.yaml")
     ok "NVIDIA GPU detected; enabling bundled Ollama GPU override"
   fi
 else
-  COMPOSE_FILES=(-f compose.host-ollama.yaml)
+  COMPOSE_FILES=(--env-file "$INSTALL_DIR/.env" -f "$INSTALL_DIR/deploy/compose.host-ollama.yaml")
 fi
 
 export VIRA_OLLAMA_MODEL="$MODEL"

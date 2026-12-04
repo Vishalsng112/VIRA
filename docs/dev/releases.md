@@ -12,7 +12,7 @@ that every month needs a feature release.
 - Client tags: `vira-link-vX.Y.Z` (for example `vira-link-v1.2.0`).
 - Do not put build numbers in public tags. Rebuilds use a new patch version.
 - `vira.__version__` is the server source of truth.
-- `client/pubspec.yaml` is the client source of truth.
+- `vira_client/pubspec.yaml` is the client source of truth.
 - Breaking API/config changes require a minor or major bump and a migration note.
 
 The release workflows use different tag prefixes so a client release cannot

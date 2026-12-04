@@ -48,7 +48,7 @@ This manual is for people who **build, extend or operate VIRA from source**.
 | `vira_server/cli/` | Doctor, setup check, config migration and policy explanation |
 | `vira_server/sdk/` | Stable component and plugin SDK |
 | `vira_server/web/` | Web console source and built assets |
-| `client/` | Flutter VIRA Link application |
+| `vira_client/` | Flutter VIRA Link application |
 | `scripts/` | Installers and developer tooling |
 | `docs/` | This documentation site |
 

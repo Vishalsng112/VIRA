@@ -2,8 +2,8 @@
 # VIRA Server — turnkey local deployment
 #
 #   cp .env.example .env
-#   docker compose up -d --build
-#   docker compose --profile setup run --rm model-pull
+#   docker compose -f deploy/compose.yaml up -d --build
+#   docker compose -f deploy/compose.yaml --profile setup run --rm model-pull
 #
 # VIRA Server: http://localhost:8000
 # Ollama is bundled as a separate service and is not exposed to the host.
@@ -13,7 +13,7 @@ name: vira
 services:
   vira:
     build:
-      context: .
+      context: ..
       args:
         VIRA_UID: ${VIRA_UID:-1000}
         VIRA_GID: ${VIRA_GID:-1000}
@@ -35,7 +35,7 @@ services:
       - vira-data:/data
       - vira-workspaces:/workspaces
       - vira-storage:/storage
-      - ./config.yaml:/app/config.yaml
+      - ../config.yaml:/app/config.yaml
     depends_on:
       ollama:
         condition: service_healthy
@@ -72,7 +72,7 @@ services:
       - vira-data:/data
       - vira-workspaces:/workspaces
       - vira-storage:/storage
-      - ./config.yaml:/app/config.yaml
+      - ../config.yaml:/app/config.yaml
     depends_on:
       vira:
         condition: service_healthy
@@ -105,7 +105,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # One-shot helper: docker compose --profile setup run --rm model-pull
+  # One-shot helper: docker compose -f deploy/compose.yaml --profile setup run --rm model-pull
   model-pull:
     image: ollama/ollama:latest
     profiles: ["setup"]

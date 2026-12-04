@@ -74,7 +74,7 @@ Both requests repeat on their polling intervals.
 
 ```bash
 python3 -m pytest vira_server/tests -q
-cd client && flutter analyze && flutter test
+cd vira_client && flutter analyze && flutter test
 cd vira_server/web/frontend && npm run build
 ```
 

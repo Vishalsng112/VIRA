@@ -87,7 +87,7 @@ enforces consent, access, retention and approval.
 | `vira_server/evaluation/` | evaluation contracts |
 | `vira_server/tests/` | pytest suite mirrored by target area |
 | `vira_server/web/` | web console source and built static assets |
-| `client/` | VIRA Link (Flutter) |
+| `vira_client/` | VIRA Link (Flutter) |
 | `vira_server/web/frontend/` | VIRA Console source (Vite + Preact) |
 | `examples/mcp/` | copyable MCP server examples |
 | `docs/` | user manual, developer manual, reference |

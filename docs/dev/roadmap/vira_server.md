@@ -119,7 +119,7 @@ Evidence:
 - `vira_server/tests/test_live_validation.py`
 - `scripts/refactor/check.py --strict`
 - `scripts/docs.sh build`
-- `Dockerfile`
+- `deploy/Dockerfile`
 
 Acceptance:
 
@@ -732,7 +732,7 @@ Acceptance:
 
 ```bash
 python3 -m pytest vira_server/tests -q
-docker compose config
+docker compose --env-file .env -f deploy/compose.yaml config
 ```
 
 Completed:
@@ -827,7 +827,7 @@ Acceptance:
 python3 -m pytest vira_server/tests -q
 python3 -m pytest vira_server/tests -q
 ./scripts/docs.sh build
-docker compose config
+docker compose --env-file .env -f deploy/compose.yaml config
 ```
 
 Completed:

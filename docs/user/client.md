@@ -35,7 +35,7 @@ which artifact is published.
 
 ## Get the app
 
-The client is built from the [`client/`](https://github.com/Vishalsng112/VIRA/tree/main/client)
+The client is built from the [`vira_client/`](https://github.com/Vishalsng112/VIRA/tree/main/vira_client)
 directory in this repository. Build outputs are produced by the
 [client workflow](https://github.com/Vishalsng112/VIRA/actions/workflows/build-client.yml).
 
@@ -85,4 +85,4 @@ development; use HTTPS when the server is reachable from other machines.
   `VIRA_BIND_ADDRESS=0.0.0.0` in `.env` and restart.
 
 For developer-level details — module layout, collectors and API contract — see
-the [client README](https://github.com/Vishalsng112/VIRA/blob/main/client/README.md).
+the [client README](https://github.com/Vishalsng112/VIRA/blob/main/vira_client/README.md).

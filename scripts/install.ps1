@@ -166,8 +166,8 @@ function Invoke-Compose([string[]]$composeArgs) {
 # ---------------------------------------------------------------------------
 # Fetch VIRA
 # ---------------------------------------------------------------------------
-$composePath = Join-Path $Dir "compose.yaml"
-$viraPath = Join-Path $Dir "vira"
+$composePath = Join-Path $Dir "deploy/compose.yaml"
+$viraPath = Join-Path $Dir "vira_server"
 if ((Test-Path $composePath) -and (Test-Path $viraPath)) {
   Write-Step "Existing VIRA checkout found at $Dir"
   if ((Test-Path (Join-Path $Dir ".git")) -and (Have "git")) {
@@ -198,8 +198,8 @@ if ((Test-Path $composePath) -and (Test-Path $viraPath)) {
     Remove-Item $zip, $extract -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
-if (-not (Test-Path (Join-Path $Dir "compose.yaml"))) {
-  Fail "VIRA download did not contain compose.yaml."
+if (-not (Test-Path (Join-Path $Dir "deploy/compose.yaml"))) {
+  Fail "VIRA download did not contain deploy/compose.yaml."
 }
 
 # ---------------------------------------------------------------------------
@@ -248,10 +248,10 @@ if (Test-Path $envPath) {
 
 $composeFiles = @()
 if ($OllamaMode -eq "bundled") {
-  $composeFiles += @("-f", "compose.yaml")
-  if ($Gpu) { $composeFiles += @("-f", "compose.gpu.yaml") }
+  $composeFiles += @("--env-file", (Join-Path $Dir ".env"), "-f", (Join-Path $Dir "deploy/compose.yaml"))
+  if ($Gpu) { $composeFiles += @("-f", (Join-Path $Dir "deploy/compose.gpu.yaml")) }
 } else {
-  $composeFiles += @("-f", "compose.host-ollama.yaml")
+  $composeFiles += @("--env-file", (Join-Path $Dir ".env"), "-f", (Join-Path $Dir "deploy/compose.host-ollama.yaml"))
 }
 
 $env:VIRA_OLLAMA_MODEL = $Model

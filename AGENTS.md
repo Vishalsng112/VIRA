@@ -23,7 +23,7 @@ The VIRA Server roadmap wins over any other engineering plan.
 
 VIRA is a self-hosted, local-first context and tool server for AI agents. It
 gives agents permissioned access to devices, memory, data and MCP tools. The
-server is Python/FastAPI; `client/` is the Flutter device companion (VIRA Link).
+server is Python/FastAPI; `vira_client/` is the Flutter device companion (VIRA Link).
 
 ```text
 device/sensor -> validated event -> stored fact -> agent context -> tool call -> answer
@@ -85,9 +85,9 @@ Run from the repository root unless noted.
 | Doctor | `python3 -m vira_server doctor` |
 | Docs strict build | `./scripts/docs.sh build` |
 | Docs preview | `./scripts/docs.sh serve` |
-| Client analyze/test | `cd client && flutter analyze && flutter test` |
+| Client analyze/test | `cd vira_client && flutter analyze && flutter test` |
 | Web console build | `cd vira_server/web/frontend && npm ci && npm run build` |
-| Compose validation | `docker compose config >/dev/null` |
+| Compose validation | `docker compose --env-file .env.example -f deploy/compose.yaml config >/dev/null` |
 
 Re-measure the test baseline before relying on any recorded number.
 
@@ -115,8 +115,8 @@ Re-measure the test baseline before relying on any recorded number.
 | `vira_server/sdk/` | stable component and plugin SDK |
 | `vira_server/tests/` | pytest suite mirrored by target area with shared fixtures |
 | `vira_server/web/` | web console source and built static assets |
-| `client/` | VIRA Link (Flutter) |
-| `examples/plugins/`, `examples/mcp/` | copyable extension examples |
+| `vira_client/` | VIRA Link (Flutter) |
+| `examples/mcp/` | copyable MCP server examples |
 | `docs/` | user manual, developer manual, reference and roadmaps |
 | `scripts/` | installers, reference export, release and structure tooling |
 
@@ -132,7 +132,7 @@ Re-measure the test baseline before relying on any recorded number.
 - **Policy or approval change:** update `vira_server/security/` and the relevant
   tests together.
 - **Client collector:** follow `docs/dev/roadmap/client.md` §10; update the
-  capability matrix and `client/README.md`.
+  capability matrix and `vira_client/README.md`.
 - **Docs-only change:** keep claims tied to code or tests; run the strict docs
   build.
 

@@ -147,18 +147,18 @@ VIRA Link to use the dashboard or chat.
 ```bash
 cd ~/vira
 # edit VIRA_OLLAMA_MODEL in .env, then
-docker compose up -d
-docker compose exec ollama ollama pull llama3.1:8b
+docker compose --env-file .env -f deploy/compose.yaml up -d
+docker compose --env-file .env -f deploy/compose.yaml exec ollama ollama pull llama3.1:8b
 ```
 
 ## Stop / restart / logs
 
 ```bash
 cd ~/vira
-docker compose ps
-docker compose logs -f vira worker
-docker compose restart vira worker
-docker compose down
+docker compose --env-file .env -f deploy/compose.yaml ps
+docker compose --env-file .env -f deploy/compose.yaml logs -f vira worker
+docker compose --env-file .env -f deploy/compose.yaml restart vira worker
+docker compose --env-file .env -f deploy/compose.yaml down
 ```
 
 ## Uninstall
@@ -167,13 +167,13 @@ Stop the containers:
 
 ```bash
 cd ~/vira
-docker compose down
+docker compose --env-file .env -f deploy/compose.yaml down
 ```
 
 Remove everything, including the database, master key and models:
 
 ```bash
-docker compose down -v
+docker compose --env-file .env -f deploy/compose.yaml down -v
 rm -rf ~/vira
 ```
 
@@ -181,7 +181,7 @@ Windows:
 
 ```powershell
 cd $env:USERPROFILE\VIRA
-docker compose down -v
+docker compose --env-file .env -f deploy/compose.yaml down -v
 Remove-Item $env:USERPROFILE\VIRA -Recurse -Force
 ```
 

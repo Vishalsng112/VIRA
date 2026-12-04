@@ -22,7 +22,7 @@ the same allow-list, deduplication and retention.
 | Agents | Router passes `device_id`/`actor_user_id`; scheduler queues events instead of dropping them; `ChatAgent` is re-entrant (no per-request instance state); a failed event no longer disables an agent | `agent_orchestration/*`, `agent/*` |
 | API conventions | `/api/v1` aliases for legacy routes, error body `{detail, error:{code,message,correlation_id}}`, server-side `X-Correlation-ID`, cursor pagination | `api/deps.py` |
 | Client | Reference endpoint client: enroll, secure credential file, offline SQLite queue, backoff, heartbeat | `clients/endpoint_agent.py` |
-| Flutter client | VIRA Link: device enrollment, modular capture, offline outbox, heartbeat, batch sync, device management. Targets Android, iOS, web, Linux and Windows. | `client/` |
+| Flutter client | VIRA Link: device enrollment, modular capture, offline outbox, heartbeat, batch sync, device management. Targets Android, iOS, web, Linux and Windows. | `vira_client/` |
 
 ## Requirement traceability (implemented)
 
@@ -44,6 +44,6 @@ NFR-REL-01, NFR-OBS-01, NFR-COMP-01 map to the tests in
 ## Operating notes
 
 * After upgrading, existing users are kept (all are `admin`); each gets a `public_id`. Run once; migrations are idempotent.
-* Create users: `POST /api/v1/admin/users`. Enrol a laptop from the Devices page or `POST /api/v1/devices/register`, or use the Flutter companion in `client/` (VIRA Link) on Android, iOS, web, Linux or Windows.
+* Create users: `POST /api/v1/admin/users`. Enrol a laptop from the Devices page or `POST /api/v1/devices/register`, or use the Flutter companion in `vira_client/` (VIRA Link) on Android, iOS, web, Linux or Windows.
 * Set `auth.secret_key` and serve behind TLS before exposing remote devices.
 * Run tests: `python -m unittest vira.tests.devices.test_multi_device -v`.

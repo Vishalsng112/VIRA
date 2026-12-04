@@ -105,7 +105,7 @@ The selected model may not be available under that name. Set
 `VIRA_OLLAMA_MODEL` in `.env`, then pull the same name manually:
 
 ```bash
-docker compose exec ollama ollama pull <model>
+docker compose --env-file .env -f deploy/compose.yaml exec ollama ollama pull <model>
 ```
 
 ## Port is already in use
@@ -142,8 +142,8 @@ cd client
 ## Where are the logs?
 
 ```bash
-docker compose logs -f vira-server
-docker compose logs -f worker
+docker compose --env-file .env -f deploy/compose.yaml logs -f vira-server
+docker compose --env-file .env -f deploy/compose.yaml logs -f worker
 ```
 
 Operational endpoints: `/api/v1/system/health` (public summary, admin detail with a session)
@@ -152,4 +152,4 @@ and `/api/v1/system/metrics` (administrator).
 ## Still stuck?
 
 Open an issue at <https://github.com/Vishalsng112/VIRA/issues> with the output of
-`docker compose ps`, `docker compose logs vira-server` and your OS/architecture.
+`docker compose --env-file .env -f deploy/compose.yaml ps`, `docker compose --env-file .env -f deploy/compose.yaml logs vira-server` and your OS/architecture.

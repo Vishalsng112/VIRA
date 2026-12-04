@@ -63,7 +63,7 @@ Thumbs.db
 .settings/
 
 # ---------------------------------------------------------------------------
-# Flutter / Dart safety nets (client/.gitignore handles the client tree)
+# Flutter / Dart safety nets (vira_client/.gitignore handles the client tree)
 # ---------------------------------------------------------------------------
 .dart_tool/
 .flutter-plugins-dependencies

@@ -20,7 +20,7 @@ from typing import Iterable, List, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 CHANGELOG = ROOT / "CHANGELOG.md"
-CLIENT_PUBSPEC = ROOT / "client" / "pubspec.yaml"
+CLIENT_PUBSPEC = ROOT / "vira_client" / "pubspec.yaml"
 
 SERVER = "server"
 CLIENT = "client"
@@ -116,7 +116,7 @@ def check(tag: str, product: str = "auto",
         if release.version != expected:
             failures.append(
                 f"tag version {release.version!r} does not match "
-                f"client/pubspec.yaml version {expected!r}")
+                f"vira_client/pubspec.yaml version {expected!r}")
 
     if failures:
         for failure in failures:

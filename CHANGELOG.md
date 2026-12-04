@@ -593,7 +593,7 @@ All notable changes to VIRA are documented here. The format follows
 - VIRA Link first-run permission setup: notifications use Android's in-app
   runtime prompt, activity insights are opt-in and off by default, and Android
   Usage Access guidance adapts to sideloaded installs. Developers can run
-  `client/tool/grant_android_permissions.sh` after installing a debug APK.
+  `vira_client/tool/grant_android_permissions.sh` after installing a debug APK.
 
 ### Removed
 

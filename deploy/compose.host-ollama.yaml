@@ -3,7 +3,7 @@
 #
 # Recommended on macOS (Metal acceleration) and for existing Ollama installs.
 #
-#   docker compose -f compose.host-ollama.yaml up -d --build
+#   docker compose -f deploy/compose.yaml -f deploy/compose.host-ollama.yaml up -d --build
 #
 # Start native Ollama so Docker can reach it:
 #   OLLAMA_HOST=0.0.0.0:11434 ollama serve
@@ -14,7 +14,7 @@ name: vira
 services:
   vira:
     build:
-      context: .
+      context: ..
       args:
         VIRA_UID: ${VIRA_UID:-1000}
         VIRA_GID: ${VIRA_GID:-1000}
@@ -38,7 +38,7 @@ services:
       - vira-data:/data
       - vira-workspaces:/workspaces
       - vira-storage:/storage
-      - ./config.yaml:/app/config.yaml
+      - ../config.yaml:/app/config.yaml
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/livez >/dev/null || exit 1"]
       interval: 30s
@@ -70,7 +70,7 @@ services:
       - vira-data:/data
       - vira-workspaces:/workspaces
       - vira-storage:/storage
-      - ./config.yaml:/app/config.yaml
+      - ../config.yaml:/app/config.yaml
     depends_on:
       vira:
         condition: service_healthy

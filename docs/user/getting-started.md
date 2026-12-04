@@ -56,13 +56,13 @@ hardware, see [Choose a local model](models.md).
 git clone https://github.com/Vishalsng112/VIRA.git
 cd VIRA
 cp .env.example .env
-docker compose up -d --build
+docker compose --env-file .env -f deploy/compose.yaml up -d --build
 ```
 
 Then pull the default model:
 
 ```bash
-docker compose exec ollama ollama pull qwen3.5:9b
+docker compose --env-file .env -f deploy/compose.yaml exec ollama ollama pull qwen3.5:9b
 ```
 
 Open <http://localhost:8000>.

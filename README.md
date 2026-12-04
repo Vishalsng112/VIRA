@@ -122,8 +122,8 @@ git clone https://github.com/Vishalsng112/VIRA.git
 cd VIRA
 cp .env.example .env
 
-docker compose up -d --build
-docker compose --profile setup run --rm model-pull
+docker compose --env-file .env -f deploy/compose.yaml up -d --build
+docker compose --env-file .env -f deploy/compose.yaml --profile setup run --rm model-pull
 ```
 
 Open <http://localhost:8000>. The first visit creates the admin account.
@@ -133,7 +133,7 @@ This starts VIRA Server, the durable worker and a bundled Ollama service. Edit
 already installed on the host — recommended on macOS for Metal acceleration — use:
 
 ```bash
-docker compose -f compose.host-ollama.yaml up -d --build
+docker compose --env-file .env -f deploy/compose.host-ollama.yaml up -d --build
 ```
 
 Make sure the host Ollama listens on `0.0.0.0:11434`, not only `127.0.0.1`.
@@ -296,7 +296,7 @@ design.
 
 ### Device companion: VIRA Link
 
-`client/` is **VIRA Link**, a modular Flutter client for Android, iOS, the web,
+`vira_client/` is **VIRA Link**, a modular Flutter client for Android, iOS, the web,
 Linux, Windows and macOS (Apple Silicon). It signs in as a VIRA user, enrolls the
 device, captures only the signals you enable, stores every event in a local
 outbox, and sends bounded batches to the server when it is reachable. Offline
@@ -313,7 +313,7 @@ flutter pub get
 flutter run -d chrome       # or android, ios, linux, windows, macos
 ```
 
-See [client/README.md](client/README.md) for the module layout and API contract.
+See [vira_client/README.md](vira_client/README.md) for the module layout and API contract.
 
 ---
 
@@ -353,9 +353,9 @@ vira_server/integrations/   LLM providers, plugins and notifications
 vira_server/operations/     jobs, outbox, backups, alerts and worker
 vira_server/platform/       lifecycle, settings, database, events and scheduler
 vira_server/web/            web console source and built static assets
-client/                     VIRA Link device companion (Flutter)
+vira_client/                VIRA Link device companion (Flutter)
 config.yaml                 runtime configuration
-Dockerfile / compose*.yaml  production server and Ollama deployment
+deploy/                     Dockerfile, compose files and container scripts
 docs/                       documentation source (portal + manual + site config)
 ```
 

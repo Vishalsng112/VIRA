@@ -302,7 +302,7 @@ need to be predictable.
 - [x] Decide the macOS strategy:
   - add a native Flutter macOS target; or
   - officially support the web/PWA client on macOS and document the limits.
-  Added a native Flutter macOS target (`client/macos`, Apple Silicon CI build,
+  Added a native Flutter macOS target (`vira_client/macos`, Apple Silicon CI build,
   network/keychain entitlements). Intel Macs use the documented web/PWA client.
 - [x] Polish Windows and Linux installers:
   - signed artifacts where possible;

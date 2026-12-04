@@ -11,9 +11,9 @@ removed, and `vira_server` has no imports from it.
 - SQLite and PostgreSQL importers, dry-run reporting and rollback tests exist in
   `vira_server/cli/migration.py` and `vira_server/tests/test_migration_cutover.py`.
 - The API, CLI, worker and web console run from `vira_server`.
-- Docker builds use the root `Dockerfile` with `CMD ["python", "-m",
+- Docker builds use the root `deploy/Dockerfile` with `CMD ["python", "-m",
   "vira_server", "api"]`.
-- `compose.yaml` runs the worker as `python -m vira_server worker`.
+- `deploy/compose.yaml` runs the worker as `python -m vira_server worker`.
 - The legacy test suite, package and migration-era documentation were removed on
   explicit owner instruction.
 
