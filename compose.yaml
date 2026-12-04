@@ -23,13 +23,18 @@ services:
     ports:
       - "${VIRA_BIND_ADDRESS:-0.0.0.0}:${VIRA_PORT:-8000}:8000"
     environment:
-      VIRA_HOST: 0.0.0.0
-      VIRA_PORT: 8000
+      VIRA_API_HOST: 0.0.0.0
+      VIRA_API_PORT: 8000
       VIRA_CONFIG: /app/config.yaml
+      VIRA_DATA_DIR: /data
+      VIRA_WORKSPACE_ROOT: /workspaces
+      VIRA_STORAGE_ROOT: /storage
       VIRA_OLLAMA_URL: ${VIRA_OLLAMA_URL:-http://ollama:11434}
       VIRA_OLLAMA_MODEL: ${VIRA_OLLAMA_MODEL:-qwen3.5:9b}
     volumes:
-      - vira-data:/app/data
+      - vira-data:/data
+      - vira-workspaces:/workspaces
+      - vira-storage:/storage
       - ./config.yaml:/app/config.yaml
     depends_on:
       ollama:
@@ -55,13 +60,18 @@ services:
     image: vira:latest
     container_name: vira-worker
     restart: unless-stopped
-    command: ["python", "-m", "vira.operations.worker"]
+    command: ["python", "-m", "vira_server", "worker"]
     environment:
       VIRA_CONFIG: /app/config.yaml
+      VIRA_DATA_DIR: /data
+      VIRA_WORKSPACE_ROOT: /workspaces
+      VIRA_STORAGE_ROOT: /storage
       VIRA_OLLAMA_URL: ${VIRA_OLLAMA_URL:-http://ollama:11434}
       VIRA_OLLAMA_MODEL: ${VIRA_OLLAMA_MODEL:-qwen3.5:9b}
     volumes:
-      - vira-data:/app/data
+      - vira-data:/data
+      - vira-workspaces:/workspaces
+      - vira-storage:/storage
       - ./config.yaml:/app/config.yaml
     depends_on:
       vira:
@@ -110,4 +120,6 @@ services:
 
 volumes:
   vira-data:
+  vira-workspaces:
+  vira-storage:
   ollama-models:

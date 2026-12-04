@@ -91,5 +91,5 @@ session-*.md
 /release/
 
 # VIRA Console frontend
-vira/web/frontend/node_modules/
-vira/web/frontend/dist/
+vira_server/web/frontend/node_modules/
+vira_server/web/frontend/dist/

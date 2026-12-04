@@ -88,15 +88,15 @@ vira.context
 Allowed:
 
 ```python
-from vira.knowledge.contracts import SearchRequest
-from vira.knowledge.service import KnowledgeService
+from vira_server.knowledge.contracts import SearchRequest
+from vira_server.knowledge.service import KnowledgeService
 ```
 
 Not allowed:
 
 ```python
-from vira.knowledge.store import KnowledgeStore
-from vira.devices.core.store import DeviceStore
+from vira_server.knowledge.store import KnowledgeStore
+from vira_server.devices.core.store import DeviceStore
 ```
 
 Rules:

@@ -55,13 +55,13 @@ llm:
 Run the doctor to confirm the model is installed and the context is configured:
 
 ```bash
-python -m vira doctor
+python -m vira_server doctor
 ```
 
 ## Check your machine first
 
 ```bash
-python -m vira doctor
+python -m vira_server doctor
 ```
 
 The doctor checks Docker and Compose, Ollama reachability, the selected model
@@ -113,7 +113,7 @@ the API.
 A larger Ollama host also works:
 
 ```bash
-VIRA_OLLAMA_URL=http://gpu-box.lan:11434 python run.py
+VIRA_OLLAMA_URL=http://gpu-box.lan:11434 python -m vira_server api
 ```
 
 ## Switch models without restarting
@@ -136,14 +136,12 @@ curl -s -X POST http://localhost:8000/api/v1/models/select \
 VIRA saves the choice to `config.yaml` and updates the running provider. Pull the
 model first with `ollama pull <model>`.
 
-## Measure before you change
+## Verify after you change
 
-Run the tool-use benchmark against your own server and model:
+Send a test message in the console and confirm the selected model appears in the
+chat header. The server test suite covers provider selection and streaming
+without requiring a live model:
 
 ```bash
-VIRA_USERNAME=you VIRA_PASSWORD=... python3 scripts/benchmark.py --runs 10
+python3 -m pytest vira_server/tests/test_integrations.py -q
 ```
-
-The deterministic layer runs in CI. The live layer records whether device,
-database, RAG and web questions actually selected tools. See the
-[tool-use benchmark](../dev/benchmarks/tool-use.md) for the current baseline.

@@ -16,7 +16,7 @@ component model, but storage still had two schema paths: baseline DDL in
 every later component build on an unstable contract.
 
 **Decision:** Mature components in dependency order, starting with **State &
-Storage**. Keep the SQLite baseline in `vira/identity/auth/schema.py` and apply it as
+Storage**. Keep the SQLite baseline in `vira_server/identity/auth/schema.py` and apply it as
 migration 000. All new tables and columns are numbered migrations. PostgreSQL
 keeps one complete schema script with idempotent `ALTER` statements for
 upgrades, and a parity test compares every table/column against SQLite. Fresh
@@ -85,7 +85,7 @@ agent, sequential tasks degraded under every MAS variant, and independent
 agents amplified errors 17.2× versus 4.4× for centralized coordination.
 
 **Decision:** Add reusable architecture bases in
-`vira/agent/architectures.py` and export them from `vira.agent`. Keep
+`vira_server/agent/architectures.py` and export them from `vira.agent`. Keep
 `SingleAgent` as the default. Encode the paper's selection rules in
 `recommend_architecture()`: sequential/non-decomposable and high-baseline tasks
 stay single-agent; tool-heavy and dynamic tasks may use decentralized
@@ -109,9 +109,9 @@ and history. Read-only tools were rejected because the executor always checked
 the `execute` action, MCP tools were only half-wired, and per-conversation
 history lived in a class-level dict shared by every instance.
 
-**Decision:** Make `vira/agent/base_agent.py` the only `BaseAgent` (lifecycle, task
+**Decision:** Make `vira_server/agent/base_agent.py` the only `BaseAgent` (lifecycle, task
 contract, per-task identity, helpers, tool policy) and add
-`vira/agent/llm_agent.py` for LLM/tool agents. `ChatAgent` becomes a thin
+`vira_server/agent/llm_agent.py` for LLM/tool agents. `ChatAgent` becomes a thin
 subclass handling only chat events, history and responses. Tool permission
 actions are resolved from each tool's declared permissions. Any permitted tool,
 including qualified MCP tools, may be called by name even when it was not in the

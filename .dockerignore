@@ -7,6 +7,7 @@ data
 docs
 packaging
 *.png
+!vira_server/web/static/branding/*.png
 *.jpg
 *.jpeg
 *.gif
@@ -24,3 +25,6 @@ venv
 !.env.example
 cookies.ck
 devices.png
+vira_server/web/frontend/node_modules
+vira_server/web/frontend
+examples

@@ -16,16 +16,13 @@ from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 
-REMOVED_PATHS = ("vira/tools.py",)
+REMOVED_PATHS = ("vira/", "run.py")
 REMOVED_SYMBOLS = ()
 
 # These pages intentionally discuss the removed package as history.
 HISTORICAL_ALLOWLIST = {
-    "AGENTS.md",
     "CHANGELOG.md",
-    "docs/dev/architecture/tooling.md",
-    "docs/dev/roadmap/execution.md",
-    "docs/dev/roadmap/server.md",
+    "release/",
 }
 
 LINK = re.compile(r"\]\(([^)]+)\)")
@@ -126,17 +123,18 @@ def check_file(path: Path) -> list[str]:
                         f"{relative}:{line_number}: {reason} ({destination!r})"
                     )
 
-    if relative in HISTORICAL_ALLOWLIST:
+    if any(relative == item or relative.startswith(item)
+           for item in HISTORICAL_ALLOWLIST):
         return failures
 
     for line_number, line in enumerate(text.splitlines(), 1):
         if any(marker in line for marker in REMOVED_PATHS):
             failures.append(
-                f"{relative}:{line_number}: references a removed path; use vira/tools/"
+                f"{relative}:{line_number}: references the removed legacy package; use vira_server/"
             )
         if any(pattern.search(line) for pattern in REMOVED_SYMBOLS):
             failures.append(
-                f"{relative}:{line_number}: references the removed vira.tools package"
+                f"{relative}:{line_number}: references a removed legacy symbol"
             )
     return failures
 

@@ -38,7 +38,7 @@ attention”, use the **Run the setup check** link there; see
 If the card reports a problem and you want the full diagnostic:
 
 ```bash
-python -m vira doctor
+python -m vira_server doctor
 ```
 
 It verifies Docker, Ollama, the selected model and context, the port, the

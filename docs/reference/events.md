@@ -1,12 +1,12 @@
 # Event reference
 
-All VIRA events share one structure, defined in `vira/platform/events/contracts.py`.
+All VIRA events share one structure, defined in `vira_server/platform/events/contracts.py`.
 Events use a `domain.entity.action` naming convention and are published through
 the `KernelHost` dispatcher, which checks the event authorizer, writes durable
 events to the outbox and then publishes to the event plane.
 
 For the full dataclass, priority levels and publishing examples, see
-[Event standard](../dev/architecture/framework.md#event-standard-kernel-events).
+[Server design](../dev/designs/server/03-high-level-design.md).
 
 ## Namespaces
 

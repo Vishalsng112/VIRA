@@ -1,10 +1,9 @@
 # VIRA Server
 
-Status: Roadmap Steps 1-15 complete; owner release pending
+Status: Roadmap Steps 1-15 complete; compatibility release validation pending
 
-This package is the clean implementation described in
-`docs/dev/designs/server/`. The legacy `vira` package remains installed for the
-compatibility window and rollback path until the owner release gates complete.
+This package is the server implementation described in
+`docs/dev/designs/server/`. The legacy `vira` package has been removed.
 
 ## Current scope
 
@@ -94,14 +93,14 @@ Implemented so far:
 - environment-gated live provider, S3 and Bubblewrap tests
 - parity checklist and legacy removal plan
 
-The new service slices are implemented. The active work queue is now
-`docs/dev/roadmap/vira_server.md`; Steps 1 through 15 are implemented. The
-legacy `vira` package remains installed until the owner compatibility release and
-platform validation gates complete.
+The service slices are implemented. The active work queue is now
+`docs/dev/roadmap/vira_server.md`; Steps 1 through 15 are implemented and the
+legacy package has been removed. Compatibility release and cross-platform
+validation remain owner actions.
 
 ## Rules
 
-- The package must not import the legacy `vira` package.
+- The package must not import the removed legacy package.
 - Module imports follow the order in `docs/dev/designs/server/03-high-level-design.md`.
 - Public contracts live in `contracts.py`.
 - Application code contains no inline comments.
@@ -119,8 +118,4 @@ Run the new implementation tests with:
 python3 -m pytest vira_server/tests -q
 ```
 
-The legacy suite remains:
-
-```bash
-python3 -m pytest vira/tests -q
-```
+The suite runs without the removed legacy package.

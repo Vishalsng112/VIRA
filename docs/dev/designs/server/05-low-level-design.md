@@ -8,7 +8,7 @@ Every server module follows the same internal shape unless it has a documented
 reason not to:
 
 ```text
-vira/<module>/
+vira_server/<module>/
   contracts.py      public types, protocols and errors
   models.py         internal domain models
   service.py        application service used by other modules

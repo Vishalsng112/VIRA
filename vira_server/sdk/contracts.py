@@ -12,6 +12,8 @@ from vira_server.core.contracts import (
     Manifest,
     StrictModel,
 )
+from vira_server.tools.contracts import ToolContext, ToolMetadata
+from vira_server.tools.tool import BaseTool
 
 
 class PluginManifest(StrictModel):
@@ -55,6 +57,7 @@ class Plugin(Protocol):
 
 
 __all__ = [
+    "BaseTool",
     "Capability",
     "Component",
     "ComponentContext",
@@ -63,4 +66,7 @@ __all__ = [
     "Plugin",
     "PluginContext",
     "PluginManifest",
+    "StrictModel",
+    "ToolContext",
+    "ToolMetadata",
 ]

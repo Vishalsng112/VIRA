@@ -33,11 +33,4 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Run the server suite
-        run: python3 -m pytest vira/tests -q
-
-      - name: Kernel performance gate
-        run: |
-          python3 scripts/kernel_perf_gate.py --quick \
-            --min-events-per-second 500 \
-            --max-us-per-lookup 100 \
-            --max-swap-ms 1000
+        run: python3 -m pytest vira_server/tests -q

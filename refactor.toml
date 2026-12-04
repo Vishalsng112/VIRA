@@ -1,183 +1,41 @@
-# Restructure guardrails for code_rebase.md.
-#
-# baseline = true keeps the recorded import cycles and vague names as
-# warnings while the migration is in progress. Stage 13 flips this to false.
+# Structural guardrails for the VIRA Server package.
 [mode]
 baseline = false
 
 [layers]
 core = []
-db = ["core"]
-sdk = ["core"]
-identity = ["core", "db"]
-security = ["core", "identity"]
-platform = ["core", "security"]
-knowledge = ["core", "platform", "identity", "sdk"]
-execution = ["core", "platform", "identity", "sdk"]
-devices = ["core", "platform", "security", "identity", "sdk"]
-tools = ["core", "platform", "security", "identity", "execution", "devices", "sdk"]
-integrations = ["core", "platform", "security", "identity", "tools", "sdk"]
-agent = ["core", "platform", "security", "identity", "knowledge", "execution", "devices", "tools", "integrations", "sdk"]
-operations = ["core", "platform", "security", "identity", "knowledge", "execution", "devices", "tools", "integrations", "agent", "sdk"]
-evaluation = ["core", "platform", "security", "identity", "knowledge", "execution", "devices", "tools", "integrations", "agent", "sdk"]
-plugins = ["core", "integrations"]
+platform = ["core"]
+sdk = ["core", "tools"]
+identity = ["core", "platform"]
+security = ["core", "identity", "platform"]
+knowledge = ["core", "platform"]
+execution = ["core", "platform"]
+devices = ["core", "identity", "platform"]
+tools = ["core", "execution", "identity", "knowledge", "platform", "security"]
+integrations = ["core", "platform", "tools"]
+agent = ["core", "identity", "integrations", "knowledge", "platform", "tools"]
+operations = ["agent", "core", "devices", "execution", "identity", "integrations", "knowledge", "platform", "security", "tools"]
+evaluation = ["core"]
 api = ["*"]
 cli = ["*"]
 
 [cycles]
-# Stage 13: the import-time graph must be acyclic.
 baseline = []
 allowed = []
 
 [paths]
-# Old import paths or directory names that must no longer appear. Add entries
-# as each stage moves a cluster.
 forbidden = [
-  "vira/tooling",
-  "vira.mcp",
-  "vira.tools.servers",
-  "vira.tools.services",
-  "vira/kernel",
-  "vira.kernel",
-  "vira/platform/kernel/events",
-  "vira.platform.kernel.events",
-  "vira/config_schema",
-  "vira.config_schema",
-  "vira/errors.py",
-  "vira.errors",
-  "vira/event_schemas",
-  "vira.event_schemas",
-  "vira/observability",
-  "vira.platform.metrics",
-  "vira/agent_runtime",
-  "vira.agent_runtime",
-  "vira/agent_orchestration",
-  "vira.agent_orchestration",
-  "vira/platform/kernel/agents",
-  "vira.platform.kernel.agents",
-  "vira/agent/definitions",
-  "vira.agent.definitions",
-  "vira.agent.toolbox",
-  "vira.agent.toolcalls",
-  "vira.agent.tool_output",
-  "vira/memory",
-  "vira.memory",
-  "vira/rag/",
-  "vira.rag.",
-  "vira.rag import",
-  "vira/sandbox",
-  "vira.sandbox",
-  "vira/workspace",
-  "vira.workspace",
-  "vira/storage",
-  "vira.storage",
-  "vira/auth",
-  "vira.auth",
-  "vira/account",
-  "vira.account",
-  "vira/organizations",
-  "vira.organizations",
-  "vira/family",
-  "vira.family",
-  "vira/sensors",
-  "vira.sensors",
-  "vira/push",
-  "vira.push",
-  "vira/clients",
-  "vira.clients",
-  "vira/access",
-  "vira.access",
-  "vira/insights",
-  "vira.insights.",
-  "vira/llm",
-  "vira.llm",
-  "vira/generated",
-  "vira.generated",
-  "vira/updates",
-  "vira.updates",
-  "vira/notifications",
-  "vira.notifications",
-  "vira.plugins.manager",
-  "vira.plugins.store",
-  "vira.plugins.base_plugin",
-  "vira/jobs",
-  "vira.jobs",
-  "vira/ops",
-  "vira.ops",
-  "vira/scaling",
-  "vira.scaling",
-  "vira/worker",
-  "vira.worker",
-  "vira/api/routes_",
-  "vira.api.routes_",
-  "vira/api/core_models",
-  "vira.api.core_models",
-  "vira/api/core_helpers",
-  "vira.api.core_helpers",
-  "vira/doctor",
-  "vira.doctor",
-  "vira/setup_check",
-  "vira.setup_check",
-  "vira/migrate_config",
-  "vira.migrate_config",
-  "vira/agent/Agents",
-  "vira.agent.Agents",
-  "vira/plugins",
-  "vira.plugins",
-  "vira/ratelimit",
-  "vira.ratelimit",
-  "vira/secrets",
-  "vira.secrets",
-  "vira/db/",
-  "vira.db.postgres",
-  "vira/agent/agent",
-  "vira.agent.agent",
-  "vira/operations/ops",
-  "vira.operations.ops",
-  "vira/api/account_data",
-  "vira.api.account_data",
-  "vira/api/http_helpers",
-  "vira.api.http_helpers",
-  "vira/integrations/plugins/api",
-  "vira.integrations.plugins.api",
-  "vira/integrations/plugins/manifest",
-  "vira.integrations.plugins.manifest",
-  "vira/integrations/plugins/base_plugin",
-  "vira/knowledge/memory/types",
-  "vira.knowledge.memory.types",
-  "vira/identity/account",
-  "vira.identity.account",
-  "vira/tools/core/manifest",
-  "vira.tools.core.manifest",
-  "vira/tools/packs/database/manifest",
-  "vira.tools.packs.database.manifest",
-  "vira/tools/packs/knowledge/manifest",
-  "vira.tools.packs.knowledge.manifest",
-  "vira/tools/packs/sandbox/manifest",
-  "vira.tools.packs.sandbox.manifest",
-  "vira/tools/packs/shell/manifest",
-  "vira.tools.packs.shell.manifest",
-  "vira/tools/packs/web/manifest",
-  "vira.tools.packs.web.manifest",
-  "vira/tools/packs/workspace/manifest",
-  "vira.tools.packs.workspace.manifest",
-  "vira/tools/packs/vira_core/manifest",
-  "vira.tools.packs.vira_core.manifest",
+  "vira/",
+  "from vira.",
+  "import vira.",
+  "-m vira ",
+  "run.py",
 ]
-# Planning and history documents intentionally mention old and target paths.
 ignore = [
-  "code_rebase.md",
   "CHANGELOG.md",
-  "docs/dev/roadmap/",
-  "docs/dev/architecture/framework-map.md",
-  "refactor.toml",
-  "scripts/refactor/",
-  "vira/auth/migrations.py",
-  "vira/identity/auth/migrations.py",
-  "vira/identity/auth/migrations.py",
-  "vira/tests/identity/test_storage_migrations.py",
   "release/",
-  "docs/dev/designs/consolidation-pass.md",
+  "refactor.toml",
+  "scripts/check_docs.py",
 ]
 
 [naming]

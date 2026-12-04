@@ -260,8 +260,8 @@ access:
 
 ## Adding another provider
 
-Providers live in `vira/devices/access/providers.py` and are registered by
-`vira/devices/access/resolver.py`. A provider needs:
+Providers live in `vira_server/devices/access/providers.py` and are registered by
+`vira_server/devices/access/resolver.py`. A provider needs:
 
 - a `kind` and `label`
 - a `status(request, settings)` method returning an `AccessEndpoint`

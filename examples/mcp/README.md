@@ -37,7 +37,7 @@ Then enable it and restrict tools with MCP policies in the dashboard or
 The example test performs a real stdio handshake, lists tools and calls one:
 
 ```bash
-python3 -m unittest vira.tests.integrations.test_examples -v
+python3 -m pytest vira_server/tests/test_mcp.py -q
 ```
 
 ## Office connector

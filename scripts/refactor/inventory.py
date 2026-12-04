@@ -18,7 +18,7 @@ SKIP_PARTS = {
     "__pycache__", ".git", ".venv", "node_modules", "dist", "build", "data",
     "client", "site", "site-pdf",
 }
-SKIP_PREFIXES = ("vira/web/static", "vira/web/frontend")
+SKIP_PREFIXES = ("vira_server/web/static", "vira_server/web/frontend")
 SKIP_TOP_LEVEL = {"tests", "web", "__pycache__"}
 DEFAULT_VAGUE = {"base.py", "common.py", "utils.py", "helpers.py"}
 
@@ -44,9 +44,9 @@ def _skipped(path: Path, root: Path) -> bool:
 
 
 def top_level_packages(root: Path) -> List[str]:
-    vira = root / "vira"
+    package = root / "vira_server"
     result = []
-    for path in sorted(vira.iterdir()):
+    for path in sorted(package.iterdir()):
         if not path.is_dir() or path.name in SKIP_TOP_LEVEL:
             continue
         if any(child.suffix == ".py" for child in path.iterdir()):
@@ -55,25 +55,25 @@ def top_level_packages(root: Path) -> List[str]:
 
 
 def top_level_modules(root: Path) -> List[str]:
-    vira = root / "vira"
-    return sorted(path.stem for path in vira.glob("*.py"))
+    package = root / "vira_server"
+    return sorted(path.stem for path in package.glob("*.py"))
 
 
 def python_files(root: Path) -> List[Path]:
-    vira = root / "vira"
+    package = root / "vira_server"
     return sorted(
-        path for path in vira.rglob("*.py")
+        path for path in package.rglob("*.py")
         if not _skipped(path, root)
     )
 
 
 def test_modules(root: Path) -> List[Path]:
-    return sorted((root / "vira" / "tests").rglob("test_*.py"))
+    return sorted((root / "vira_server" / "tests").rglob("test_*.py"))
 
 
 def _relative_module(path: Path, root: Path, level: int,
                      module: str) -> str:
-    relative = path.resolve().relative_to((root / "vira").resolve())
+    relative = path.resolve().relative_to((root / "vira_server").resolve())
     if relative.name == "__init__.py":
         package_parts = relative.parent.parts
     else:
@@ -85,7 +85,7 @@ def _relative_module(path: Path, root: Path, level: int,
         base = package_parts[:keep]
     suffix = tuple(part for part in (module or "").split(".") if part)
     parts = (*base, *suffix)
-    return "vira." + ".".join(parts) if parts else "vira"
+    return "vira_server." + ".".join(parts) if parts else "vira_server"
 
 
 def imports_from(path: Path, root: Path) -> Iterable[str]:
@@ -101,18 +101,18 @@ def imports_from(path: Path, root: Path) -> Iterable[str]:
     for node in tree.body:
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name.startswith("vira."):
+                if alias.name.startswith("vira_server."):
                     yield alias.name
         elif isinstance(node, ast.ImportFrom):
             if node.level:
                 yield _relative_module(
                     path, root, int(node.level), node.module or "")
-            elif node.module and node.module.startswith("vira."):
+            elif node.module and node.module.startswith("vira_server."):
                 yield node.module
 
 
 def _top(name: str) -> str | None:
-    if not name.startswith("vira."):
+    if not name.startswith("vira_server."):
         return None
     parts = name.split(".")
     return parts[1] if len(parts) > 1 else None
@@ -122,7 +122,7 @@ def import_edges(root: Path) -> Dict[str, Set[str]]:
     packages = set(top_level_packages(root))
     edges: Dict[str, Set[str]] = {name: set() for name in packages}
     for path in python_files(root):
-        source = path.relative_to(root / "vira").parts[0]
+        source = path.relative_to(root / "vira_server").parts[0]
         if source not in packages:
             continue
         for module in imports_from(path, root):

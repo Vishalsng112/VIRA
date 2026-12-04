@@ -85,7 +85,7 @@ Both use one shared classifier so they cannot drift.
 
 ## Command classifier
 
-New module: `vira/security/command_policy.py`.
+New module: `vira_server/security/command_policy.py`.
 
 ```python
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ lists, but not bypass the hard tool validator.
 
 ### Policy integration
 
-- Command classification is a fact in `vira/security/policy/facts.py`.
+- Command classification is a fact in `vira_server/security/policy/facts.py`.
 - `RuntimeRunTool` validates and reports the class.
 - Policy rules match `command_class`:
   - `safe_read` / `workspace_read` → no approval;
@@ -173,7 +173,7 @@ without approval.
 
 1. Remove `runtime.time` and its test/table changes; keep the environment time
    line (that is context, not a tool).
-2. Add `vira/security/command_policy.py` with the classification table and
+2. Add `vira_server/security/command_policy.py` with the classification table and
    focused tests.
 3. Make `RuntimeRunTool` and `approvals.approval_reason()` share it.
 4. Add config defaults and docs.

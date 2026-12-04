@@ -29,16 +29,16 @@ A user can use multiple devices. An installation can serve multiple users. A dev
 
 | Area | Current implementation observed | Gap to target |
 |---|---|---|
-| Identity | `users` and browser/API sessions live in `vira/identity/auth/database.py`; `Principal` contains a user ID, role, and session ID. | No independent device principal or user–device access model. |
+| Identity | `users` and browser/API sessions live in `vira_server/identity/auth/database.py`; `Principal` contains a user ID, role, and session ID. | No independent device principal or user–device access model. |
 | User administration | Auth code supports initial admin creation, login/logout, and password recovery. | No admin API for listing, creating, disabling, or deleting users. |
 | Device inventory | No `devices`, `device_credentials`, or user–device relationship table in the current schema. | Cannot reliably identify or revoke individual endpoint devices. |
-| Event metadata | `vira/platform/events/contracts.py` has a free-form `source` string, event type, event ID, correlation ID, and timestamps. | No server-verified `device_id`, nullable `actor_user_id`, source component ID, device sequence, or device credential boundary. |
+| Event metadata | `vira_server/platform/events/contracts.py` has a free-form `source` string, event type, event ID, correlation ID, and timestamps. | No server-verified `device_id`, nullable `actor_user_id`, source component ID, device sequence, or device credential boundary. |
 | Event ingress | `/events/publish` accepts a request-supplied `source`; it does not establish device identity. | A client-supplied source label is descriptive metadata, not authentication. |
 | Event streams | `EventStreamManager.broadcast()` fans each event to all currently connected queues. | Authenticated users are not isolated by event ownership or device access. This must be fixed before multi-user deployment. |
 | Sensor runtime | Sensors are instantiated inside the server kernel and publish locally. | Remote endpoint clients need an enrollment, authenticated ingress, heartbeat, and capability contract. |
 | Database design | Existing SQLite schema has user-owned conversations, messages, runs, memories, sessions, and an outbox. | Device/event origin records are absent. Some documented target entities such as `RUN_STEPS` are not current tables. |
-| Design/code alignment | `docs/dev/architecture/system-design.md` describes a target ERD using UUID user IDs, while current `users.id` is an auto-increment integer and current persistence differs from that ERD. | Explicitly label current vs target design and choose one migration-compatible identifier strategy. |
-| Route versioning | All API routes are under `/api/v1`; HTML pages remain unversioned. | Async chat and versioned clients are defined in [API v1](api-v1.md). |
+| Design/code alignment | the [server design](server/README.md) describes a target ERD using UUID user IDs, while current `users.id` is an auto-increment integer and current persistence differs from that ERD. | Explicitly label current vs target design and choose one migration-compatible identifier strategy. |
+| Route versioning | All API routes are under `/api/v1`; HTML pages remain unversioned. | Async chat and versioned clients are defined in [API v1](server/06-api-design.md). |
 
 These findings justify a design-first iteration. Do not begin by adding a `device_id` field to the existing event object alone: identity, authorization, enrollment, storage, API behavior, and stream filtering must be designed together.
 
@@ -513,7 +513,7 @@ Do not require a microservice split to achieve multi-device support. Start with 
 ### 9.1 Proposed package boundaries
 
 ```text
-vira/
+vira_server/
   domain/
     identity.py             # UserPrincipal, DevicePrincipal, ServicePrincipal
     device.py               # Device, DeviceCredential, UserDeviceAccess
@@ -547,7 +547,7 @@ vira/
     contract/               # shared schema examples and conformance tests
 ```
 
-This is a target structure, not a requirement to relocate every existing Python module in the first commit. Existing `vira/identity/auth`, `vira/platform/kernel`, and `vira/api` can be adapted incrementally while preserving their public contracts behind application services.
+This is a target structure, not a requirement to relocate every existing Python module in the first commit. Existing `vira_server/identity/auth`, `vira_server/platform/kernel`, and `vira_server/api` can be adapted incrementally while preserving their public contracts behind application services.
 
 ### 9.2 Ingest transaction and idempotency
 

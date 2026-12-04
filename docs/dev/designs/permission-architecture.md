@@ -258,7 +258,7 @@ shadowed rules so ordering stays visible.
 ## Explainability
 
 ```bash
-python -m vira policy explain \
+python -m vira_server policy-explain \
   --agent chatbot \
   --tool workspace.write_file \
   --action write \
@@ -301,7 +301,7 @@ Each level is independently shippable. **Legacy code is deleted in the level
 that replaces it**; no compatibility shims remain.
 
 ### Level 0 — Canonical model and config schema
-- Add `vira/security/policy/` types: request, decision, rule, policy, resource.
+- Add `vira_server/security/policy/` types: request, decision, rule, policy, resource.
 - Add tool metadata fields: capabilities, environment, resource kind, risk.
 - Add the `security.policy` config schema and validation.
 - Add the explain renderer and tests.
@@ -313,11 +313,11 @@ that replaces it**; no compatibility shims remain.
 - `allow` executes, `ask` creates an obligation/approval, `deny` returns a tool
   error.
 - Delete:
-  - `approval_reason()` classification in `vira/security/approvals.py`;
+  - `approval_reason()` classification in `vira_server/security/approvals.py`;
   - `_WORKSPACE_WRITE_TOOLS`, `_SANDBOX_SAFE`, `_ALWAYS_DESTRUCTIVE`;
   - `security.approvals.safe_tools`, `destructive_tools`, `tools`,
     `unknown_tools`;
-  - the approval branch in `vira/security/command_policy.py`.
+  - the approval branch in `vira_server/security/command_policy.py`.
 - Keep approval **delivery** settings (`ttl_minutes`, `wait_seconds`,
   `poll_seconds`) under `security.approvals`.
 - Acceptance: date runs, cat asks, sandbox write/execute follows policy, writes
@@ -327,7 +327,7 @@ that replaces it**; no compatibility shims remain.
 - Roles grant capabilities; agent policies are subsets.
 - Add `policy:` to agent config and markdown profiles.
 - Delete:
-  - `vira/tools/core/policy.py` `ToolPolicy` authorization (`allow`/`deny`);
+  - `vira_server/tools/core/policy.py` `ToolPolicy` authorization (`allow`/`deny`);
   - `AgentDefinition.permissions` and inline markdown `permissions`;
   - `agent.tools.allow/deny` as authorization.
 - Keep `expose`/pinned as visibility only.

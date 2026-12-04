@@ -4,7 +4,6 @@ Status: implemented — completion gate, evidence and manual verification
 Last updated: 2026-12-04
 Related: [Project execution and sandbox paths](project-execution.md),
 [Permission architecture](permission-architecture.md),
-[Agent approvals](agent-approvals.md)
 
 This document defines how Build-style agents verify work before reporting
 success. It is task-completion logic, not a tool concern.

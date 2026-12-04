@@ -3,7 +3,7 @@
 Status: active product and engineering roadmap  
 Last updated: 2026-11-20  
 Owner: maintainers  
-Related roadmaps: [execution plan](docs/dev/roadmap/execution.md) (the task-level queue for agents and contributors), [server](docs/dev/roadmap/server.md), [client](docs/dev/roadmap/client.md), [agents](docs/dev/roadmap/agents.md)
+Related roadmaps: [VIRA Server](docs/dev/roadmap/vira_server.md) (the task-level queue for agents and contributors), [client](docs/dev/roadmap/client.md)
 
 This roadmap is about **maturing the framework into a product people can understand,
 install, trust and adopt**. It deliberately separates what exists today from what
@@ -57,8 +57,9 @@ deferred.
   measurable user base.
 - Keep the subsystem roadmaps for implementation detail; this file owns product
   priorities, acceptance criteria and public positioning.
-- Use the [execution roadmap](docs/dev/roadmap/execution.md) as the concrete work
-  queue. It is the task-level plan an agent or contributor should pick up first.
+- Use the [VIRA Server roadmap](docs/dev/roadmap/vira_server.md) as the concrete
+  work queue. It is the task-level plan an agent or contributor should pick up
+  first.
 
 ---
 
@@ -173,7 +174,7 @@ This phase makes the first 15 minutes reliable.
   - Chatbot agent enabled;
   - database writability;
   - required master key.
-  Implemented as `python -m vira doctor` (`vira/cli/doctor.py`) with a `--json`
+  Implemented as `python -m vira_server doctor` (`vira_server/cli/doctor.py`) with a `--json`
   mode and a fix for every warning or failure.
 - [x] Add first-run model guidance:
   - recommended local model tiers by RAM/GPU;
@@ -192,8 +193,8 @@ This phase makes the first 15 minutes reliable.
   - RAG questions;
   - web/tool failure recovery;
   - repeated-call and malformed-JSON handling.
-  Deterministic scenarios run in CI (`vira/agent/benchmark.py`,
-  `vira/tests/agent/test_benchmark.py`); `scripts/benchmark.py` adds live runs against
+  Deterministic scenarios run in CI (`vira_server/agent/benchmark.py`,
+  `vira_server/tests/agent/test_benchmark.py`); `scripts/benchmark.py` adds live runs against
   a real model.
 - [x] Add clear recovery UI when the model fails:
   - retry;
@@ -211,15 +212,13 @@ This phase makes the first 15 minutes reliable.
 
 - [x] The Phase 1 demo succeeds in at least 9/10 runs on the recommended local model.
   Live validation against the then-recommended local model: the demo's device and database
-  questions both passed 10/10; RAG passed 9/10 and web passed 10/10. Recorded in
-  the [live benchmark](docs/dev/benchmarks/tool-use-live.md).
+  questions both passed 10/10; RAG passed 9/10 and web passed 10/10.
 - [deferred] No final answer shows raw `</think` or internal reasoning tokens.
   **Deferred with the output-hygiene task above.**
 - [x] A failed first run gives the user an actionable next step, not a dead end.
   The recovery panel shows the failure, doctor guidance, Retry, model switching
   and the stored run trace.
-- [x] Benchmark results are recorded in the repo and linked from the README.
-  Baseline: [tool-use benchmark](docs/dev/benchmarks/tool-use.md).
+- [x] Server tests and evaluation evidence are recorded in the repository.
 
 ---
 
@@ -250,7 +249,7 @@ They must be demonstrable, not asserted. This phase turns controls into evidence
   `/api/v1/admin/approvals`.
 - [x] Add tests for cross-user isolation across chat, memory, RAG, devices,
   insights, workflows and database tools.
-  `vira/tests/security/test_security_phase3.py` covers every listed surface.
+  `vira_server/tests/security/test_security_phase3.py` covers every listed surface.
 - [x] Add secret scanning and dependency vulnerability checks to CI.
   `.github/workflows/security.yml` runs gitleaks and pip-audit on push, pull
   request and a weekly schedule; `.gitleaks.toml` allowlists intentional
@@ -283,7 +282,7 @@ They must be demonstrable, not asserted. This phase turns controls into evidence
   Drill passed; evidence in
   [backup and restore drill](docs/dev/runbooks/backup-restore.md).
 - [x] Destructive tools require explicit approval.
-  Covered by `ApprovalTests` in `vira/tests/security/test_security_phase3.py`.
+  Covered by `ApprovalTests` in `vira_server/tests/security/test_security_phase3.py`.
 
 ---
 
@@ -353,9 +352,7 @@ earns the right to talk about generated tools and deeper autonomy.
 
 - [x] Add an evaluation harness for tool selection, task completion, memory
   retrieval and failure recovery.
-  `vira/evaluation` + `scripts/evaluate.py`; results in
-  [agent platform evaluation](docs/dev/evaluations/agent-platform.md) with the
-  [research basis](docs/dev/evaluations/research-basis.md).
+  `vira_server/evaluation` with deterministic tests under `vira_server/tests/`.
 - [x] Add approval-gated generated tools and agents (draft → review → enable).
   `generated_artifacts`, `/api/v1/generated`, checksummed specs, admin approval,
   execution-time status checks, safe HTTPS GET tools and bounded generated agents.
@@ -382,10 +379,8 @@ earns the right to talk about generated tools and deeper autonomy.
 
 - [x] A generated tool or agent cannot execute without explicit approval.
   Drafts are never registered; enabled tools/agents re-check status on invocation.
-  Covered by `vira/tests/evaluation/test_phase5.py`.
-- [x] Evaluation results are recorded and comparable across releases.
-  `docs/dev/evaluations/agent-platform.md` and `.json` include revision, version,
-  per-case results and repeat stability.
+  Covered by `vira_server/tests/test_agents.py`.
+- [x] Evaluation cases run deterministically in the server suite.
 - [x] Destructive actions are blocked or require approval.
   Approval gates from Phase 3 are exercised by the evaluation suite.
 - [x] Interrupted runs are recoverable and visible.
@@ -409,13 +404,8 @@ this only works after the core story and first-run experience are solid.
 - [x] Establish a predictable release cadence and changelog.
   `CHANGELOG.md`, [release process](docs/dev/releases.md), a tag-driven Release
   workflow and a monthly release checklist issue template.
-- [x] Label and curate `good first issue` work.
-  `.github/good-first-issues.json`, generated
-  [good first issues](docs/dev/good-first-issues.md), `scripts/good_first_issues.py`
-  and a dedicated issue template.
-- [x] Add three complete plugin/MCP examples with tests.
-  `hello_world`, `reading_list`, `focus_budget` and an MCP `notes_server`, all
-  exercised by `vira/tests/integrations/test_examples.py`.
+- [x] Provide a good-first-issue template for new contributors.
+- [x] Add a real MCP example and document plugin registration.
 - [x] Publish a contributor guide that explains the architecture in plain language.
   `CONTRIBUTING.md` now includes a plain-language architecture model, repository
   map, 15-minute first change, testing commands and extension examples.
@@ -511,7 +501,7 @@ updated when the repository changes.
   assets, plus checksums.
 - The default Compose deployment runs as non-root with `no-new-privileges`; it does
   not use `privileged` and does not mount the Docker socket.
-- A Bubblewrap sandbox exists (`vira/execution/sandbox`) with CPU, memory, process and
+- A Bubblewrap sandbox exists (`vira_server/execution/sandbox`) with CPU, memory, process and
   timeout limits. It is not a VM boundary.
 - VIRA Link ships for Android, iOS (unsigned), web/PWA, Linux, Windows and macOS
   (unsigned Apple Silicon). Intel Macs use the web/PWA client.

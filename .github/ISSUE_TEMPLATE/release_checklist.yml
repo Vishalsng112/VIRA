@@ -22,7 +22,7 @@ body:
       options:
         - label: CHANGELOG.md has an Unreleased section and a section for this version.
           required: true
-        - label: vira.__version__ matches the tag.
+        - label: vira_server.__version__ matches the tag.
           required: true
         - label: "`python3 scripts/release_tools.py check vX.Y.Z` passes."
           required: true

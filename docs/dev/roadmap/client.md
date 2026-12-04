@@ -7,7 +7,7 @@ server enough structured data to power useful agents later.
 Legend: **Done** · **Now** · **Next** · **Later**
 
 Checklist status: `[x]` done, `[ ]` actively tracked in the
-[component integration design](../designs/component-integration.md), `[deferred]`
+[component integration design](../designs/server/README.md), `[deferred]`
 explicitly deferred, `[owner]` needs credentials or store accounts outside the
 repository.
 

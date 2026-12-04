@@ -1,293 +1,108 @@
-# VIRA Plugin SDK
+# Plugin SDK
 
-VIRA plugins are normal Python packages that declare a manifest. A plugin can
-add tools, HTTP routes, sensors, agents, prompt-defined specialists, event
-handlers, scheduled jobs and namespaced state without importing kernel
-internals.
+VIRA Server loads plugins from a Python entrypoint that is registered through
+the API or the console. A plugin receives a scoped context, registers tools and
+routes, and is unloaded when disabled.
 
-## Directory layout
+## Register a plugin
 
-```
-my-plugin/
-├── vira-plugin.json
-└── plugin.py
-```
-
-```json
+```http
+POST /api/v1/plugins
 {
-  "id": "acme.weather",
-  "name": "Weather Tools",
-  "version": "1.2.0",
-  "api_version": "1",
-  "description": "Weather lookup and forecasts.",
-  "author": "Acme",
-  "license": "MIT",
-  "homepage": "https://example.com/weather",
-  "entrypoint": "plugin.py:WeatherPlugin",
-  "permissions": ["tools.register", "http.routes", "storage"],
-  "categories": ["weather", "productivity"],
-  "requires": {"vira": ">=0.2.0"},
-  "config": {"units": "metric"}
+  "name": "hello-world",
+  "version": "1.0.0",
+  "entrypoint": "my_plugin:HelloWorld",
+  "permissions": ["tools.register", "routes.register"]
 }
 ```
 
-`vira-plugin.toml` and `plugin.json` are also accepted. The entrypoint can be
-`plugin.py:Class` or `module:Class` for a pip-installed package.
+`entrypoint` uses `module:object` notation. The module must be importable by the
+server process. The object may be a class or an instance. If it is a class, the
+server instantiates it.
 
-## Lifecycle
-
-```python
-from vira.sdk import Plugin
-
-class WeatherPlugin(Plugin):
-    async def setup(self, ctx):
-        # register everything here
-        ...
-
-    async def start(self):
-        ...
-
-    async def stop(self):
-        ...
-```
-
-- `setup(ctx)` runs once before `start`.
-- `start()` starts background work.
-- `stop()` releases resources. Scheduled tasks and event subscriptions are
-  also cancelled by the manager.
-- A failed plugin is isolated: it is marked `error`, other plugins still load.
+The plugin object provides `setup(context)` or `register(context)`. `setup` may
+be async.
 
 ## Permissions
 
-The manifest must declare every capability used. The server allow-list can
-deny a permission, in which case the plugin is not loaded.
-
 | Permission | Allows |
 |---|---|
-| `tools.register` | read-only tool registration |
-| `tools.register.write` | tools with `write`/`execute`/`admin` actions |
-| `sensors.register` | collector/sensor registration |
-| `agents.register` | runtime agent and prompt-definition registration |
-| `events.read` | subscribe to kernel events |
-| `events.publish` | publish kernel events |
-| `http.routes` | mount an API router |
-| `storage` | namespaced key/value state and data directory |
-| `jobs.schedule` | periodic async jobs |
-| `config.read` | read manifest config |
+| `tools.register` | `context.register_tool(tool)` |
+| `routes.register` | `context.register_router(router)` |
+| `sensors.register` | `context.register_sensor(name, sensor)` |
+| `agents.register` | `context.register_agent(name, agent)` |
 
-Server policy lives in `plugins.allowed_permissions`,
-`plugins.denied_permissions` and `plugins.allow_write_tools` in `config.yaml`.
+Registering without the matching permission raises `ForbiddenError`.
 
-## Registering a tool
+## Tools
+
+Tools use the Pydantic-first contract from `vira_server.tools`:
 
 ```python
 from pydantic import Field
-from vira.tools import BaseTool, StrictModel, ToolContext
 
-class ForecastInput(StrictModel):
-    city: str = Field(min_length=1)
+from vira_server.core.contracts import StrictModel
+from vira_server.tools import ToolContext, ToolMetadata
+from vira_server.tools.tool import BaseTool
 
-class ForecastOutput(StrictModel):
+
+class WordCountInput(StrictModel):
+    text: str = Field(min_length=0, max_length=20000)
+
+
+class WordCountOutput(StrictModel):
     text: str
 
-class ForecastTool(BaseTool):
-    namespace = "acme"
-    name = "forecast"
-    title = "Weather forecast"
-    description = "Get a weather forecast for a city."
-    when_to_use = "Use for current or future weather."
-    when_not_to_use = "Do not use for historical climate analysis."
-    category = "weather"
-    tags = ("weather", "forecast", "city")
-    input_model = ForecastInput
-    output_model = ForecastOutput
 
-    async def run(self, params: ForecastInput, context: ToolContext) -> ForecastOutput:
-        return ForecastOutput(text=f"Sunny in {params.city}")
+class WordCountTool(BaseTool):
+    metadata = ToolMetadata(
+        name="example.word_count",
+        title="Count words",
+        description="Count words and characters in a short piece of text.",
+        when_to_use="Use for deterministic word or character counts.",
+        actions=("read",),
+    )
+    input_model = WordCountInput
+    output_model = WordCountOutput
+
+    async def execute(self, value: WordCountInput,
+                      context: ToolContext) -> WordCountOutput:
+        words = value.text.split()
+        return WordCountOutput(
+            text=f"words={len(words)} characters={len(value.text)}")
 ```
 
-`ctx.register_tool(ForecastTool())` makes `acme.forecast` available immediately.
-It appears in the catalog, `tool_search` and agent prompts on the next request.
+The fully qualified `metadata.name` is the tool name exposed to agents and the
+API. Every tool declares an input model and an output model.
 
-The tool and agent snippets on this page are executable: they are loaded by
-`vira/tests/integrations/test_examples.py::ExamplePluginTests::test_documented_plugin_sdk_example_is_executable`.
-
-## HTTP routes
+## Routes
 
 ```python
 from fastapi import APIRouter
 
-router = APIRouter()
 
-@router.get("/status")
-async def status():
-    return {"ok": True}
+class HelloWorld:
+    async def setup(self, context):
+        context.register_tool(WordCountTool())
 
-ctx.register_router(router)
+        router = APIRouter()
+
+        @router.get("/hello")
+        async def hello():
+            return {"message": "Hello", "plugin": context.plugin.name}
+
+        context.register_router(router)
 ```
 
-Every plugin router is mounted at:
+Routers are mounted when the plugin activates. Prefix them with
+`/api/v1/ext/<plugin>` to avoid collisions.
 
-```
-/api/v1/ext/<plugin-id>/...
-```
+## Lifecycle
 
-Authentication is the plugin's responsibility. Use the shared dependencies if
-you need a user; document the routes and validate input carefully.
+- register: store the plugin record and permissions;
+- enable: import the entrypoint, create the context and call `setup`;
+- disable: unregister tools, remove routes and call `shutdown` if present;
+- errors are recorded on the plugin record as `status=error` and `last_error`.
 
-## Sensors
-
-```python
-def factory(sensor_config, events):
-    return MySensor(events, interval=sensor_config["interval"])
-
-ctx.register_sensor(
-    "my_sensor",
-    factory,
-    {"interval": 30},
-    event_types=["sensor.my_sensor.state"],
-)
-```
-
-Plugin sensor events use the same validated ingestion path as built-in
-sensors. The server-local device identity is applied automatically.
-
-## Agents
-
-Runtime agents must subclass `vira.agent.base_agent.BaseAgent`:
-
-```python
-agent_id = await ctx.register_agent(MyAgent(ctx.runtime))
-```
-
-Prompt-defined specialists are simpler and safer:
-
-```python
-from vira.agent.profiles.loader import AgentDefinition
-
-ctx.register_agent_definition(AgentDefinition(
-    name="weather_brief",
-    description="Use for weather briefings.",
-    prompt="You are a concise weather briefer. Use the forecast tool.",
-    expose=["acme.forecast"],
-    max_steps=3,
-))
-```
-
-Tool references are qualified (`namespace.tool`). Use the exact registered name
-in an agent definition; short aliases are not resolved.
-
-They are removed automatically when the plugin is disabled or unloaded.
-
-## Events and jobs
-
-```python
-async def on_event(event):
-    ...
-
-ctx.on_event("device.battery.state", on_event)
-
-async def sweep():
-    ...
-
-ctx.schedule(sweep, interval_seconds=300, run_immediately=True)
-await ctx.emit("acme.weather.updated", {"city": "Pune"})
-```
-
-## State and data
-
-```python
-ctx.set_state("last_city", "Pune")
-city = ctx.get_state("last_city", "London")
-
-path = ctx.data_dir / "cache.json"   # ./data/plugins/<plugin-id>/
-```
-
-State is SQLite/PostgreSQL-backed and namespaced per plugin.
-
-## UI contributions
-
-A manifest can advertise a small front-end contribution without shipping code
-into the core admin bundle:
-
-```json
-"ui": {
-  "slots": ["settings", "dashboard"],
-  "entry": "/ui/panel.js",
-  "style": "/ui/panel.css",
-  "label": "Weather"
-}
-```
-
-`GET /api/v1/plugins/ui` returns active contributions with the plugin's mount
-prefix (`/api/v1/ext/<plugin-id>`), so an admin shell can load the script or
-open the route. Mount scripts only from trusted plugins and keep them free of
-secrets.
-
-## Managing plugins
-
-Administrator API:
-
-```text
-GET    /api/v1/plugins                 list discovered/loaded plugins
-POST   /api/v1/plugins/discover        rescan configured directories
-GET    /api/v1/plugins/sdk             SDK/API metadata
-GET    /api/v1/plugins/{id}
-POST   /api/v1/plugins/{id}/enable
-POST   /api/v1/plugins/{id}/disable
-POST   /api/v1/plugins/{id}/reload
-DELETE /api/v1/plugins/{id}            forget record (files are kept)
-```
-
-Enabling, disabling and reloading take effect without restarting the server for
-tools, agents, event handlers and jobs. New HTTP routers are mounted at startup;
-restart to add or remove route modules.
-
-Configuration:
-
-```yaml
-plugins:
-  directories:
-    - ./examples/plugins
-  allow_write_tools: true
-  denied_permissions: []
-  data_dir: ./data/plugins
-```
-
-`VIRA_PLUGIN_PATH` adds colon-separated directories. Packages can also expose a
-`vira.integrations.plugins` entry point.
-
-## Reference plugins and MCP example
-
-The repository maintains three complete plugin examples and one MCP server
-example, all covered by `vira/tests/integrations/test_examples.py`:
-
-| Example | Demonstrates |
-|---|---|
-| `examples/plugins/hello_world` | read-only tool, HTTP route, persisted state |
-| `examples/plugins/reading_list` | read/write tools, route, state, prompt specialist |
-| `examples/plugins/focus_budget` | event subscription, scheduled job, tool, route |
-| `examples/mcp/notes_server.py` | real MCP stdio server with tools and a resource |
-
-Run them with:
-
-```bash
-python3 -m unittest vira.tests.integrations.test_examples -v
-```
-
-## Versioning and compatibility
-
-- `api_version` is the SDK contract. This server supports `"1"`.
-- Bump a plugin's `version` for every release.
-- `requires` supports a small semver subset: `>=`, `>`, `<=`, `<`, `==`, `^`,
-  `~`, comma-separated ranges and `*`.
-- Declare `{"vira": ">=0.2.0"}` when a plugin needs newer core APIs.
-- Plugin dependencies are loaded first and cycles are refused.
-
-## Security guidance
-
-- Request the smallest permission set.
-- Never load remote code at runtime.
-- Do not log secrets or raw device events.
-- Return errors as data; do not crash the host process.
-- Treat plugin code as trusted local code: plugins run in-process.
+The console Integrations page lists plugins, their status, permissions and
+registrations, and provides enable, disable and test actions.

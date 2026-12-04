@@ -55,8 +55,8 @@ for the full set.
 Run the first-run doctor after editing configuration:
 
 ```bash
-python -m vira doctor
-python -m vira doctor --json
+python -m vira_server doctor
+python -m vira_server doctor --json
 ```
 
 It validates config coherence before the server reaches the browser:
@@ -113,7 +113,8 @@ See [Proactive agents](../user/proactive-agents.md) for the workflow.
 
 !!! danger "Before exposing VIRA beyond localhost"
     - Set `auth.secret_key` to a long random value.
-    - Set `auth.https_only: true` and terminate TLS at a reverse proxy.
+    - Set `auth_cookie_secure: true` and terminate TLS at a reverse proxy.
+    - Set a long random `VIRA_SESSION_SECRET`.
     - Review `tools` and `security.policy`.
     - Keep port `8000` behind the reverse proxy.
 
@@ -247,7 +248,7 @@ full model.
 Explain any decision:
 
 ```bash
-python -m vira policy explain --agent chatbot --tool workspace.write_file \
+python -m vira_server policy-explain --agent chatbot --tool workspace.write_file \
   --action write --path src/app.py
 ```
 
@@ -255,11 +256,11 @@ Admins can inspect an agent's effective policy at
 `GET /api/v1/agents/{agent_id}/policy`. Migrate an older config once with:
 
 ```bash
-python -m vira config migrate --write
+python -m vira_server config-migrate --write
 ```
 
 ## Related
 
 - [Docker and deployment](../user/install/docker.md)
-- [Framework config reference](../dev/architecture/framework.md#config-reference)
-- [LLM providers](../dev/architecture/framework.md#llm-providers)
+- [Server deployment design](../dev/designs/server/08-deployment-and-adoption.md)
+- [API design](../dev/designs/server/06-api-design.md)

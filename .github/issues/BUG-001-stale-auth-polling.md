@@ -14,7 +14,7 @@ retrying until navigation completes.
 
 ## Environment
 
-- VIRA Server started with `python run.py`
+- VIRA Server started with `python -m vira_server api`
 - Browser dashboard at `http://localhost:8000`
 - VIRA Link client enrolled as a device
 - Session or device credential previously rotated, revoked or expired
@@ -73,9 +73,9 @@ Both requests repeat on their polling intervals.
 ## Verification
 
 ```bash
-python3 -m unittest discover -s vira/tests -q
+python3 -m pytest vira_server/tests -q
 cd client && flutter analyze && flutter test
-node --check vira/web/static/app.js
+cd vira_server/web/frontend && npm run build
 ```
 
 ## Notes

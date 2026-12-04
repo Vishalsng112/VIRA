@@ -11,7 +11,7 @@ a native app so it can reach the device sensors.
 | **VIRA Server** | API, web dashboard, chat workspace, agents, tools, memory, database, scheduler, admin | Docker container (Linux) |
 | **Ollama** | Local model HTTP service | Docker container or native host service |
 | **VIRA Link** | Device companion: collectors, offline ledgers, sync, command polling | Native app on each phone/desktop, or its web build |
-| **Web console** | Browser UI served by VIRA Server (`/dashboard`, `/chat`) | Browser; no separate install |
+| **Web console** | Browser UI served by VIRA Server (`/app/overview`, `/app/chat`) | Browser; no separate install |
 
 The browser UI is part of the server. VIRA Link is the client that produces
 device telemetry. You do **not** need VIRA Link to use the dashboard or chat.
@@ -81,8 +81,8 @@ http://localhost:8000
 
 The first visit creates the administrator account. Then:
 
-- use `/dashboard` for the control center
-- use `/chat` for the chat workspace
+- use `/app/overview` for the control center
+- use `/app/chat` for the chat workspace
 - open the server URL from another device using the host's LAN address, for example
   `http://192.168.1.20:8000`
 
@@ -168,18 +168,18 @@ a VM and does not provide Metal acceleration to the Ollama container.
 Named Docker volumes keep state across rebuilds:
 
 ```text
-vira_vira-data       -> /app/data (database, master key, artifacts, plugins)
-vira_ollama-models   -> /root/.ollama (model weights)
+vira_vira-data        -> /data (database)
+vira_vira-workspaces  -> /workspaces (agent workspaces)
+vira_vira-storage     -> /storage (object storage)
+vira_ollama-models    -> /root/.ollama (model weights)
 ```
 
 VIRA Server's important files:
 
 ```text
-/app/data/vira.sqlite3          SQLite database
-/app/data/.vira_master_key      encryption key for payloads/secrets
-/app/data/objects/              local object storage
-/app/data/checkpoints/          kernel state
-/app/data/plugins/              plugin state/data
+/data/vira-server.sqlite3   SQLite database
+/storage/                   uploaded objects
+/workspaces/                durable user workspaces
 ```
 
 ### Back up
@@ -205,8 +205,8 @@ docker run --rm \
 docker compose up -d
 ```
 
-The master key must be in the same backup. Without it, encrypted payloads cannot
-be recovered.
+Back up all three data volumes together so the database, workspaces and stored
+objects stay consistent.
 
 ### Reset everything (destructive)
 
@@ -214,7 +214,7 @@ be recovered.
 docker compose down -v
 ```
 
-This deletes the VIRA database, master key, objects and Ollama models.
+This deletes the VIRA database, workspaces, objects and Ollama models.
 
 ## Upgrade
 
@@ -251,26 +251,23 @@ Environment overrides:
 
 | Variable | Meaning |
 |---|---|
-| `VIRA_OLLAMA_URL` | Ollama endpoint used by chat and embeddings |
+| `VIRA_OLLAMA_URL` | Ollama endpoint used by chat |
 | `VIRA_OLLAMA_MODEL` | Model name override |
 | `VIRA_BIND_ADDRESS` | Host bind address for port 8000 |
 | `VIRA_PORT` | Host port |
 | `VIRA_DATABASE_URL` | PostgreSQL URL instead of SQLite |
-| `VIRA_MASTER_KEY` / `VIRA_MASTER_KEY_FILE` | encryption key override |
+| `VIRA_SESSION_SECRET` | Session signing secret |
+| `VIRA_DATA_DIR` / `VIRA_WORKSPACE_ROOT` / `VIRA_STORAGE_ROOT` | Data paths |
 
-The tracked `config.yaml` keeps `auth.https_only: false` so the default
-`http://localhost:8000` first run can keep a session. Run
-`python -m vira doctor` if sign-in appears to succeed but the page returns to the
-login screen.
+Run `python -m vira_server doctor` if the server does not start cleanly.
 
 Before exposing the server beyond localhost:
 
-- change `auth.secret_key`
-- set `auth.https_only: true` and terminate TLS at a trusted proxy
-- use a reverse proxy (Caddy, Traefik, nginx)
+- set `VIRA_SESSION_SECRET` to a long random value
+- terminate TLS at a trusted reverse proxy (Caddy, Traefik, nginx)
 - keep Ollama private
 - review device consent, tool permissions and quotas
-- back up the master key separately
+- back up the data volumes regularly
 
 ## Container hardening and host sensing
 
@@ -337,8 +334,9 @@ docker compose up -d --build vira worker
 
 ### Plugin development
 
-Mount a plugin directory into the container and add it to `plugins.directories`
-in `config.yaml`. The container already includes `examples/plugins`.
+Mount your plugin package into the container and register its `module:object`
+entrypoint from the Integrations page. The server imports it from the running
+Python environment; see [Plugin SDK](../../dev/plugin-sdk.md).
 
 ## Troubleshooting
 
@@ -348,8 +346,8 @@ in `config.yaml`. The container already includes `examples/plugins`.
 docker compose logs --tail=120 vira
 ```
 
-Common causes: config parse error, unreadable master key, database permission,
-or a missing Python dependency after a code update (rebuild the image).
+Common causes: config parse error, database permission, or a missing Python
+dependency after a code update (rebuild the image).
 
 ### `curl http://localhost:8000/livez` works but `/api/v1/system/health` returns 401
 
@@ -436,7 +434,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 ## Related docs
 
 - [Architecture](../../assets/VIRA_architecture.svg)
-- [Deployment roadmap](../../dev/roadmap/server.md)
+- [Deployment roadmap](../../dev/roadmap/vira_server.md)
 - [Plugin SDK](../../dev/plugin-sdk.md)
-- [P4 ecosystem](../../dev/designs/p4-ecosystem.md)
+- [Server design](../../dev/designs/server/README.md)
 - [Client README](https://github.com/Vishalsng112/VIRA/blob/main/client/README.md)

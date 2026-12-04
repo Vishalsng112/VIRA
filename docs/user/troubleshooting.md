@@ -5,22 +5,22 @@
 Before changing anything, run the first-run health check from the VIRA directory:
 
 ```bash
-python -m vira doctor
+python -m vira_server doctor
 ```
 
 Or, if you only want a machine-readable report:
 
 ```bash
-python -m vira doctor --json
+python -m vira_server doctor --json
 ```
 
 It checks Docker and Compose, Ollama reachability, the selected model and its
 context size, port conflicts, TLS/cookie coherence, the Chatbot agent, database
 writability and the master key. Every warning or failure prints a suggested fix.
 
-The TLS check catches the most common local sign-in problem: `auth.https_only`
+The TLS check catches the most common local sign-in problem: `auth_cookie_secure`
 is `true` while the dashboard is opened over plain `http://`, so the browser
-refuses to store the `Secure` session cookie. Keep `auth.https_only: false` for
+refuses to store the `Secure` session cookie. Keep `auth_cookie_secure: false` for
 local HTTP, or set it to `true` and open the HTTPS URL behind a trusted proxy.
 
 If the Chatbot is slow or makes poor tool choices, read
@@ -37,10 +37,10 @@ The default console format is compact and runs at `INFO`:
 Useful switches:
 
 ```bash
-VIRA_LOG_LEVEL=DEBUG python run.py      # tool routing and agent detail
-VIRA_LOG_LEVEL=TRACE python run.py      # every event (very noisy)
-VIRA_LOG_JSON=1 python run.py           # structured logs for a collector
-VIRA_ACCESS_LOG=1 python run.py         # log every HTTP request
+VIRA_LOG_LEVEL=DEBUG python -m vira_server api      # tool routing and agent detail
+VIRA_LOG_LEVEL=TRACE python -m vira_server api      # every event (very noisy)
+VIRA_LOG_JSON=1 python -m vira_server api           # structured logs for a collector
+VIRA_ACCESS_LOG=1 python -m vira_server api         # log every HTTP request
 ```
 
 `VIRA_ACCESS_LOG` is off by default because the dashboard polls in the
@@ -118,7 +118,7 @@ restart.
 - Use the server's LAN address on the device, not `localhost`.
 - Set `VIRA_BIND_ADDRESS=0.0.0.0` in `.env` and restart.
 - Allow port `8000` through the host firewall.
-- Keep `auth.https_only: false` only for local HTTP; use HTTPS otherwise.
+- Keep `auth_cookie_secure: false` only for local HTTP; use HTTPS otherwise.
 
 ## Android Usage Access switch is greyed out
 

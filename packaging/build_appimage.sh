@@ -15,10 +15,10 @@ rm -f AppDir/*.desktop AppDir/*.png AppDir/*.svg AppDir/.DirIcon
 
 AppDir/opt/python3.11/bin/python3.11 -m pip install --no-cache-dir -r "$ROOT/requirements.txt"
 
-mkdir -p AppDir/opt/vira
-cp -r "$ROOT/run.py" "$ROOT/config.yaml" "$ROOT/vira" "$ROOT/helpers" AppDir/opt/vira/
+mkdir -p AppDir/opt/vira_server
+cp -r "$ROOT/config.yaml" "$ROOT/vira_server" AppDir/opt/vira_server/
 find AppDir -name '__pycache__' -type d -prune -exec rm -rf {} +
-echo "${VERSION:-dev}+build${BUILD_NUMBER:-0}" > AppDir/opt/vira/VERSION
+echo "${VERSION:-dev}+build${BUILD_NUMBER:-0}" > AppDir/opt/vira_server/VERSION
 
 install -m755 "$ROOT/packaging/AppRun" AppDir/AppRun
 cp "$ROOT/packaging/vira.desktop" AppDir/vira.desktop

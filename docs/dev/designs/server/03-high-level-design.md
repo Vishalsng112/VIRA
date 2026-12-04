@@ -140,7 +140,7 @@ adapters and passes dependencies explicitly.
 Every module exposes a small public surface:
 
 ```text
-vira/<module>/
+vira_server/<module>/
   contracts.py      typed requests, responses, protocols and errors
   service.py        application service that other modules may call
   component.py      lifecycle and capability registration, when applicable
@@ -255,9 +255,9 @@ The same image supports three modes:
 
 | Mode | Command | Responsibility |
 |---|---|---|
-| API | `python -m vira.api` | HTTP, SSE, composition root, in-process modules |
-| Worker | `python -m vira.operations.worker` | durable jobs, retention, backups, rollups |
-| CLI | `python -m vira <command>` | setup, doctor, migration, one-shot operations |
+| API | `python -m vira_server api` | HTTP, SSE, composition root, in-process modules |
+| Worker | `python -m vira_server worker` | durable jobs, retention, backups, rollups |
+| CLI | `python -m vira_server <command>` | setup, doctor, migration, one-shot operations |
 
 SQLite mode runs one API process. PostgreSQL mode may run multiple API and worker
 containers behind a load balancer.

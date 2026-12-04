@@ -100,13 +100,13 @@ Answers depend on your own device count and data.
 | `HTTP 401` | Check the username/password, or create the admin in the browser first. |
 | `HTTP 503` | The Chatbot agent is disabled or no model is available. |
 | The model is slow | Local model speed depends on hardware; the default `qwen3.5:9b` model can take 20–60 seconds per answer on CPU-only machines. |
-| Tool calls repeat or output is malformed | Run `python -m vira doctor`, then try a larger local model or a cloud provider. See [Choose a local model](models.md). |
+| Tool calls repeat or output is malformed | Run `python -m vira_server doctor`, then try a larger local model or a cloud provider. See [Choose a local model](models.md). |
 | The chat UI shows a failure | Use **Retry**, **Switch model & retry** (administrator) or **Show what failed** in the recovery panel. |
 
 Run the doctor first when a first session fails:
 
 ```bash
-python -m vira doctor
+python -m vira_server doctor
 ```
 
 It checks the model, its context size, Ollama, the port, the Chatbot, the
@@ -115,7 +115,7 @@ database and the master key, and prints a fix for each problem.
 ## Safety boundary
 
 The read-only database tools are documented in
-[Database tools](../dev/architecture/database-tools.md). Custom SQL is
+[Server design](../dev/designs/server/04-components.md). Custom SQL is
 administrator-only, opens a read-only connection, accepts one `SELECT`/`WITH`
 statement, and blocks writes, secret columns and internal tables.
 

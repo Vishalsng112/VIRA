@@ -1,8 +1,7 @@
-"""Check the repository structure against code_rebase.md guardrails.
+"""Check the repository structure against the VIRA Server guardrails.
 
-During the migration, baseline mode validates the recorded import-cycle
-baseline and reports naming debt. Strict mode (Stage 13) enforces layers,
-forbids cycles and vague names, and rejects stale paths.
+Strict mode enforces layers, forbids cycles and vague names, and rejects
+stale legacy paths.
 """
 from __future__ import annotations
 

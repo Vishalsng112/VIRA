@@ -22,7 +22,7 @@ pip install -r requirements.txt
 # optional: local model
 ollama pull qwen3.5:9b
 
-python run.py
+python -m vira_server api
 ```
 
 The dashboard is at <http://localhost:8000>. On first run, admin credentials are

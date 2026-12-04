@@ -3,7 +3,6 @@
 Status: Phase 5 implemented — sandbox operation scopes, MCP server/tool scopes, and knowledge/device/database resources; kernel event ACLs remain separate
 Last updated: 2026-12-03
 Related: [Permission architecture](permission-architecture.md),
-[Agent approvals](agent-approvals.md),
 [Tool risk policy](tool-risk-policy.md),
 [Workspaces](workspaces.md),
 [Sandbox execution](sandbox-execution.md)

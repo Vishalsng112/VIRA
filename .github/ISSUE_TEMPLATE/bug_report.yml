@@ -21,7 +21,7 @@ body:
       label: Deployment
       options:
         - Docker Compose
-        - Source (python run.py)
+        - Source (python -m vira_server api)
         - Windows installer
         - Other
     validations:
@@ -57,7 +57,7 @@ body:
     id: doctor
     attributes:
       label: Doctor output (if applicable)
-      description: Paste `python3 -m vira doctor --json` with secrets removed.
+      description: Paste `python3 -m vira_server doctor` with secrets removed.
   - type: checkboxes
     id: checks
     attributes:

@@ -19,7 +19,7 @@ body:
     id: files
     attributes:
       label: Suggested files / area
-      placeholder: "vira/devices/sensors/, vira/tests/test_battery_sensor.py"
+      placeholder: "vira_server/devices/, vira_server/tests/"
     validations:
       required: true
   - type: textarea
@@ -27,7 +27,7 @@ body:
     attributes:
       label: Acceptance check
       description: A command or observable result that proves it works.
-      placeholder: "python3 -m unittest vira.tests.test_battery_sensor -v"
+      placeholder: "python3 -m pytest vira_server/tests -q"
     validations:
       required: true
   - type: dropdown

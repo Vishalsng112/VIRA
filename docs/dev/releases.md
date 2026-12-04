@@ -64,10 +64,10 @@ that every expected artifact exists before publishing.
 3. Run the full backend suite:
 
    ```bash
-   python3 -m unittest discover -s vira/tests -q
+   python3 -m unittest discover -s vira_server/tests -q
    ```
 
-4. Run `python3 -m vira doctor` against a clean install.
+4. Run `python3 -m vira_server doctor` against a clean install.
 5. Update `CHANGELOG.md`, `vira.__version__`, docs and the security page.
 6. Validate the release locally:
 
@@ -122,16 +122,15 @@ For a security or install-blocking bug:
 
 ## VIRA Server compatibility release
 
-The `vira_server` cutover release ships both packages. It must:
+The `vira_server` cutover release ships the new server after legacy removal. It must:
 
-- keep `vira` as the rollback runtime for the compatibility window;
+- document the removed legacy package and the rollback image tag;
 - make `python -m vira_server api` the default container command;
-- keep `vira.sdk` and plugin import paths stable;
+- keep the `vira_server.sdk` plugin import surface stable;
 - include the migration CLI, dry-run report and rollback procedure;
 - link the cutover document `docs/dev/migration/vira-server-cutover.md`.
 
-Publishing the release, creating the tag and removing the legacy package are
-owner-only actions.
+Publishing the release and creating the tag are owner-only actions.
 
 Architecture and product decisions are recorded in
 [the decision log](decision-log.md). A release should link any decision that

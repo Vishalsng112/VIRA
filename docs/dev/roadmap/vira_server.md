@@ -119,7 +119,7 @@ Evidence:
 - `vira_server/tests/test_live_validation.py`
 - `scripts/refactor/check.py --strict`
 - `scripts/docs.sh build`
-- `Dockerfile.vira-server`
+- `Dockerfile`
 
 Acceptance:
 
@@ -780,7 +780,7 @@ Acceptance:
 
 ```bash
 python3 -m pytest vira_server/tests -q
-python3 -m pytest vira/tests -q
+python3 -m pytest vira_server/tests -q
 ./scripts/docs.sh build
 ```
 
@@ -802,7 +802,7 @@ Evidence: `vira_server/tests/test_api_web_cli.py`,
 
 ## Step 15 — Migration and cutover
 
-Status: complete — owner release action pending
+Status: complete — legacy package removed; compatibility release validation pending
 
 Goal: replace `vira` without data loss and with a rollback path.
 
@@ -816,8 +816,8 @@ Tasks:
 - run old and new servers against copied data;
 - compare API responses and persisted state;
 - switch the default container command to `python -m vira_server api`;
-- publish one compatibility release with both packages;
-- keep `vira.sdk` and plugin paths stable through the window;
+- publish one compatibility release with the new package and removal notes;
+- keep the plugin import surface stable through the window;
 - remove `vira` only after the compatibility window;
 - update AGENTS, docs, Dockerfiles and release notes.
 
@@ -825,7 +825,7 @@ Acceptance:
 
 ```bash
 python3 -m pytest vira_server/tests -q
-python3 -m pytest vira/tests -q
+python3 -m pytest vira_server/tests -q
 ./scripts/docs.sh build
 docker compose config
 ```
@@ -842,17 +842,17 @@ Completed:
 - [x] default container command is `python -m vira_server api`;
 - [x] cutover, dual-run and rollback documentation;
 - [x] compatibility release checklist and release notes;
-- [x] `vira.sdk` and plugin paths documented as stable through the window;
+- [x] plugin import paths documented through the window;
 - [owner] publish the compatibility release and tag;
 - [owner] run Linux amd64/arm64, macOS Docker and Windows Docker validation;
-- [owner] remove the legacy `vira` package after the compatibility window.
+- [x] remove the legacy `vira` package on explicit owner instruction.
 
 Evidence: `vira_server/tests/test_migration_cutover.py`,
 `docs/dev/migration/vira-server-cutover.md`,
 `docs/dev/releases.md`.
 
-The legacy `vira` package remains installed by design until the owner
-compatibility release and platform validation gates complete.
+The legacy `vira` package has been removed. The compatibility release and
+cross-platform Docker validation remain owner actions.
 
 ## Definition of done for every step
 
@@ -867,10 +867,9 @@ compatibility release and platform validation gates complete.
 
 ## Legacy removal gate
 
-`vira` may be removed only when:
+The legacy package was removed on explicit owner instruction after Steps 1-15
+completed and the importer/rollback tests passed. The remaining release gates
+are still required before publishing:
 
-- Steps 1-15 are complete;
-- the data importer and rollback have been tested;
 - the new image passes Linux amd64, Linux arm64, macOS Docker and Windows Docker;
-- the web console and CLI no longer depend on legacy imports;
-- one compatibility release has shipped with both packages.
+- one compatibility release ships with the new package and removal notes.

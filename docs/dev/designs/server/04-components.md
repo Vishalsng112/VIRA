@@ -184,7 +184,7 @@ Responsibilities:
 Rules:
 
 - provider failures are typed and retryable where safe;
-- plugins use only `vira.sdk`;
+- plugins use only `vira_server.sdk`;
 - generated artifacts remain disabled until approved.
 
 ## `agent`
@@ -250,7 +250,7 @@ Responsibilities:
 
 Rules:
 
-- root `vira/__main__.py` stays a thin dispatcher;
+- root `vira_server/__main__.py` stays a thin dispatcher;
 - commands use public module services;
 - commands return stable exit codes.
 

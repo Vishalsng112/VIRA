@@ -7,9 +7,9 @@ Platforms verified: `linux/amd64`, `linux/arm64`
 ## Build
 
 ```bash
-docker build -f Dockerfile.vira-server -t vira-server:step5b .
+docker build -f Dockerfile -t vira-server:step5b .
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -f Dockerfile.vira-server -t vira-server:multiar \
+  -f Dockerfile -t vira-server:multiar \
   --output type=oci,dest=vira-server-multiar.tar .
 ```
 

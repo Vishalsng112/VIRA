@@ -1,8 +1,8 @@
 # VIRA Server migration and cutover
 
-This document covers the final migration from the legacy `vira` package to
-`vira_server`. The legacy package remains installed until the compatibility
-window closes.
+This document covers the migration from the removed legacy `vira` package to
+`vira_server`. The legacy package has been deleted; the importer still reads its
+old SQLite or PostgreSQL data.
 
 ## Importer
 
@@ -96,7 +96,6 @@ CMD ["python", "-m", "vira_server", "api"]
 ## Compatibility release
 
 Publishing the compatibility release and tagging it are owner-only actions. The
-release must contain both packages, keep `vira.sdk` and plugin import paths
-stable, and keep `vira_server` as the default server. Remove the legacy package
-only after the compatibility window and the platform validation gates in
-`AGENTS.md` complete.
+release ships the new package, documents the removed legacy package, includes
+the importer and rollback procedure, and keeps `vira_server` as the default
+server. Complete the platform validation gates before publishing.

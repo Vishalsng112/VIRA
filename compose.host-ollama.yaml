@@ -26,13 +26,18 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      VIRA_HOST: 0.0.0.0
-      VIRA_PORT: 8000
+      VIRA_API_HOST: 0.0.0.0
+      VIRA_API_PORT: 8000
       VIRA_CONFIG: /app/config.yaml
+      VIRA_DATA_DIR: /data
+      VIRA_WORKSPACE_ROOT: /workspaces
+      VIRA_STORAGE_ROOT: /storage
       VIRA_OLLAMA_URL: ${VIRA_OLLAMA_URL:-http://host.docker.internal:11434}
       VIRA_OLLAMA_MODEL: ${VIRA_OLLAMA_MODEL:-qwen3.5:9b}
     volumes:
-      - vira-data:/app/data
+      - vira-data:/data
+      - vira-workspaces:/workspaces
+      - vira-storage:/storage
       - ./config.yaml:/app/config.yaml
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/livez >/dev/null || exit 1"]
@@ -53,13 +58,18 @@ services:
     image: vira:latest
     container_name: vira-worker
     restart: unless-stopped
-    command: ["python", "-m", "vira.operations.worker"]
+    command: ["python", "-m", "vira_server", "worker"]
     environment:
       VIRA_CONFIG: /app/config.yaml
+      VIRA_DATA_DIR: /data
+      VIRA_WORKSPACE_ROOT: /workspaces
+      VIRA_STORAGE_ROOT: /storage
       VIRA_OLLAMA_URL: ${VIRA_OLLAMA_URL:-http://host.docker.internal:11434}
       VIRA_OLLAMA_MODEL: ${VIRA_OLLAMA_MODEL:-qwen3.5:9b}
     volumes:
-      - vira-data:/app/data
+      - vira-data:/data
+      - vira-workspaces:/workspaces
+      - vira-storage:/storage
       - ./config.yaml:/app/config.yaml
     depends_on:
       vira:
@@ -77,3 +87,5 @@ services:
 
 volumes:
   vira-data:
+  vira-workspaces:
+  vira-storage:

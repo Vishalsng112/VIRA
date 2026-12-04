@@ -13,7 +13,7 @@ PACKAGE_ROOT = ROOT
 ALLOWED = {
     "core": set(),
     "platform": {"core"},
-    "sdk": {"core"},
+    "sdk": {"core", "tools"},
     "identity": {"core", "platform"},
     "security": {"core", "platform", "identity"},
     "knowledge": {"core", "platform", "identity"},

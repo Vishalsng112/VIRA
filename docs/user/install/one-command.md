@@ -134,7 +134,7 @@ tool runtime, database boundary and encryption key without using a terminal.
 
 Then use:
 
-- `/dashboard` — control center
+- `/app/overview` — control center
 - `/chat` — chat workspace
 - `http://<server-LAN-IP>:8000` — server URL for VIRA Link on other devices
 

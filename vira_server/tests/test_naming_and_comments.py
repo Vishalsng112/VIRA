@@ -27,7 +27,7 @@ class NamingAndCommentTests(unittest.TestCase):
         return sorted(
             path
             for path in ROOT.rglob("*.py")
-            if "__pycache__" not in path.parts
+            if not {"__pycache__", "node_modules", "dist"} & set(path.parts)
         )
 
     def test_no_prohibited_file_names(self):
@@ -44,7 +44,7 @@ class NamingAndCommentTests(unittest.TestCase):
 
     def test_package_directories_are_lower_snake_case(self):
         for path in ROOT.rglob("*"):
-            if not path.is_dir() or "__pycache__" in path.parts:
+            if not path.is_dir() or {"__pycache__", "node_modules", "dist"} & set(path.parts):
                 continue
             with self.subTest(path=path):
                 self.assertRegex(path.name, DIRECTORY_PATTERN)

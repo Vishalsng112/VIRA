@@ -14,9 +14,9 @@ vira-server:latest
 
 | Mode | Command | Purpose |
 |---|---|---|
-| API | `python -m vira.api` | HTTP, SSE, in-process modules |
-| Worker | `python -m vira.operations.worker` | jobs, retention, backups, rollups |
-| CLI | `python -m vira <command>` | doctor, setup check, migration |
+| API | `python -m vira_server api` | HTTP, SSE, in-process modules |
+| Worker | `python -m vira_server worker` | jobs, retention, backups, rollups |
+| CLI | `python -m vira_server <command>` | doctor, setup check, migration |
 
 ## Image requirements
 
@@ -130,7 +130,7 @@ behaviour-preserving refactors, not a rewrite.
 
 ### Step 2: composition
 
-- keep one composition root in `vira/api/kernel_host.py`;
+- keep one composition root in `vira_server/api/kernel_host.py`;
 - construct module services explicitly;
 - remove module-level I/O from import time.
 

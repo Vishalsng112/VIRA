@@ -13,8 +13,6 @@ read-only database tool, and verify that writes are rejected.
 [![VIRA five-minute proof](../assets/demo.gif)](../assets/demo.mp4)
 
 - [Run the demo](../user/demo.md)
-- [Tool-use benchmark](../dev/benchmarks/tool-use.md)
-- [Agent platform evaluation](../dev/evaluations/agent-platform.md)
 
 ## Deployment patterns
 

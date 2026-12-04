@@ -9,7 +9,7 @@ useDefault = true
 [allowlist]
 description = "Intentional test fixtures and documentation examples"
 paths = [
-  '''vira/tests/.*''',
+  '''vira_server/tests/.*''',
   '''docs/.*''',
   '''examples/.*''',
 ]

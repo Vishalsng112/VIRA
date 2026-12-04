@@ -74,7 +74,7 @@ flutter run                 # connected Android/iOS device
 ```
 
 Set the server URL to an address reachable from the device, for example
-`http://192.168.1.20:8000`. Keep `auth.https_only: false` only for local HTTP
+`http://192.168.1.20:8000`. Keep `auth_cookie_secure: false` only for local HTTP
 development; use HTTPS when the server is reachable from other machines.
 
 ## Server URL and networking

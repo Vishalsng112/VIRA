@@ -100,7 +100,7 @@
 
     <text x="70" y="366" class="body-strong">Web console — no client install</text>
     <text x="70" y="384" class="body">Open the server URL in any modern browser:</text>
-    <text x="70" y="402" class="body">http://&lt;server-ip&gt;:8000/dashboard · /chat</text>
+    <text x="70" y="402" class="body">http://&lt;server-ip&gt;:8000/app/overview · /app/chat</text>
   </g>
 
   <!-- Connection -->

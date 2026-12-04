@@ -17,17 +17,12 @@ nav:
   - Home: index.md
   - Developer manual: dev/index.md
   - Contributing: dev/contributing.md
-  - Framework overview: dev/architecture/framework.md
-  - System design: dev/architecture/system-design.md
-  - Agent design: dev/architecture/agent-design.md
-  - Tool search: dev/architecture/tool-search.md
+  - Server design: dev/designs/server/README.md
   - Plugin SDK: dev/plugin-sdk.md
   - Client system design: dev/designs/client-system-design.md
   - Multi-device design: dev/designs/multi-device-design.md
   - Multi-device implementation: dev/designs/multi-device-implementation.md
-  - P4 ecosystem and scale: dev/designs/p4-ecosystem.md
   - Wayland sensor design: dev/designs/wayland-sensor.md
-  - Server roadmap: dev/roadmap/server.md
   - Client roadmap: dev/roadmap/client.md
   - HTTP API: reference/api.md
   - Events: reference/events.md

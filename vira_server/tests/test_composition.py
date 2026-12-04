@@ -67,6 +67,16 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.api_port, 9100)
         self.assertEqual(settings.config_path, path)
 
+    def test_ollama_environment_overrides_provider(self):
+        settings = load_settings(None, {
+            "VIRA_OLLAMA_URL": "http://host.docker.internal:11434",
+            "VIRA_OLLAMA_MODEL": "qwen3.5:9b",
+        })
+        self.assertEqual(settings.default_llm_provider, "local")
+        local = settings.llm_providers["local"]
+        self.assertEqual(local["base_url"], "http://host.docker.internal:11434")
+        self.assertEqual(local["models"], ["qwen3.5:9b"])
+
     def test_defaults_are_container_safe(self):
         settings = ServerSettings()
         self.assertEqual(settings.api_host, "127.0.0.1")

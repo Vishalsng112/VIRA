@@ -164,7 +164,7 @@ pip install -r requirements.txt
 ollama pull qwen3.5:9b
 ollama serve                       # if it is not already running
 
-python run.py
+python -m vira_server api
 ```
 
 Open <http://localhost:8000>. The first visit creates the admin account.
@@ -177,8 +177,9 @@ sudo mkdir -p /AgentWorkspace
 sudo chown "$USER":"$USER" /AgentWorkspace
 ```
 
-For local HTTP, keep `auth.https_only: false` in `config.yaml`. Turn it on before
-exposing VIRA through HTTPS or a trusted reverse proxy.
+For local HTTP, set `auth_cookie_secure: false` in `config.yaml`. Set it to
+`true` and terminate TLS at a trusted reverse proxy before exposing VIRA
+publicly.
 
 ### PostgreSQL (optional)
 
@@ -186,33 +187,28 @@ SQLite remains the default. To use PostgreSQL, install `psycopg[binary]` and
 start VIRA with:
 
 ```bash
-VIRA_DATABASE_URL=postgresql://vira:password@localhost/vira python run.py
+VIRA_DATABASE_URL=postgresql://vira:password@localhost/vira python -m vira_server api
 ```
 
-The schema is applied automatically (`vira/identity/auth/postgres_schema.sql`). Validate
-the deployment against a real PostgreSQL instance before production use.
+The schema is applied automatically by the module migrations. Validate the
+deployment against a real PostgreSQL instance before production use.
 
 ### Background worker
 
 Retention, insight rollups and database backups run in a separate durable worker:
 
 ```bash
-python -m vira.operations.worker --once      # one batch
-python -m vira.operations.worker             # keep running
+python -m vira_server worker
 ```
 
 Jobs are stored in the database and survive restarts.
 
 ### Backups
 
-```bash
-scripts/backup.sh                 # data/backups/vira-<timestamp>.sqlite3
-scripts/restore.sh <backup>       # stop the API and worker first
-```
-
-Sensitive config values and device event payloads are encrypted with a master
-key at `data/.vira_master_key` (or `VIRA_MASTER_KEY`). Back up that key separately;
-without it encrypted values cannot be recovered.
+Use the Operations page or `POST /api/v1/operations/backups` with an
+administrator session. Back up the whole data volume, including the encryption
+key, before upgrades or restores. See the
+[backup and restore drill](docs/dev/runbooks/backup-restore.md).
 
 Request rate limits are enabled in `config.yaml` under `rate_limits`.
 
@@ -247,25 +243,16 @@ Ollama model from the chat recovery panel after a failure.
 Check the whole first-run path with the doctor:
 
 ```bash
-python -m vira doctor
+python -m vira_server doctor
 ```
 
 It checks Docker/Compose, Ollama, the selected model and context size, port
 conflicts, the Chatbot agent, database writability and the master key, and prints
 a fix for each problem. Full guidance: **[Choose a local model](docs/user/models.md)**.
 
-The deterministic tool-use benchmark runs without a model; the live layer
-measures a real one:
-
-```bash
-python3 scripts/benchmark.py --offline
-VIRA_USERNAME=you VIRA_PASSWORD=... python3 scripts/benchmark.py --runs 10
-```
-
-Current results: 7/7 deterministic scenarios, and 39/40 live runs on the
-recommended local model (device 10/10, database 10/10, RAG 9/10, web 10/10).
-See the **[tool-use benchmark](docs/dev/benchmarks/tool-use.md)** and the
-**[live result](docs/dev/benchmarks/tool-use-live.md)**.
+Tool and agent behaviour is covered by the deterministic server test suite.
+See the **[VIRA Server roadmap](docs/dev/roadmap/vira_server.md)** for the
+current acceptance evidence.
 
 ---
 
@@ -279,7 +266,7 @@ Bubblewrap-backed sandbox. Tool calls go through permissions and are audited.
 
 ### Web console
 
-The server ships an Apple-inspired control center at `/dashboard` with grouped
+The server ships a control center at `/app/overview` with grouped
 navigation for workspace, intelligence, operations and system views. It covers
 runtime health, devices, agents, extensions (plugins + MCP), knowledge/RAG,
 durable automations, usage/cost and quotas, organizations, object storage,
@@ -353,40 +340,21 @@ Everything is exposed through the authenticated API and dashboard.
 ## Project layout
 
 ```text
-vira/platform/kernel/       supervisor, event plane, policy and control plane
-vira/platform/ports/        stable platform contract re-exports
-vira/platform/ratelimit.py  HTTP rate limiting
-vira/api/kernel_host.py     process composition root and kernel boot
-vira/sdk/                   component, capability and plugin SDK
-vira/agent/                 BaseAgent, native loop, definitions and agent service
-vira/agent/orchestration/   workflow engine and durable workflow store
-vira/integrations/llm/      Ollama, OpenAI and Anthropic adapters
-vira/integrations/plugins/  plugin host, loader and SDK runtime
-vira/integrations/generated/ approval-gated generated tools/agents
-vira/integrations/updates/  update checks and release metadata
-vira/operations/            durable jobs, backups, alerts and the background worker
-vira/knowledge/             scoped knowledge store, ranking and consolidation
-vira/knowledge/memory/      conversations, scoped memory, context assembly
-vira/knowledge/rag/         uploaded documents, chunking and retrieval
-vira/execution/             sandboxes, durable workspaces and object storage
-vira/tools/               tool contract, service, catalog, policies and domain packs
-vira/tools/mcp/servers/           deployable domain MCP servers
-vira/api/                   app bootstrap and route-provider components
-vira/api/routes/            HTTP route modules grouped by domain
-vira/cli/                   doctor, setup check and config migration commands
-vira/identity/              auth, organizations and family households
-vira/security/secrets.py     encryption at rest and secret helpers
-vira/api/account_export.py    per-user export and deletion
-vira/devices/core/          device registration, credentials, consent and ingestion
-vira/devices/sensors/       system, hardware, process, network and activity sensors
-vira/devices/push/          Firebase Cloud Messaging delivery
-vira/devices/clients/       reference endpoint client
-vira/devices/access/        LAN, Tailscale and Cloudflare access providers
-vira/devices/insights/      device insight generation
-vira/web/static/            dashboard and chat pages
+vira_server/agent/          agent runtime, runs, profiles, schedules and events
+vira_server/knowledge/      knowledge, memory, RAG and document retrieval
+vira_server/execution/      sandboxes, durable workspaces and object storage
+vira_server/tools/          tool contract, catalog, policies and built-in packs
+vira_server/api/            FastAPI app, route modules and console shaping
+vira_server/cli/            doctor, setup check, config migration and policy explanation
+vira_server/identity/       auth, organizations and family households
+vira_server/security/       approvals, grants, redaction and secrets
+vira_server/devices/        device registration, consent, events, push and insights
+vira_server/integrations/   LLM providers, plugins and notifications
+vira_server/operations/     jobs, outbox, backups, alerts and worker
+vira_server/platform/       lifecycle, settings, database, events and scheduler
+vira_server/web/            web console source and built static assets
 client/                     VIRA Link device companion (Flutter)
 config.yaml                 runtime configuration
-run.py                      start VIRA
 Dockerfile / compose*.yaml  production server and Ollama deployment
 docs/                       documentation source (portal + manual + site config)
 ```
@@ -406,15 +374,12 @@ Start with:
 - [Five-minute proof](docs/user/demo.md) — see the agent, tools and database boundary work
 - [Platform capability matrix](docs/user/platforms.md) — artifacts, collectors, signing and uninstall per platform
 - [Choose a local model](docs/user/models.md) — tiers by RAM/GPU, cloud fallback and the tool-use warning
-- [Tool-use benchmark](docs/dev/benchmarks/tool-use.md) — reproducible device, database, RAG and recovery results
-- [Agent and tool platform](docs/dev/agent-platform.md) — generated artifacts, budgets, memory, run recovery and quotas
-- [Agent platform evaluation](docs/dev/evaluations/agent-platform.md) — comparable tool selection, memory, safety and recovery results
 - [Security overview](docs/user/security.md) — controls, evidence and limits
 - [Threat model](docs/dev/security/threat-model.md) — assets, boundaries, threats and residual risk
 - [Backup/restore drill](docs/dev/runbooks/backup-restore.md) — tested RPO/RTO evidence
 - [Docker and deployment](docs/user/install/docker.md) — server/client, Ollama, GPU, operations
 - [Product roadmap](ROADMAP.md) — maturity phases and acceptance criteria
-- [Execution roadmap](docs/dev/roadmap/execution.md) — concrete task queue for agents and contributors
+- [VIRA Server roadmap](docs/dev/roadmap/vira_server.md) — concrete task queue for agents and contributors
 - [Showcase](docs/user/showcase.md) — demo and deployment patterns
 - [Changelog](CHANGELOG.md) — release notes in Keep-a-Changelog format
 - [Release process](docs/dev/releases.md) — monthly cadence, checklist and response targets
@@ -423,7 +388,6 @@ Start with:
 - [API reference](docs/reference/api.md) — generated from the FastAPI schema
 - [Architecture diagram](docs/assets/VIRA_architecture.svg)
 - [Contributing](CONTRIBUTING.md) — including how to build the docs locally
-- [Good first issues](docs/dev/good-first-issues.md) — curated, current starter tasks
 - [Code of Conduct](CODE_OF_CONDUCT.md) — community standards
 
 Preview the docs locally (creates a project-local `.venv`, so the system
@@ -443,7 +407,7 @@ Preview the docs locally (creates a project-local `.venv`, so the system
 The dashboard can edit it and reload the runtime.
 
 Before exposing VIRA beyond localhost: set a random `auth.secret_key`, enable
-`auth.https_only` behind TLS, review tool permissions, and keep port 8000 behind a
+`auth_cookie_secure` behind TLS, review tool permissions, and keep port 8000 behind a
 reverse proxy. The default Compose file publishes port 8000 on `0.0.0.0`; set
 `VIRA_BIND_ADDRESS=127.0.0.1` for local-only access.
 
@@ -500,7 +464,7 @@ to improve one part of it. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or pic
 [`good first issue`](https://github.com/Vishalsng112/VIRA/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
 ```bash
-python -m pytest vira/tests
+python -m pytest vira_server/tests
 ```
 
 ---

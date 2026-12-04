@@ -10,10 +10,14 @@ services:
   vira:
     volumes:
       - .:/app
-      - vira-data:/app/data
+      - vira-data:/data
+      - vira-workspaces:/workspaces
+      - vira-storage:/storage
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
   worker:
     volumes:
       - .:/app
-      - vira-data:/app/data
+      - vira-data:/data
+      - vira-workspaces:/workspaces
+      - vira-storage:/storage

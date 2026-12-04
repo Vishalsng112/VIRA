@@ -32,7 +32,7 @@ See the [security overview](../../user/security.md) for the user-facing version.
 | Device credentials | Spoofed telemetry, data injection |
 | Device telemetry and insights | Private behavioural data |
 | Conversations, memories and RAG documents | Private personal/work content |
-| Master key (`data/.vira_master_key`) | Decrypts sensitive fields |
+| Session secret (`VIRA_SESSION_SECRET`) | Signs and protects user sessions |
 | Provider API keys and MCP secrets | Financial loss, third-party access |
 | Tool execution capability | Shell, filesystem, sandbox and network actions |
 | Audit and tool-call records | Accountability and incident response |
@@ -136,7 +136,7 @@ is revoked. Use TLS and device disk protection.
 
 ```bash
 python3 -m unittest vira.tests.devices.test_multi_device -v
-python3 -m vira doctor
+python3 -m vira_server doctor
 ```
 
 ### 4. Destructive tool calls

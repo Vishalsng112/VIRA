@@ -1,6 +1,6 @@
 # Knowledge base and dynamic AGI memory
 
-See [Memory, knowledge and context model](../architecture/memory-model.md) for
+See [Server design](server/04-components.md) for
 the layer boundaries between working context, episodic memory, documents and
 scoped knowledge.
 
@@ -34,7 +34,7 @@ scale optimisation behind the same interface.
 | `system` | server/system id | authorized server agents/admins | authorized server agents/admins |
 | `global` | — | promotion pipeline only | everyone |
 
-Rules live in `vira/knowledge/policy.py`:
+Rules live in `vira_server/knowledge/policy.py`:
 
 * `default_read_scopes()` returns the `(scope, scope_id)` pairs a caller may
   read. `global` is always included.
@@ -72,19 +72,19 @@ agent write ──► draft / verified ──► candidate ──► promoted (g
 
 | Module | Responsibility |
 |---|---|
-| `vira/knowledge/models.py` | `KnowledgeItem`, `Scope`, `KnowledgeStatus`, hashing |
-| `vira/knowledge/policy.py` | scope resolution, precedence, permission strings |
-| `vira/knowledge/ports.py` | `KnowledgeStore`, `KnowledgeRepository`, `VectorIndex`, `KnowledgeCache`, `KnowledgeQuery`, `Capabilities` |
-| `vira/knowledge/store.py` | SQL adapters + shared lifecycle base |
-| `vira/knowledge/backends/memory.py` | ephemeral in-memory adapter used by conformance tests |
-| `vira/knowledge/factory.py` | config-driven backend/cache selection |
-| `vira/knowledge/cache.py` | `NullCache`, `InProcessTtlCache` |
-| `vira/knowledge/ranking.py` | backend-neutral score blending |
-| `vira/knowledge/service.py` | merged retrieval over knowledge + documents + memories |
-| `vira/knowledge/events.py` | durable `knowledge.*` event trail (event-bus bridge) |
-| `vira/knowledge/consolidation.py` | promotion policy, consolidation pass and worker adapter |
-| `vira/tools/packs/knowledge/tools.py` | `knowledge.search` and `knowledge.write` agent tools |
-| `vira/api/routes/knowledge.py` | `/api/v1/knowledge` REST surface and admin/audit routes |
+| `vira_server/knowledge/models.py` | `KnowledgeItem`, `Scope`, `KnowledgeStatus`, hashing |
+| `vira_server/knowledge/policy.py` | scope resolution, precedence, permission strings |
+| `vira_server/knowledge/ports.py` | `KnowledgeStore`, `KnowledgeRepository`, `VectorIndex`, `KnowledgeCache`, `KnowledgeQuery`, `Capabilities` |
+| `vira_server/knowledge/store.py` | SQL adapters + shared lifecycle base |
+| `vira_server/knowledge/backends/memory.py` | ephemeral in-memory adapter used by conformance tests |
+| `vira_server/knowledge/factory.py` | config-driven backend/cache selection |
+| `vira_server/knowledge/cache.py` | `NullCache`, `InProcessTtlCache` |
+| `vira_server/knowledge/ranking.py` | backend-neutral score blending |
+| `vira_server/knowledge/service.py` | merged retrieval over knowledge + documents + memories |
+| `vira_server/knowledge/events.py` | durable `knowledge.*` event trail (event-bus bridge) |
+| `vira_server/knowledge/consolidation.py` | promotion policy, consolidation pass and worker adapter |
+| `vira_server/tools/packs/knowledge/tools.py` | `knowledge.search` and `knowledge.write` agent tools |
+| `vira_server/api/routes/knowledge.py` | `/api/v1/knowledge` REST surface and admin/audit routes |
 
 `knowledge.search` merges durable knowledge, uploaded documents and
 episodic memory; it replaces the former `vira.knowledge_search` and
@@ -97,9 +97,9 @@ the storage accessor used by the service; callers above the service must not
 bypass it.
 
 Storage tables: `knowledge_items`, `knowledge_chunks`, `knowledge_events`
-(migration 15, mirrored in `vira/identity/auth/postgres_schema.sql`). Chunks reuse
+(migration 15, mirrored in `vira_server/identity/auth/postgres_schema.sql`). Chunks reuse
 `rag.service.chunk_text` and the existing embedding provider
-(`vira/knowledge/memory/embeddings.py`).
+(`vira_server/knowledge/memory/embeddings.py`).
 
 ## Storage adapters
 
@@ -148,15 +148,12 @@ The database backup already contains `memory_embeddings` and
 restore:
 
 ```text
-GET /api/v1/knowledge/admin/embedding-audit
-python -m vira.operations.maintenance.embedding_backup audit [sqlite-file]
-python -m vira.operations.maintenance.embedding_backup export index.json.enc --scope all
-python -m vira.operations.maintenance.embedding_backup import index.json.enc --replace
+GET  /api/v1/knowledge/embeddings/export
+POST /api/v1/knowledge/embeddings/import
 ```
 
-Exports are Fernet-encrypted with the VIRA master key by default. Use
-`--no-encrypt` only for local diagnostics. Imports auto-detect the `enc:v1:`
-prefix and decrypt with the same key.
+Export returns the stored vectors. Import replaces or merges them and is
+restricted to administrators.
 
 The audit checks vector JSON, declared dimensions, missing vectors, orphan rows
 and model groups. The backup drill runs the same audit against the restored
@@ -175,7 +172,7 @@ index is stale or corrupted.
 Adding a NoSQL or vector-native backend means implementing the ports in
 `ports.py` and registering it in `factory.py`. No caller changes. A future
 Postgres/pgvector, Qdrant or Mongo adapter must pass
-`vira/tests/knowledge/test_knowledge_backends.py`, which runs the same contract against
+`vira_server/tests/test_knowledge_parity.py`, which runs the same contract against
 every backend.
 
 ## Retrieval
@@ -263,9 +260,9 @@ historical events.
 
 ## Testing
 
-* `vira/tests/knowledge/test_knowledge.py` covers service behaviour: migration, scope
+* `vira_server/tests/test_knowledge.py` covers service behaviour: migration, scope
   isolation, agent-role gating, deduplication, promotion policy, revision
   chains, organization scope, tools and account export/deletion.
-* `vira/tests/knowledge/test_knowledge_backends.py` is the conformance suite. It runs the
+* `vira_server/tests/test_knowledge_parity.py` is the conformance suite. It runs the
   same contract against the SQL and in-memory adapters and checks the factory,
   capability flags and cache invalidation.

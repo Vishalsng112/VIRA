@@ -27,14 +27,12 @@ The engineering threat model is in
   password reset and admin disable/delete revoke sessions.
 - Device credentials are separate from user sessions, scoped, expiring and
   revocable. Raw device tokens are shown once and stored as hashes.
-- The session cookie is signed with a strong secret generated on first start in
-  `data/auth_secret` (`0600`, git-ignored). `VIRA_AUTH_SECRET` can override it.
-  The secret is never written to `config.yaml`.
-- `auth.https_only: true` marks the session cookie `Secure` when the server is
-  behind HTTPS. The tracked default is `false` so a local
+- Session IDs are random tokens stored as hashes with an expiry. Set
+  `VIRA_SESSION_SECRET` to a long random value before exposing the server.
+- `auth_cookie_secure: true` marks the session cookie `Secure` when the server
+  is behind HTTPS. The tracked default is `false` so a local
   `http://localhost:8000` first run can keep its session; enable it before
-  exposing VIRA through HTTPS. Cloudflare terminates TLS and forwards the
-  original scheme.
+  exposing VIRA through HTTPS.
 - The session cookie is `HttpOnly` and `SameSite=Lax`.
 - Cookie-authenticated writes reject cross-site `Origin`/`Referer` values
   (`csrf_blocked`), while bearer/device clients are unaffected.
@@ -137,15 +135,9 @@ actions and leaves an audit trail.
 
 ## Encryption
 
-- Sensitive configuration values and device event payloads are encrypted with
-  Fernet using a master key.
-- The default key file is `data/.vira_master_key`. `VIRA_MASTER_KEY` and
-  `VIRA_MASTER_KEY_FILE` can override it.
-- **Back up the master key separately.** Without it, encrypted values cannot be
-  recovered.
-- This is field-level encryption for sensitive values, not full-database
-  encryption. Protect the host and the database file with OS permissions and disk
-  encryption as well.
+- Backup artifacts can be encrypted with `backup_encryption_key`.
+- Protect the host, the database file and the data volumes with OS permissions
+  and disk encryption. This is not full-database encryption.
 
 ## Container and sandbox
 
@@ -199,7 +191,7 @@ The read-only database MCP server (`database_query`) is deliberately constrained
 - caller identity injected by the agent loop, never trusted from the model;
 - `{{caller_user_id}}` for the signed-in user.
 
-See [Database tools](../dev/architecture/database-tools.md).
+See [Server design](../dev/designs/server/04-components.md).
 
 ## Audit and observability
 
@@ -239,8 +231,8 @@ See [Database tools](../dev/architecture/database-tools.md).
 - Restore procedure: stop the API and worker, run `scripts/restore.sh <backup>`,
   start the services and verify `/livez`, sign-in and recent conversations. A
   `pre-restore` safety copy is kept.
-- **Back up the master key separately.** A database backup without
-  `data/.vira_master_key` (or `VIRA_MASTER_KEY`) cannot decrypt sensitive fields.
+- Back up the database, workspaces and storage volumes together, and keep the
+  backup encryption key separately if you enable encrypted backups.
 
 Current drill evidence: [backup and restore drill](../dev/runbooks/backup-restore.md).
 
@@ -314,7 +306,7 @@ python3 -m unittest vira.tests.tools.test_database_query -v
 python3 scripts/backup_drill.py --json
 
 # whole suite (recommended before a release)
-python3 -m pytest vira/tests -q
+python3 -m pytest vira_server/tests -q
 ```
 
 Security-sensitive deployments should also run their own dependency scanning,

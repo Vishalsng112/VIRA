@@ -87,7 +87,7 @@ def _client_version() -> str:
 def _server_version() -> str:
     sys.path.insert(0, str(ROOT))
     try:
-        from vira import __version__
+        from vira_server import __version__
         return __version__
     finally:
         try:
@@ -105,7 +105,7 @@ def check(tag: str, product: str = "auto",
         if release.version != expected:
             failures.append(
                 f"tag version {release.version!r} does not match "
-                f"vira.__version__ {expected!r}")
+                f"vira_server.__version__ {expected!r}")
         if not _changelog_section(release.version):
             failures.append(
                 f"CHANGELOG.md has no '## [{release.version}]' section")
@@ -218,7 +218,7 @@ def _install_notes(release: Release) -> List[str]:
             "",
             "1. Back up `data/.vira_master_key` and the database before upgrading.",
             "2. Pull the new source archive or Docker image.",
-            "3. Run `python -m vira doctor` and complete any requested fixes.",
+            "3. Run `python -m vira_server doctor` and complete any requested fixes.",
             "",
             "Docker users can rebuild with `docker compose up -d --build`.",
         ]

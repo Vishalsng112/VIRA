@@ -180,7 +180,7 @@
       <rect width="320" height="206" rx="18" class="card" filter="url(#softShadow)"/>
       <text x="18" y="28" class="card-title-sm">Single node · default</text>
       <line x1="18" y1="44" x2="302" y2="44" class="divider"/>
-      <text x="18" y="68" class="body">python run.py · FastAPI + kernel</text>
+      <text x="18" y="68" class="body">python -m vira_server api · FastAPI</text>
       <text x="18" y="90" class="body">SQLite WAL · local object store</text>
       <text x="18" y="112" class="body">In-process event bus</text>
       <text x="18" y="134" class="body">Optional worker process</text>

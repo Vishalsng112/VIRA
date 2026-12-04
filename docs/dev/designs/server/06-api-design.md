@@ -178,5 +178,5 @@ GET    /api/v1/system/events/lag
 - a route does not import a module store;
 - a route does not implement domain policy;
 - an API DTO may differ from a module contract but maps explicitly;
-- shared response helpers live in `vira/api/responses.py`;
+- shared response helpers live in `vira_server/api/responses.py`;
 - route modules stay endpoint-local unless they share one resource.

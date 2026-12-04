@@ -28,7 +28,6 @@ database; a serving instance may have accepted writes since the backup, so
 treat mismatches as informational and run the drill on an idle instance for
 a strict count comparison.
 
-It does **not** prove that the master key is backed up. Without
-`data/.vira_master_key` (or `VIRA_MASTER_KEY`), encrypted fields cannot be
-recovered. Back up the key separately.
+Back up the database together with the workspace and storage volumes. If
+encrypted backups are enabled, store `backup_encryption_key` separately.
 

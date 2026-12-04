@@ -24,10 +24,10 @@ source .venv/bin/activate
 pip install -r requirements-dev.txt
 
 Tests run in parallel by default through `pytest-xdist`. Use
-`python3 -m pytest vira/tests -q -n0` when debugging serial order.
+`python3 -m pytest vira_server/tests -q -n0` when debugging serial order.
 
 ollama pull qwen3.5:9b
-python3 run.py
+python3 -m vira_server api
 ```
 
 Open <http://localhost:8000>; the first visit creates the administrator.
@@ -37,7 +37,7 @@ For Docker, GPU, native Ollama and Windows/Mac instructions, follow
 Before your first chat:
 
 ```bash
-python3 -m vira doctor
+python3 -m vira_server doctor
 ```
 
 ---
@@ -71,37 +71,34 @@ enforces consent, access, retention and approval.
 
 | Path | What lives there |
 |---|---|
-| `vira/api/` | app bootstrap, route-provider components and routes |
-| `vira/cli/` | doctor, setup check and config migration commands |
-| `vira/platform/kernel/` | supervisor, event plane, policy and control plane |
-| `vira/sdk/` | component, capability and plugin SDK |
-| `vira/agent/` | agent loop, definitions, lessons, examples and agent service |
-| `vira/agent/runtime/`, `vira/agent/orchestration/` | runtime, runs and workflows |
-| `vira/knowledge/` | scoped knowledge store, ranking and consolidation |
-| `vira/knowledge/memory/`, `vira/knowledge/rag/` | memory ranking and RAG |
-| `vira/devices/` | device core, sensors, push, clients, access and insights |
-| `vira/execution/` | sandboxes, durable workspaces and object storage |
-| `vira/identity/` | auth, organizations and family households |
-| `vira/tools/` | Pydantic-first tool contract, service, catalog, policies and domain packs |
-| `vira/tools/mcp/servers/` | stdio entrypoints for the `web`, `runtime`, `workspace`, `database` and `vira` domains |
-| `vira/security/` | approvals and redaction |
-| `vira/integrations/` | LLM adapters, plugins, generated extensions, notifications and updates |
-| `vira/operations/` | durable jobs, backups, alerts, scaling and the background worker |
-| `vira/evaluation/` | deterministic platform evaluation |
-| `vira/tests/` | pytest suite mirrored by target area with shared `support.py` |
-| `vira/web/static/` | dashboard, chat, auth UI |
+| `vira_server/api/` | app bootstrap, route plane and console shaping |
+| `vira_server/cli/` | doctor, setup check, config migration and policy explanation |
+| `vira_server/platform/` | lifecycle, settings, database, events, scheduler and observability |
+| `vira_server/sdk/` | component and plugin SDK contracts |
+| `vira_server/agent/` | agent definitions, runtime, runs, profiles and schedules |
+| `vira_server/knowledge/` | scoped knowledge, memory and RAG |
+| `vira_server/devices/` | device registration, consent, events, push, access and insights |
+| `vira_server/execution/` | sandboxes, durable workspaces and object storage |
+| `vira_server/identity/` | auth, organizations and family households |
+| `vira_server/tools/` | Pydantic-first tool contract, catalog, policies and packs |
+| `vira_server/security/` | approvals, grants, redaction and secrets |
+| `vira_server/integrations/` | LLM adapters, plugins and notifications |
+| `vira_server/operations/` | durable jobs, outbox, backups, alerts and worker |
+| `vira_server/evaluation/` | evaluation contracts |
+| `vira_server/tests/` | pytest suite mirrored by target area |
+| `vira_server/web/` | web console source and built static assets |
 | `client/` | VIRA Link (Flutter) |
-| `vira/web/frontend/` | VIRA Console source (Vite + Preact) |
-| `examples/plugins/`, `examples/mcp/` | copyable extension examples |
+| `vira_server/web/frontend/` | VIRA Console source (Vite + Preact) |
+| `examples/mcp/` | copyable MCP server examples |
 | `docs/` | user manual, developer manual, reference |
-| `scripts/` | installers, demo, doctor, benchmarks, evaluation, release tools |
+| `scripts/` | installers, OpenAPI export, release and structure tooling |
 
 ---
 
 ## Your first change in 15 minutes
 
-Start with the curated [good first issues](docs/dev/good-first-issues.md). A good
-first task has one outcome, one or two files and a runnable check.
+Start with an open issue labelled `good first issue`. A good first task has one
+outcome, one or two files and a runnable check.
 
 A reliable pattern:
 
@@ -114,7 +111,7 @@ A reliable pattern:
 Example focused run:
 
 ```bash
-python3 -m unittest vira.tests.security.test_security_phase3 -v
+python3 -m pytest vira_server/tests/test_security_admin.py -q
 cd client && flutter test
 ```
 
@@ -124,12 +121,10 @@ cd client && flutter test
 
 | What | Command |
 |---|---|
-| Full server suite | `python3 -m pytest vira/tests -q` |
-| Tool-use benchmark | `python3 scripts/benchmark.py --offline` |
-| Agent platform evaluation | `python3 scripts/evaluate.py` |
-| Doctor | `python3 -m vira doctor --no-docker` |
+| Full server suite | `python3 -m pytest vira_server/tests -q` |
+| Doctor | `python3 -m vira_server doctor --no-docker` |
 | Client analyze/test | `cd client && flutter analyze && flutter test` |
-| Web console build | `cd vira/web/frontend && npm ci && npm run build` |
+| Web console build | `cd vira_server/web/frontend && npm ci && npm run build` |
 | Docs strict build | `./scripts/docs.sh build` |
 
 Some tests need no model or network by design. Keep new tests deterministic and
@@ -142,24 +137,10 @@ memory store is unavailable; state that in the PR rather than hiding it.
 
 ## Extension examples
 
-Three complete plugin/MCP examples are maintained and tested:
-
-- [`examples/plugins/hello_world`](examples/plugins/hello_world) — tool, route,
-  state.
-- [`examples/plugins/reading_list`](examples/plugins/reading_list) — read/write
-  tools, route, state and a prompt specialist.
-- [`examples/plugins/focus_budget`](examples/plugins/focus_budget) — event
-  subscription, scheduled work, tool and route.
 - [`examples/mcp/notes_server.py`](examples/mcp/notes_server.py) — a real MCP
-  stdio server with a client handshake test.
-
-Run them with:
-
-```bash
-python3 -m unittest vira.tests.integrations.test_examples -v
-```
-
-Plugin SDK: [docs/dev/plugin-sdk.md](docs/dev/plugin-sdk.md).
+  stdio server.
+- [Plugin SDK](docs/dev/plugin-sdk.md) — register tools, routes and plugin
+  entrypoints.
 
 ---
 
@@ -178,21 +159,21 @@ You are VIRA's reading coach. Use reading_list before answering and never invent
 entries.
 ```
 
-Drop the file in `vira/agent/profiles/definitions/` or a plugin-provided definition.
-Runtime agents subclass `BaseAgent` and implement `think`, `plan`, `act` and
-`reflect`; see [docs/dev/agent-platform.md](docs/dev/agent-platform.md).
+Drop the file in `vira_server/agent/profiles/definitions/` and add focused tests
+under `vira_server/tests/`. Plugin-provided definitions are registered through
+the plugin context.
 
 ---
 
 ## Adding a sensor
 
-1. Add `vira/devices/sensors/my_sensor.py`, subclassing `BaseSensor`.
+1. Add `vira_server/devices/sensors.py`, subclassing `BaseSensor`.
 2. Publish through the validated dispatcher, not the event bus.
 3. Use a `domain.entity.action` event name.
 4. Add a factory registration and a `config.yaml` entry.
 5. Add a unit test with a fake source.
 
-See [docs/dev/architecture/framework.md](docs/dev/architecture/framework.md).
+See [the server design](docs/dev/designs/server/README.md).
 
 ---
 

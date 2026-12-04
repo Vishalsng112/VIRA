@@ -121,7 +121,21 @@ def load_settings(
     selected = config_path if config_path is not None else os.environ.get("VIRA_CONFIG")
     path = Path(selected) if selected is not None else None
     values = _read_yaml(path)
-    values.update(_environment_overrides(os.environ if environ is None else environ))
+    environment = os.environ if environ is None else environ
+    values.update(_environment_overrides(environment))
+    ollama_url = environment.get("VIRA_OLLAMA_URL")
+    ollama_model = environment.get("VIRA_OLLAMA_MODEL")
+    if ollama_url or ollama_model:
+        providers = dict(values.get("llm_providers") or {})
+        local = dict(providers.get("local") or {})
+        local.setdefault("type", "ollama")
+        if ollama_url:
+            local["base_url"] = ollama_url
+        if ollama_model:
+            local["models"] = [ollama_model]
+            values["default_llm_provider"] = "local"
+        providers["local"] = local
+        values["llm_providers"] = providers
     if path is not None:
         values["config_path"] = path
     return ServerSettings(**values)
