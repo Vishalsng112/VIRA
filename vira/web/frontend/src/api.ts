@@ -25,6 +25,7 @@ export async function api<T = any>(path: string, init: RequestInit = {}): Promis
     ...init,
     headers: {
       ...(init.body ? { "Content-Type": "application/json" } : {}),
+      "X-VIRA-Console": "1",
       ...(init.headers || {}),
     },
   });
@@ -52,6 +53,7 @@ export async function streamChat(
     signal,
     headers: {
       "Content-Type": "application/json",
+      "X-VIRA-Console": "1",
       "Idempotency-Key": uuid(),
     },
     body: JSON.stringify(payload),

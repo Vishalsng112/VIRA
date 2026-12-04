@@ -1,0 +1,10 @@
+fastapi==0.165.0
+uvicorn==0.55.0
+pyyaml==6.0.4
+psycopg[binary]>=3.3.9
+httpx>=0.28.1
+boto3>=1.35
+cryptography>=51.0.0
+pypdf>=5.0.0
+qrcode>=8.0
+mcp>=2.3.0

@@ -120,7 +120,18 @@ For a security or install-blocking bug:
 4. tag and publish;
 5. backport to `main` if `main` has moved on.
 
-## Decision log
+## VIRA Server compatibility release
+
+The `vira_server` cutover release ships both packages. It must:
+
+- keep `vira` as the rollback runtime for the compatibility window;
+- make `python -m vira_server api` the default container command;
+- keep `vira.sdk` and plugin import paths stable;
+- include the migration CLI, dry-run report and rollback procedure;
+- link the cutover document `docs/dev/migration/vira-server-cutover.md`.
+
+Publishing the release, creating the tag and removing the legacy package are
+owner-only actions.
 
 Architecture and product decisions are recorded in
 [the decision log](decision-log.md). A release should link any decision that

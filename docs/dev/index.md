@@ -14,6 +14,7 @@ This manual is for people who **build, extend or operate VIRA from source**.
 
 - [Plugin SDK](plugin-sdk.md) — manifest, lifecycle, permissions and extension points
 - [Execution roadmap](roadmap/execution.md) — concrete tasks, acceptance tests and dependencies
+- [VIRA Server roadmap](roadmap/vira_server.md) — active replacement and parity plan for `vira_server`
 - [External validation kit](external-validation.md) — tester script, scorecard and feedback template
 - [Server roadmap](roadmap/server.md) — priorities from P0 to P5
 - [Client roadmap](roadmap/client.md) — VIRA Link delivery plan
@@ -26,6 +27,7 @@ This manual is for people who **build, extend or operate VIRA from source**.
 - [Multi-device implementation notes](designs/multi-device-implementation.md)
 - [P4 ecosystem and scale](designs/p4-ecosystem.md)
 - [Consolidation pass](designs/consolidation-pass.md)
+- [Server redesign](designs/server/README.md)
 - [Wayland sensor design](designs/wayland-sensor.md)
 
 ## Reference

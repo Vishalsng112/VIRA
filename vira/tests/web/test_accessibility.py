@@ -52,8 +52,10 @@ class AccessibilitySmokeTests(unittest.TestCase):
 
     def test_shell_has_named_navigation_and_landmarks(self):
         app = (SOURCE / "app.tsx").read_text(encoding="utf-8")
-        self.assertIn("<aside class=\"sidebar\">", app)
-        self.assertIn("<main class=\"content\">", app)
+        self.assertIn("class=\"sidebar\"", app)
+        self.assertIn('aria-label="Main navigation"', app)
+        self.assertIn("id=\"main-content\"", app)
+        self.assertIn("<main class=\"content\"", app)
         self.assertIn("New chat", app)
 
 

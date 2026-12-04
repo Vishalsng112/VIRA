@@ -1,0 +1,256 @@
+"""FastAPI application for the new server implementation."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+from vira_server.api.account import AccountService
+from vira_server.api.factories import (
+    AgentModule,
+    DeviceModule,
+    ExecutionModule,
+    IdentityModule,
+    IntegrationModule,
+    KnowledgeModule,
+    OperationsModule,
+    SecurityModule,
+    ToolModule,
+)
+from vira_server.api.kernel_host import KernelHost
+from vira_server.api.console_shape import WebConsoleShapeMiddleware
+from vira_server.api.middleware import OriginProtectionMiddleware, SecurityHeadersMiddleware
+from vira_server.api.routes.agents import build_agent_router, build_chat_router
+from vira_server.api.routes.devices import build_device_router
+from vira_server.api.routes.execution import build_execution_router
+from vira_server.api.routes.identity import build_identity_router
+from vira_server.api.routes.identity_admin import build_identity_admin_router
+from vira_server.api.routes.integrations import build_integration_router
+from vira_server.api.routes.operations import build_operations_router
+from vira_server.api.routes.knowledge import build_knowledge_router
+from vira_server.api.routes.mcp import build_mcp_router
+from vira_server.api.routes.search import build_search_router
+from vira_server.api.routes.security import build_security_router
+from vira_server.api.routes.system import build_system_router
+from vira_server.api.routes.web_compat import build_web_compat_router
+from vira_server.api.routes.tools import build_tool_router
+from vira_server.core.contracts import ViraError
+from vira_server.platform.settings import ServerSettings
+from vira_server.platform.tracing import correlation_scope
+from vira_server.core.redaction import redact
+
+
+def create_app(settings: ServerSettings | None = None) -> FastAPI:
+    resolved = settings or ServerSettings()
+    host = KernelHost(resolved)
+    host.build()
+    identity_module = host.module("identity")
+    agent_module = host.module("agent")
+    device_module = host.module("devices")
+    execution_module = host.module("execution")
+    integration_module = host.module("integrations")
+    knowledge_module = host.module("knowledge")
+    operations_module = host.module("operations")
+    security_module = host.module("security")
+    tool_module = host.module("tools")
+    if not isinstance(identity_module, IdentityModule):
+        raise RuntimeError("identity module is not constructed")
+    if not isinstance(agent_module, AgentModule):
+        raise RuntimeError("agent module is not constructed")
+    if not isinstance(device_module, DeviceModule):
+        raise RuntimeError("device module is not constructed")
+    if not isinstance(execution_module, ExecutionModule):
+        raise RuntimeError("execution module is not constructed")
+    if not isinstance(integration_module, IntegrationModule):
+        raise RuntimeError("integration module is not constructed")
+    if not isinstance(knowledge_module, KnowledgeModule):
+        raise RuntimeError("knowledge module is not constructed")
+    if not isinstance(operations_module, OperationsModule):
+        raise RuntimeError("operations module is not constructed")
+    if not isinstance(security_module, SecurityModule):
+        raise RuntimeError("security module is not constructed")
+    if not isinstance(tool_module, ToolModule):
+        raise RuntimeError("tool module is not constructed")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await host.boot()
+        integration_module.plugin_manager.activate_all()
+        try:
+            yield
+        finally:
+            await tool_module.mcp.close_all()
+            await host.shutdown()
+
+    app = FastAPI(
+        title="VIRA Server",
+        version="0.1.0",
+        docs_url="/docs",
+        openapi_url="/openapi.json",
+        lifespan=lifespan,
+    )
+    app.state.host = host
+    integration_module.plugin_manager.app = app
+    app.add_middleware(WebConsoleShapeMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        OriginProtectionMiddleware,
+        allowed_origins=resolved.allowed_origins,
+    )
+    account = AccountService(
+        identity=identity_module.service,
+        knowledge=knowledge_module.service,
+        devices=device_module.service,
+        agents=agent_module.service,
+        notifications=integration_module.notifications,
+        execution=execution_module.store,
+    )
+
+    @app.middleware("http")
+    async def observability(request: Request, call_next):
+        correlation = request.headers.get("x-correlation-id") or None
+        with correlation_scope(correlation) as selected:
+            response = await call_next(request)
+            response.headers["x-correlation-id"] = selected
+            host.platform.metrics.record_request(
+                request.method,
+                request.url.path,
+                response.status_code,
+            )
+            return response
+    app.include_router(build_system_router(identity_module.service, host))
+    app.include_router(build_identity_router(identity_module.service))
+    app.include_router(build_identity_admin_router(identity_module.service, account))
+    app.include_router(build_agent_router(identity_module.service, agent_module.service))
+    app.include_router(build_chat_router(identity_module.service, agent_module.service))
+    app.include_router(build_device_router(identity_module.service, device_module.service))
+    app.include_router(build_execution_router(
+        identity_module.service,
+        execution_module.workspaces,
+        execution_module.sandboxes,
+        execution_module.storage,
+    ))
+    app.include_router(
+        build_knowledge_router(identity_module.service, knowledge_module.service)
+    )
+    app.include_router(build_integration_router(
+        identity_module.service,
+        integration_module.providers,
+        integration_module.provider_config,
+        integration_module.plugins,
+        integration_module.plugin_manager,
+        integration_module.generated,
+        integration_module.generated_service,
+        integration_module.notifications,
+        integration_module.notification_service,
+        integration_module.updates,
+        integration_module.usage,
+    ))
+    app.include_router(build_operations_router(
+        identity_module.service,
+        operations_module.jobs,
+        operations_module.outbox,
+        operations_module.outbox_store,
+        operations_module.backups,
+        operations_module.alerts,
+        operations_module.maintenance,
+        operations_module.broker,
+    ))
+    app.include_router(
+        build_security_router(identity_module.service, security_module.service)
+    )
+    app.include_router(build_mcp_router(
+        identity_module.service,
+        tool_module.mcp,
+    ))
+    app.include_router(build_search_router(
+        identity_module.service,
+        agent_module.service,
+        knowledge_module.service,
+        device_module.service,
+        execution_module.workspaces,
+        tool_module,
+    ))
+    app.include_router(build_tool_router(
+        identity_module.service,
+        tool_module.catalog,
+        tool_module.executor,
+        tool_module.audit,
+    ))
+    app.include_router(build_web_compat_router(
+        identity_module.service,
+        host,
+        knowledge_module.service,
+        device_module.service,
+        agent_module.service,
+        tool_module,
+        operations_module,
+        security_module.service,
+    ))
+
+    @app.exception_handler(ViraError)
+    async def vira_error_handler(request: Request, exc: ViraError):
+        return JSONResponse(
+            status_code=exc.status,
+            content={
+                "error": {
+                    **exc.as_dict(),
+                    "correlation_id": request.headers.get("x-correlation-id", ""),
+                }
+            },
+        )
+
+    web_root = Path(__file__).resolve().parents[1] / "web" / "static"
+    if (web_root / "app").is_dir():
+        index_file = web_root / "app" / "index.html"
+
+        @app.get("/app")
+        @app.get("/app/{path:path}")
+        def app_console(path: str = "") -> FileResponse:
+            return FileResponse(index_file)
+
+        app.mount(
+            "/branding",
+            StaticFiles(directory=web_root / "branding"),
+            name="branding",
+        )
+        app.mount(
+            "/static",
+            StaticFiles(directory=web_root),
+            name="static",
+        )
+
+    @app.get("/")
+    def root() -> RedirectResponse:
+        return RedirectResponse("/app/index.html")
+
+    @app.get("/livez")
+    def livez() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/health")
+    def health_alias() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/api/v1/system/metrics")
+    def system_metrics() -> dict:
+        return {
+            **host.platform.metrics.snapshot(),
+            "events": asdict(host.platform.events.metrics()),
+            "scheduler_pending": len(host.platform.scheduler.pending()),
+        }
+
+    @app.get("/api/v1/system/events/metrics")
+    def event_metrics() -> dict:
+        return asdict(host.platform.events.metrics())
+
+    @app.get("/api/v1/system/health")
+    def health() -> dict:
+        return host.health_report().model_dump(mode="json")
+
+    return app

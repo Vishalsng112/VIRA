@@ -1,0 +1,78 @@
+{
+  "core.echo": {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "metadata": {
+      "actions": [
+        "read"
+      ],
+      "capabilities": [
+        "tool.execute"
+      ],
+      "description": "Return the provided text unchanged.",
+      "name": "core.echo",
+      "parallel_safe": true,
+      "permissions": {},
+      "title": "Echo",
+      "when_to_use": "Use for connectivity checks and simple tool-call tests."
+    },
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    }
+  },
+  "core.now": {
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "metadata": {
+      "actions": [
+        "read"
+      ],
+      "capabilities": [
+        "tool.execute"
+      ],
+      "description": "Return the current UTC timestamp.",
+      "name": "core.now",
+      "parallel_safe": true,
+      "permissions": {},
+      "title": "Current time",
+      "when_to_use": "Use when a request needs the current time."
+    },
+    "output_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "timestamp": {
+          "title": "Timestamp",
+          "type": "string"
+        }
+      },
+      "required": [
+        "timestamp"
+      ],
+      "type": "object"
+    }
+  }
+}

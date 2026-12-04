@@ -6,20 +6,28 @@ Instructions for coding agents working in the VIRA repository.
 
 Read these in order before changing code:
 
-1. [`docs/dev/designs/component-integration.md`](docs/dev/designs/component-integration.md)
-   — the current component/SDK/API architecture and remaining maturity work.
-2. [`docs/dev/roadmap/execution.md`](docs/dev/roadmap/execution.md) — completed
+1. [`docs/dev/roadmap/vira_server.md`](docs/dev/roadmap/vira_server.md) — the
+   active work queue for the new `vira_server` implementation.
+2. [`docs/dev/designs/server/README.md`](docs/dev/designs/server/README.md) —
+   the target server design.
+3. [`docs/dev/designs/component-integration.md`](docs/dev/designs/component-integration.md)
+   — the legacy component/SDK/API architecture.
+4. [`docs/dev/roadmap/execution.md`](docs/dev/roadmap/execution.md) — completed
    migration history; do not treat it as the current work queue.
-3. [`ROADMAP.md`](ROADMAP.md) — product phases and public positioning.
-4. [`CONTRIBUTING.md`](CONTRIBUTING.md) — developer workflow and repository map.
-5. The subsystem roadmap for the area you touch:
+5. [`ROADMAP.md`](ROADMAP.md) — product phases and public positioning.
+6. [`CONTRIBUTING.md`](CONTRIBUTING.md) — developer workflow and repository map.
+7. The subsystem roadmap for the area you touch:
    [server](docs/dev/roadmap/server.md), [client](docs/dev/roadmap/client.md),
    [agents](docs/dev/roadmap/agents.md).
-6. [`code_rebase.md`](code_rebase.md) for any repository-wide package move,
+8. [`code_rebase.md`](code_rebase.md) for any repository-wide package move,
    rename or import-cycle cleanup.
+9. [`docs/dev/migration/vira-server-cutover.md`](docs/dev/migration/vira-server-cutover.md)
+   for the legacy data importer, dry-run report, dual-run procedure and
+   rollback path.
 
-If the task-level roadmap and any other document disagree about what to do next,
-the execution roadmap wins.
+If the task concerns `vira_server`, the VIRA Server roadmap wins over the legacy
+execution roadmap. If no `vira_server` step applies, the remaining roadmap order
+applies.
 
 ## Repository restructure
 

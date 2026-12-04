@@ -1,0 +1,140 @@
+"""Canonical module graph for the new server."""
+
+from __future__ import annotations
+
+from vira_server.api.factories import (
+    build_agent_module,
+    build_device_module,
+    build_execution_module,
+    build_identity_module,
+    build_integration_module,
+    build_knowledge_module,
+    build_operations_module,
+    build_security_module,
+    build_tool_module,
+)
+from vira_server.platform.modules import ModuleDescriptor
+
+DEFAULT_MODULES: tuple[ModuleDescriptor, ...] = (
+    ModuleDescriptor("core"),
+    ModuleDescriptor("platform", ("core",)),
+    ModuleDescriptor("sdk", ("core",)),
+    ModuleDescriptor("identity", ("core", "platform"), factory=build_identity_module),
+    ModuleDescriptor(
+        "security",
+        ("core", "platform", "identity"),
+        factory=build_security_module,
+    ),
+    ModuleDescriptor(
+        "knowledge",
+        ("core", "platform", "identity"),
+        factory=build_knowledge_module,
+    ),
+    ModuleDescriptor(
+        "execution",
+        ("core", "platform", "identity"),
+        factory=build_execution_module,
+    ),
+    ModuleDescriptor(
+        "devices",
+        ("core", "platform", "security", "identity"),
+        factory=build_device_module,
+    ),
+    ModuleDescriptor(
+        "tools",
+        (
+            "core",
+            "platform",
+            "security",
+            "identity",
+            "knowledge",
+            "execution",
+            "devices",
+        ),
+        factory=build_tool_module,
+    ),
+    ModuleDescriptor(
+        "integrations",
+        ("core", "platform", "identity", "devices", "tools"),
+        factory=build_integration_module,
+    ),
+    ModuleDescriptor(
+        "agent",
+        (
+            "core",
+            "platform",
+            "security",
+            "identity",
+            "knowledge",
+            "execution",
+            "tools",
+            "integrations",
+        ),
+        factory=build_agent_module,
+    ),
+    ModuleDescriptor(
+        "operations",
+        (
+            "core",
+            "platform",
+            "identity",
+            "devices",
+            "knowledge",
+            "integrations",
+            "agent",
+        ),
+        factory=build_operations_module,
+    ),
+    ModuleDescriptor(
+        "evaluation",
+        (
+            "core",
+            "platform",
+            "identity",
+            "security",
+            "knowledge",
+            "execution",
+            "devices",
+            "tools",
+            "integrations",
+            "agent",
+            "operations",
+        ),
+    ),
+    ModuleDescriptor(
+        "api",
+        (
+            "core",
+            "platform",
+            "sdk",
+            "identity",
+            "security",
+            "knowledge",
+            "execution",
+            "devices",
+            "tools",
+            "integrations",
+            "agent",
+            "operations",
+            "evaluation",
+        ),
+    ),
+    ModuleDescriptor(
+        "cli",
+        (
+            "core",
+            "platform",
+            "sdk",
+            "identity",
+            "security",
+            "knowledge",
+            "execution",
+            "devices",
+            "tools",
+            "integrations",
+            "agent",
+            "operations",
+            "evaluation",
+        ),
+    ),
+)

@@ -2,21 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <script>
-      (() => {
-        const stored = localStorage.getItem("vira-theme") || "system";
-        const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.dataset.theme =
-          stored === "system" ? (dark ? "dark" : "light") : stored;
-      })();
-    </script>
+    <script src="/static/app/assets/theme-init.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="VIRA local AI workspace and operations console" />
     <link rel="icon" type="image/png" sizes="32x32" href="/static/branding/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/static/branding/vira-logo-192.png" />
     <title>VIRA Console</title>
-    <script type="module" crossorigin src="/static/app/assets/index-xQ3AuCAf.js"></script>
-    <link rel="stylesheet" crossorigin href="/static/app/assets/index-DpLExbGS.css">
+    <script type="module" crossorigin src="/static/app/assets/index-DJrSzmZI.js"></script>
+    <link rel="stylesheet" crossorigin href="/static/app/assets/index-BYLTG5qf.css">
   </head>
   <body>
     <div id="app"></div>

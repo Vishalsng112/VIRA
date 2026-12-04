@@ -115,6 +115,19 @@ nav:
           - Agent orchestrator migration: dev/designs/agent-orchestrator-migration.md
           - Component integration design: dev/designs/component-integration.md
           - Consolidation pass: dev/designs/consolidation-pass.md
+          - Server redesign:
+              - Overview: dev/designs/server/README.md
+              - Functional requirements: dev/designs/server/01-functional-requirements.md
+              - Non-functional requirements: dev/designs/server/02-non-functional-requirements.md
+              - High-level design: dev/designs/server/03-high-level-design.md
+              - Components: dev/designs/server/04-components.md
+              - Low-level design: dev/designs/server/05-low-level-design.md
+              - API design: dev/designs/server/06-api-design.md
+              - Naming and code rules: dev/designs/server/07-naming-and-code-rules.md
+              - Deployment and adoption: dev/designs/server/08-deployment-and-adoption.md
+              - Persistence inventory: dev/designs/server/09-persistence-inventory.md
+              - Container acceptance: dev/designs/server/10-container-acceptance.md
+              - Parity and removal: dev/designs/server/11-parity-and-removal.md
           - API v1 redesign: dev/designs/api-v1.md
           - Wayland sensor design: dev/designs/wayland-sensor.md
       - Security:
@@ -129,6 +142,9 @@ nav:
       - Roadmap:
           - Product roadmap: roadmap.md
           - Execution roadmap: dev/roadmap/execution.md
+          - VIRA Server roadmap: dev/roadmap/vira_server.md
+          - VIRA Server cutover: dev/migration/vira-server-cutover.md
+          - VIRA Server web console: dev/designs/server/web-console.md
           - Server roadmap: dev/roadmap/server.md
           - Client roadmap: dev/roadmap/client.md
           - Agent roadmap: dev/roadmap/agents.md

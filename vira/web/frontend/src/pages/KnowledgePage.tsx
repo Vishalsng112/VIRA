@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api";
 import { Icon } from "../components/Icon";
+import { useActiveOrganization } from "../org";
 
 type Tab = "knowledge" | "documents" | "memories" | "overview";
 
@@ -17,10 +18,19 @@ export function KnowledgePage() {
   const [liveEvents, setLiveEvents] = useState<any[]>([]);
   const [live, setLive] = useState(false);
   const [retrieval, setRetrieval] = useState<any>(null);
+  const [selectedItem, setSelectedItem] = useState<any | null>(null);
+  const [editContent, setEditContent] = useState("");
+  const [revisions, setRevisions] = useState<any[]>([]);
+  const [note, setNote] = useState("");
+  const [replacementId, setReplacementId] = useState("");
+  const [promoteScope, setPromoteScope] = useState("org");
+  const [memorySummary, setMemorySummary] = useState("");
+  const activeOrganization = useActiveOrganization();
 
   async function loadKnowledge(q = "") {
+    const org = activeOrganization ? `&organization_id=${encodeURIComponent(activeOrganization)}` : "";
     const data = q
-      ? await api<{ results: any[] }>(`/api/v1/knowledge/search?q=${encodeURIComponent(q)}&limit=30`)
+      ? await api<{ results: any[] }>(`/api/v1/knowledge/search?q=${encodeURIComponent(q)}&limit=30${org}`)
       : await api<{ items: any[] }>("/api/v1/knowledge/items?limit=100");
     setItems(q ? (data as any).results || [] : (data as any).items || []);
   }
@@ -85,12 +95,96 @@ export function KnowledgePage() {
   async function addKnowledge(event: Event) {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
-    const content = (new FormData(form).get("content") as string || "").trim();
+    const values = Object.fromEntries(new FormData(form).entries());
+    const content = String(values.content || "").trim();
     if (!content) return;
     try {
-      await api("/api/v1/knowledge/items", { method: "POST", body: JSON.stringify({ content, requested_by_user: true }) });
+      await api("/api/v1/knowledge/items", { method: "POST", body: JSON.stringify({
+        content, scope: values.scope || "personal", kind: values.kind || "note",
+        organization_id: activeOrganization || null,
+      }) });
       form.reset(); setNotice("Knowledge saved."); await loadKnowledge();
     } catch (err) { setError(err instanceof Error ? err.message : "Save failed"); }
+  }
+
+  async function selectItem(item: any) {
+    setSelectedItem(item); setEditContent(item.content || ""); setRevisions([]); setNote("");
+    try {
+      const data = await api<{ revisions: any[] }>(`/api/v1/knowledge/items/${encodeURIComponent(item.id)}/revisions`);
+      setRevisions(data.revisions || []);
+    } catch { setRevisions([]); }
+  }
+  async function correctItem() {
+    if (!selectedItem) return;
+    try {
+      await api(`/api/v1/knowledge/items/${encodeURIComponent(selectedItem.id)}/correct`, {
+        method: "POST", body: JSON.stringify({ content: editContent, note }),
+      });
+      setNotice("Knowledge corrected."); await loadKnowledge(); await selectItem({ ...selectedItem, content: editContent });
+    } catch (err) { setError(err instanceof Error ? err.message : "Correction failed"); }
+  }
+  async function rollback(version: number) {
+    if (!selectedItem) return;
+    try {
+      await api(`/api/v1/knowledge/items/${encodeURIComponent(selectedItem.id)}/rollback/${version}`, { method: "POST" });
+      setNotice(`Rolled back to revision ${version}.`); await loadKnowledge(); await selectItem(selectedItem);
+    } catch (err) { setError(err instanceof Error ? err.message : "Rollback failed"); }
+  }
+  async function feedback(useful: boolean) {
+    if (!selectedItem) return;
+    try {
+      await api(`/api/v1/knowledge/items/${encodeURIComponent(selectedItem.id)}/feedback`, {
+        method: "POST", body: JSON.stringify({ useful, muted: false, note }),
+      });
+      setNotice("Feedback recorded.");
+    } catch (err) { setError(err instanceof Error ? err.message : "Feedback failed"); }
+  }
+  async function promote() {
+    if (!selectedItem) return;
+    try {
+      await api(`/api/v1/knowledge/items/${encodeURIComponent(selectedItem.id)}/promote`, {
+        method: "POST", body: JSON.stringify({ target_scope: promoteScope }),
+      });
+      setNotice(`Promoted to ${promoteScope}.`); await loadKnowledge();
+    } catch (err) { setError(err instanceof Error ? err.message : "Promotion failed"); }
+  }
+  async function supersede() {
+    if (!selectedItem || !replacementId) return;
+    try {
+      await api(`/api/v1/knowledge/items/${encodeURIComponent(selectedItem.id)}/supersede?replacement_id=${encodeURIComponent(replacementId)}`, { method: "POST" });
+      setNotice("Item superseded."); await loadKnowledge();
+    } catch (err) { setError(err instanceof Error ? err.message : "Supersede failed"); }
+  }
+  async function uploadDocument(event: Event) {
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const fileInput = form.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = fileInput?.files?.[0];
+    if (!file) { setError("Choose a file to upload."); return; }
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+    const content_base64 = btoa(binary);
+    try {
+      await api("/api/v1/rag/documents/file", {
+        method: "POST",
+        body: JSON.stringify({ filename: file.name, title: file.name, content_base64 }),
+      });
+      form.reset(); setNotice("File indexed."); await loadDocuments();
+    } catch (err) { setError(err instanceof Error ? err.message : "Upload failed"); }
+  }
+  async function compactMemories() {
+    try {
+      const result = await api<any>("/api/v1/memories/compact?keep=50", { method: "POST" });
+      setNotice(`Compacted ${result.compacted ?? 0} memories.`); await loadMemories();
+    } catch (err) { setError(err instanceof Error ? err.message : "Compaction failed"); }
+  }
+  async function loadMemorySummary() {
+    try {
+      const data = await api<any>("/api/v1/memories/summary");
+      setMemorySummary(data.summary || "");
+    } catch (err) { setError(err instanceof Error ? err.message : "Summary failed"); }
   }
 
   async function addDocument(event: Event) {
@@ -133,7 +227,7 @@ export function KnowledgePage() {
         <label class="search"><Icon name="search" /><input placeholder={`Search ${tab}…`} value={query}
           onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
           onKeyDown={(e) => { if (e.key === "Enter") refresh(); }} /></label>
-        <button class="btn ghost" onClick={refresh}><Icon name="refresh" />Refresh</button>
+        <button class="btn ghost" onClick={refresh} aria-label="Refresh"><Icon name="refresh" />Refresh</button>
         <span class="count">{tab === "knowledge" ? items.length : tab === "documents" ? documents.length : tab === "memories" ? memories.length : overview ? overview.knowledge.total : 0}</span>
       </div>
       {error && <p class="error-text">{error}</p>}
@@ -143,21 +237,61 @@ export function KnowledgePage() {
         <>
           <details class="panel disclosure"><summary><Icon name="plus" />Add knowledge</summary>
             <form class="form" onSubmit={addKnowledge}>
+              <div class="form-row">
+                <label class="field"><span>Scope</span><select name="scope"><option value="personal">personal</option><option value="org">organization</option><option value="global">global</option></select></label>
+                <label class="field"><span>Kind</span><select name="kind"><option value="note">note</option><option value="fact">fact</option><option value="decision">decision</option><option value="preference">preference</option><option value="procedure">procedure</option><option value="lesson">lesson</option></select></label>
+              </div>
               <label class="field"><span>Content</span><textarea name="content" rows={3} required placeholder="A fact, preference or procedure VIRA should remember." /></label>
               <button class="btn primary">Save knowledge</button>
             </form>
           </details>
           <div class="stack">
             {items.map((item: any) => (
-              <article class="item-card" key={item.id}>
+              <article class={`item-card ${selectedItem?.id === item.id ? "active" : ""}`} key={item.id} onClick={() => selectItem(item)}>
                 <div class="item-head"><span class="badge">{item.scope || item._origin || "knowledge"}</span><span class="badge">{item.status || "verified"}</span>
-                  <button class="icon-btn tiny" onClick={() => remove("knowledge", item.id)}><Icon name="trash" size={14} /></button></div>
+                  <button class="icon-btn tiny" onClick={(e) => { e.stopPropagation(); remove("knowledge", item.id); }}><Icon name="trash" size={14} /></button></div>
                 <p>{item.content}</p>
-                <small>{item.kind || item.kind === "document" ? item.kind : "fact"} · {new Date(item.updated_at || item.created_at || Date.now()).toLocaleString()}</small>
+                <small>{item.kind || "fact"} · {item.updated_at ? new Date(item.updated_at).toLocaleString() : "—"}</small>
               </article>
             ))}
             {!items.length && <p class="empty">No knowledge items yet.</p>}
           </div>
+          {selectedItem && (
+            <section class="panel">
+              <header class="panel-head"><div><span class="eyebrow">{selectedItem.scope} · {selectedItem.kind}</span><h2>Advanced editing</h2></div>
+                <span class={`badge ${selectedItem.status === "deprecated" ? "bad" : "ok"}`}>{selectedItem.status}</span></header>
+              <label class="field"><span>Content</span>
+                <textarea class="editor compact" value={editContent} onInput={(e) => setEditContent((e.target as HTMLTextAreaElement).value)} /></label>
+              <label class="field"><span>Note</span><input value={note} onInput={(e) => setNote((e.target as HTMLInputElement).value)} /></label>
+              <div class="toolbar wrap">
+                <button class="btn primary" onClick={correctItem}>Save correction</button>
+                <button class="btn ghost" onClick={() => feedback(true)}>Mark useful</button>
+                <button class="btn ghost" onClick={() => feedback(false)}>Mark not useful</button>
+                <select value={promoteScope} onChange={(e) => setPromoteScope((e.target as HTMLSelectElement).value)}>
+                  <option value="org">org</option><option value="global">global</option><option value="agent">agent</option>
+                </select>
+                <button class="btn ghost" onClick={promote}>Promote</button>
+              </div>
+              <div class="section-head"><h3>Supersede</h3></div>
+              <div class="inline-form">
+                <select value={replacementId} onChange={(e) => setReplacementId((e.target as HTMLSelectElement).value)}>
+                  <option value="">Select replacement…</option>
+                  {items.filter((item) => item.id !== selectedItem.id).map((item) => (
+                    <option key={item.id} value={item.id}>{item.content.slice(0, 70)}</option>
+                  ))}
+                </select>
+                <button class="btn ghost danger" onClick={supersede} disabled={!replacementId}>Supersede</button>
+              </div>
+              <div class="section-head"><h3>Revisions</h3><span>{revisions.length}</span></div>
+              <div class="stack">{revisions.map((revision) => (
+                <article class="item-card" key={revision.revision_id || revision.version}>
+                  <div class="item-head"><strong>Revision {revision.version}</strong><small>{revision.created_at ? new Date(revision.created_at).toLocaleString() : ""}</small>
+                    <button class="btn ghost" onClick={() => rollback(revision.version)}>Rollback</button></div>
+                  <p>{revision.content}</p>
+                </article>
+              ))}</div>
+            </section>
+          )}
         </>
       )}
 
@@ -179,7 +313,7 @@ export function KnowledgePage() {
             <article class="panel"><span class="eyebrow">Retrieval</span>
               <h2>{retrieval ? (retrieval.ok ? "healthy" : "degraded") : "checking"}</h2>
               <small>{retrieval ? `${retrieval.provider} · ${retrieval.model} · ${retrieval.dimensions || "?"} dims · ${retrieval.latency_ms} ms${retrieval.fallback ? " · fallback active" : ""}` : "measuring embeddings"}</small>
-              <button class="btn ghost" onClick={reindexEmbeddings}><Icon name="refresh" />Reindex embeddings</button></article>
+              <button class="btn ghost" onClick={reindexEmbeddings} aria-label="Refresh"><Icon name="refresh" />Reindex embeddings</button></article>
           </div>
           <div class="card-grid">
             <section class="panel"><span class="eyebrow">Most used knowledge</span>
@@ -211,6 +345,10 @@ export function KnowledgePage() {
               <label class="field"><span>Content</span><textarea name="content" rows={5} required /></label>
               <button class="btn primary">Index document</button>
             </form>
+            <form class="form" onSubmit={uploadDocument}>
+              <label class="field"><span>Upload a text, PDF or document file</span><input type="file" /></label>
+              <button class="btn ghost" type="submit">Upload and index file</button>
+            </form>
           </details>
           <div class="stack">
             {documents.map((doc) => (
@@ -227,6 +365,11 @@ export function KnowledgePage() {
 
       {tab === "memories" && (
         <div class="stack">
+          <div class="toolbar wrap">
+            <button class="btn ghost" onClick={compactMemories}>Compact memories</button>
+            <button class="btn ghost" onClick={loadMemorySummary}>Summarize memories</button>
+          </div>
+          {memorySummary && <section class="panel"><span class="eyebrow">Memory summary</span><p>{memorySummary}</p></section>}
           {memories.map((memory) => (
             <article class="item-card" key={memory.id}>
               <div class="item-head"><span class="badge">{memory.memory_type || "memory"}</span><span class="badge">importance {Number(memory.importance || 0).toFixed(2)}</span>
