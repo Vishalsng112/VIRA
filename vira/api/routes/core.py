@@ -30,7 +30,7 @@ from pydantic import BaseModel
 
 from vira.core import errors
 from vira.agent.progress import hub as progress_hub
-from vira.api.http_helpers import (
+from vira.api.responses import (
     _chat_http_error,
     _error_text,
     _preserve_redacted_values,
@@ -52,7 +52,7 @@ from vira.api.models import (
     PasswordChangeRequest,
 )
 from vira.api.deps import correlation_id_of
-from vira.identity.auth import auth, database, models
+from vira.identity.auth import auth, database
 from vira.identity.auth import database as auth_database
 from vira.integrations.llm import catalog as model_catalog
 from vira.platform.kernel import Event, EventPriority
@@ -134,7 +134,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
     # --- Auth API endpoints ---
 
     @router.post("/api/v1/auth/setup")
-    async def setup_admin(data: models.SetupRequest):
+    async def setup_admin(data: auth.SetupRequest):
         if auth.admin_exists():
             raise HTTPException(status_code=400, detail="Admin already exists")
         if data.password != data.confirm_password:
@@ -152,7 +152,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         return {"status": "success", "message": "Admin created", "recovery_code": recovery_code}
 
     @router.post("/api/v1/auth/login")
-    async def login(request: Request, data: models.LoginRequest):
+    async def login(request: Request, data: auth.LoginRequest):
         user = auth.authenticate_user_record(data.username, data.password)
         if not user:
             database.record_auth_audit("login", "session.create", False, resource=data.username)
@@ -181,7 +181,7 @@ def build_core_router(kernel, auth_deps, stream_manager):
         return {"status": "success"}
 
     @router.post("/api/v1/auth/password/reset")
-    async def forgot_password(data: models.ForgotRequest):
+    async def forgot_password(data: auth.ForgotRequest):
         if data.new_password != data.confirm_password:
             raise HTTPException(status_code=400, detail="Passwords do not match")
         if len(data.new_password) < 6:

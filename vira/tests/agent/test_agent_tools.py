@@ -161,7 +161,7 @@ class SkillTests(unittest.IsolatedAsyncioTestCase):
 class FrameworkSpecTests(unittest.IsolatedAsyncioTestCase):
     def test_agent_exposes_the_three_tools(self):
         from vira.agent.builtin.chat_agent import ChatAgent
-        from vira.agent.agent import TaskRequest
+        from vira.agent.base_agent import TaskRequest
 
         class Tool:
             def __init__(self):

@@ -2,7 +2,7 @@
 import asyncio
 import unittest
 
-from vira.agent.agent import BaseAgent
+from vira.agent.base_agent import BaseAgent
 from vira.agent.plane import AgentPlane, AgentScheduler
 from vira.platform.events import ContractRegistry, Event, EventBus, EventContract
 from vira.platform.kernel.lifecycle import State

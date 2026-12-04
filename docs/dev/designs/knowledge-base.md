@@ -149,9 +149,9 @@ restore:
 
 ```text
 GET /api/v1/knowledge/admin/embedding-audit
-python -m vira.operations.ops.embedding_backup audit [sqlite-file]
-python -m vira.operations.ops.embedding_backup export index.json.enc --scope all
-python -m vira.operations.ops.embedding_backup import index.json.enc --replace
+python -m vira.operations.maintenance.embedding_backup audit [sqlite-file]
+python -m vira.operations.maintenance.embedding_backup export index.json.enc --scope all
+python -m vira.operations.maintenance.embedding_backup import index.json.enc --replace
 ```
 
 Exports are Fernet-encrypted with the VIRA master key by default. Use

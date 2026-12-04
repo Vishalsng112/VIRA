@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-from vira.agent.agent import TaskRequest
+from vira.agent.base_agent import TaskRequest
 
 
 class WorkflowStatus(str, Enum):

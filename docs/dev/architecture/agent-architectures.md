@@ -6,7 +6,9 @@ VIRA ships the five coordination topologies evaluated in
 **architecture must match the task**: performance ranged from +81% to −70%
 relative to a single agent across the same models and tools.
 
-The base classes live in `vira/agent/architectures.py` and are exported from
+The stable facade is `vira/agent/architectures.py`. Selection rules and
+profiles live in `vira/agent/architecture_models.py`; execution topologies live
+in `vira/agent/architecture_agents.py`. The public classes are exported from
 `vira.agent`.
 
 ## What the paper found

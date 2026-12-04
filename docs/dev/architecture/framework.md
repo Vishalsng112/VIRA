@@ -174,7 +174,7 @@ await event_bus.unsubscribe(subscription)
 
 ## Agent Specification
 
-Agents extend `BaseAgent` (`vira/agent/agent.py`) and implement **`execute`**. The
+Agents extend `BaseAgent` (`vira/agent/base_agent.py`) and implement **`execute`**. The
 old `think`/`plan`/`act`/`reflect` pipeline was removed; those names remain only
 as non-required compatibility hooks and must not be used for new agents.
 

@@ -56,7 +56,7 @@ class _Kernel:
 
 class RedactedConfigTests(unittest.TestCase):
     def test_redacted_values_inside_lists_are_preserved(self):
-        from vira.api.http_helpers import _preserve_redacted_values
+        from vira.api.responses import _preserve_redacted_values
 
         existing = {"agents": [{"config": {"max_tokens": 65536, "temperature": 0.1}}]}
         incoming = {"agents": [{"config": {"max_tokens": "***", "temperature": 0.2}}]}

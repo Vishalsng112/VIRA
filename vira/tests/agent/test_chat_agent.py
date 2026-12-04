@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 
 from vira.agent.builtin.chat_agent import ChatAgent
-from vira.agent.agent import TaskRequest, TaskResult
+from vira.agent.base_agent import TaskRequest, TaskResult
 from vira.integrations.llm.contracts import ChatResponse, NativeToolsUnavailable, ToolCall
 from vira.tests.support import tool_actions, tool_spec
 from vira.tools import ToolPermission, text_result

@@ -17,7 +17,7 @@ from vira.agent.architectures import (
     TaskProfile,
     recommend_architecture,
 )
-from vira.agent.agent import TaskRequest
+from vira.agent.base_agent import TaskRequest
 from vira.api.routes.architectures import build_architecture_router
 from vira.integrations.llm.contracts import ChatResponse, ToolCall
 

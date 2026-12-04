@@ -114,6 +114,7 @@ nav:
           - Kernel Phase 8 hardening: dev/designs/kernel-phase8.md
           - Agent orchestrator migration: dev/designs/agent-orchestrator-migration.md
           - Component integration design: dev/designs/component-integration.md
+          - Consolidation pass: dev/designs/consolidation-pass.md
           - API v1 redesign: dev/designs/api-v1.md
           - Wayland sensor design: dev/designs/wayland-sensor.md
       - Security:

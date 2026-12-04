@@ -6,7 +6,7 @@ from typing import Any, Iterable, List, Optional, Sequence, Tuple
 from vira.core.component import ComponentContext, Health
 from vira.core.component_manifest import Manifest, Requirement
 from vira.tools.core.contract import BaseTool
-from vira.tools.core.manifest import ServerManifest
+from vira.tools.core.contract import ServerManifest
 from vira.tools.core.registry import ToolRegistry
 
 

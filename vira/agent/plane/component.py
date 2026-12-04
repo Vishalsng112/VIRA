@@ -7,7 +7,7 @@ from typing import Any, List, Optional
 
 from loguru import logger
 
-from vira.agent.agent import BaseAgent
+from vira.agent.base_agent import BaseAgent
 from vira.agent.orchestration.types import AgentState
 from vira.core.component import ComponentContext, Health
 from vira.core.component_manifest import Manifest

@@ -117,6 +117,7 @@ before relying on this number.
 | `vira/tools/packs/` | `web`, `workspace`, `shell`, `sandbox`, `knowledge`, `database`, `vira_core` tool packs |
 | `vira/tools/mcp/` | MCP client, adapter and server helpers |
 | `vira/tools/mcp/servers/` | stdio entrypoints for the domain MCP servers |
+| `vira/agent/base_agent.py` | canonical agent base class and task contract |
 | `vira/agent/` | agent loop, prompts, proactive scheduler and daily-use agents |
 | `vira/agent/builtin/` | shipped chat and curator agents |
 | `vira/agent/profiles/` | markdown profile loader, catalog and built-in definitions |
@@ -138,7 +139,7 @@ before relying on this number.
 | `vira/execution/workspace/` | durable user workspaces and resolution |
 | `vira/execution/storage/` | pluggable local/S3 object storage |
 | `vira/identity/auth/` | users, sessions, principals, PostgreSQL adapter, schema and migrations |
-| `vira/api/account_data.py` | per-user export and deletion |
+| `vira/api/account_export.py` | per-user export and deletion |
 | `vira/identity/organizations/` | organizations and membership |
 | `vira/identity/family/` | family households |
 | `vira/devices/core/` | device registration, credentials, consent and event ingestion |
@@ -155,7 +156,7 @@ before relying on this number.
 | `vira/integrations/notifications.py` | notification delivery |
 | `vira/integrations/updates/` | update checks and release metadata |
 | `vira/operations/jobs/` | durable job queue and job component |
-| `vira/operations/ops/` | backups, alerts, drills and embedding export |
+| `vira/operations/maintenance/` | backups, alerts, drills and embedding export |
 | `vira/operations/scaling/` | broker implementations for scale-out workers |
 | `vira/operations/worker.py` | background worker for durable jobs |
 | `vira/operations/consumers.py` | durable event consumer helpers |

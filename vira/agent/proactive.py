@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 from loguru import logger
 
 from vira.agent import schedules
-from vira.agent.agent import TaskRequest
+from vira.agent.base_agent import TaskRequest
 from vira.agent.runtime import run_store
 from vira.identity.auth import database
 from vira.integrations.notifications import create as create_notification

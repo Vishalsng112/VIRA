@@ -60,7 +60,7 @@ The first slice is implemented:
 | Control API tests | `vira/tests/platform/test_kernel_control_api.py` | passing |
 | Core route provider | `vira/api/routes/core.py` | auth, chat, runs, memories and operations |
 | Core request models | `vira/api/models.py` | shared by app and providers |
-| Core route helpers | `vira/api/http_helpers.py` | redaction, errors and chat errors |
+| Core route helpers | `vira/api/responses.py` | redaction, errors and chat errors |
 | Native health/logger | `vira/api/system_services.py` | implemented |
 | Plugin SDK | `vira/sdk/plugin.py` | public plugin surface |
 | Plugin manager | `vira/integrations/plugins/manager.py` | moved out of platform |
@@ -369,7 +369,7 @@ out the component instance.
 | Service | Ports | Current code to absorb |
 |---|---|---|
 | `service.auth` | `AuthPort`, `PrincipalPort` | `vira/identity/auth/` |
-| `service.account` | `AccountPort` | `vira/identity/account/` |
+| `service.account` | `AccountPort` | `vira/api/account_export.py` |
 | `service.organization` | `OrganizationPort` | `vira/identity/organizations/` |
 | `service.storage` | `StoragePort` | `vira/execution/storage/`, `vira/execution/workspace/` |
 | `service.device` | `DevicePort`, `IngestionPort`, `ConsentPort` | `vira/devices/core/` |

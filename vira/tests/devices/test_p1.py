@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from vira.api.account_data import delete_user_data, export_user
+from vira.api.account_export import delete_user_data, export_user
 from vira.identity.auth import auth, database
 from vira.devices.core import commands as command_store
 from vira.devices.core import consent as consent_store

@@ -16,7 +16,7 @@ from vira.tools.core.contract import (
     ToolSideEffects,
     text_result,
 )
-from vira.tools.core.manifest import ServerManifest
+from vira.tools.core.contract import ServerManifest
 from vira.tools.mcp.server import build_server, run_stdio, serve_stdio
 from vira.tools.core.policy import ToolPolicy
 from vira.tools.core.registry import ToolRegistry

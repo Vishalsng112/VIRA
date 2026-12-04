@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from vira.agent.agent import BaseAgent
+from vira.agent.base_agent import BaseAgent
 from vira.platform.kernel.supervisor import ComponentSupervisor
 
 from vira.agent.plane.component import AgentComponent

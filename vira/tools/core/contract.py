@@ -38,6 +38,18 @@ class StrictModel(BaseModel):
         extra="forbid", str_strip_whitespace=True, populate_by_name=True)
 
 
+class ServerManifest(StrictModel):
+    """Domain MCP server manifest."""
+
+    id: str
+    title: str
+    description: str
+    version: str = "1.0.0"
+    instructions: str = ""
+    category: str = "general"
+    tags: list[str] = Field(default_factory=list)
+
+
 def _iter_annotations(annotation: Any):
     yield annotation
     for arg in get_args(annotation):

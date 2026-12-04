@@ -15,7 +15,7 @@ from vira.operations.jobs import queue as jobs
 from vira.knowledge import consolidation, events, policy, service
 from vira.operations import observability
 from vira.knowledge.memory.reindex import inventory as embedding_inventory
-from vira.operations.ops.embedding_backup import audit_live as embedding_audit
+from vira.operations.maintenance.embedding_backup import audit_live as embedding_audit
 from vira.identity.organizations import service as org_service
 
 

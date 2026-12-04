@@ -25,6 +25,7 @@ This manual is for people who **build, extend or operate VIRA from source**.
 - [Multi-device design](designs/multi-device-design.md)
 - [Multi-device implementation notes](designs/multi-device-implementation.md)
 - [P4 ecosystem and scale](designs/p4-ecosystem.md)
+- [Consolidation pass](designs/consolidation-pass.md)
 - [Wayland sensor design](designs/wayland-sensor.md)
 
 ## Reference
@@ -37,11 +38,20 @@ This manual is for people who **build, extend or operate VIRA from source**.
 
 | Path | Purpose |
 |---|---|
-| `vira/` | Python kernel, agents, tools, sensors, API, storage |
-| `vira/platform/kernel/` | Event bus, dispatcher, scheduler, state, config, security |
-| `vira/api/` | FastAPI application and route modules |
-| `vira/agent/` | Agent loop, tool-call parsing, lessons, sub-agent definitions |
-| `vira/integrations/plugins/` | Plugin discovery and SDK runtime |
+| `vira/` | Python kernel, agents, tools, API, storage |
+| `vira/core/` | Shared errors, event schemas and component contracts |
+| `vira/platform/` | Kernel supervisor, events, config, observability and ports |
+| `vira/api/` | FastAPI application, composition root and route modules |
+| `vira/agent/` | Agent loop, base agent, profiles, runtime and orchestration |
+| `vira/tools/` | Tool contracts, domain packs and MCP servers |
+| `vira/knowledge/` | Knowledge, memory and document retrieval |
+| `vira/execution/` | Sandboxes, workspaces and object storage |
+| `vira/identity/` | Auth, organizations and family households |
+| `vira/devices/` | Devices, sensors, access, push and insights |
+| `vira/integrations/` | LLM adapters, plugins, generated extensions and updates |
+| `vira/operations/` | Jobs, maintenance, scaling and the worker |
+| `vira/cli/` | Doctor, setup check and config migration |
+| `vira/sdk/` | Stable component and plugin SDK |
 | `client/` | Flutter VIRA Link application |
 | `scripts/` | Installers, backup and restore helpers |
 | `docs/` | This documentation site |

@@ -4,6 +4,8 @@ import string
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 
+from pydantic import BaseModel
+
 from vira.identity.auth import database
 from vira.identity.ports import (  # noqa: F401  (re-exported)
     ROLE_ADMIN,
@@ -16,6 +18,24 @@ from vira.identity.ports import (  # noqa: F401  (re-exported)
 
 # Backwards-compatible name used by existing routes and tools.
 Principal = UserPrincipal
+
+
+class SetupRequest(BaseModel):
+    username: str
+    password: str
+    confirm_password: str
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class ForgotRequest(BaseModel):
+    username: str
+    recovery_code: str
+    new_password: str
+    confirm_password: str
 
 
 def hash_password(password: str) -> str:

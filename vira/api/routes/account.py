@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from vira.core import errors
-from vira.api.account_data import delete_user_data, export_user
+from vira.api.account_export import delete_user_data, export_user
 from vira.identity.auth import auth, database
 from vira.identity.ports import UserPrincipal
 from vira.core import errors as vira_errors

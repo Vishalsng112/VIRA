@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vira.agent.agent import BaseAgent
+from vira.agent.base_agent import BaseAgent
 from vira.agent.plane import AgentPlane, AgentRecord, AgentScheduler
 from vira.core.component import Health
 from vira.platform.kernel.controller import KernelController

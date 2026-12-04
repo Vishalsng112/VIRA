@@ -83,13 +83,12 @@ The MCP `outputSchema` is the generic envelope for that output:
 ```text
 vira/tools/
   core/
-    contract.py    BaseTool, Pydantic models, ToolEnvelope, ToolContext
+    contract.py    BaseTool, Pydantic models, ToolEnvelope, ToolContext, ServerManifest
     catalog.py     CatalogEntry, ToolCatalog, retrieval scoring
     policy.py      per-agent allow/deny/pinned globs
     registry.py    qualified tool registry
     service.py     service.tool component (catalog, invoke, audit)
     toolbox.py     per-agent view, tool_search/tool_describe
-    manifest.py    domain server manifest
   packs/           domain tool packs
   mcp/
     server.py      low-level MCP stdio server adapter

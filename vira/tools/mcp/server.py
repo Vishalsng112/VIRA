@@ -9,7 +9,7 @@ from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, ListToolsResult, TextContent
 
 from vira.tools.core.contract import BaseTool, ToolContext
-from vira.tools.core.manifest import ServerManifest
+from vira.tools.core.contract import ServerManifest
 from vira.tools.core.registry import ToolRegistry
 
 

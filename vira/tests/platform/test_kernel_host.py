@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from vira.agent.agent import BaseAgent
+from vira.agent.base_agent import BaseAgent
 from vira.platform.kernel import Event
 from vira.api.kernel_host import KernelHost
 

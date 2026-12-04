@@ -1,9 +1,10 @@
 """Stable identity contracts shared by API, agent and device layers.
 
 The concrete implementations live in :mod:`vira.identity.auth`,
-:mod:`vira.identity.account`, :mod:`vira.identity.organizations` and
-:mod:`vira.identity.family`.  Callers outside the identity cluster should
-import principal types from here instead of reaching into ``auth.principals``.
+:mod:`vira.identity.organizations` and :mod:`vira.identity.family`. Account
+export and deletion are composed by :mod:`vira.api.account_export`. Callers
+outside the identity cluster should import principal types from here instead
+of reaching into ``auth.principals``.
 """
 from __future__ import annotations
 

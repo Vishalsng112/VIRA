@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from loguru import logger
 
-from vira.agent.agent import BaseAgent, TaskRequest, TaskResult
+from vira.agent.base_agent import BaseAgent, TaskRequest, TaskResult
 from vira.agent.context_assembler import (
     ContextAssembler,
     ContextAssemblyConfig,

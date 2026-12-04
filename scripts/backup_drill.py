@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from vira.operations.ops.drill import render_markdown, run_drill  # noqa: E402
+from vira.operations.maintenance.drill import render_markdown, run_drill  # noqa: E402
 
 
 def main() -> int:

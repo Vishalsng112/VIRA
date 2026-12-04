@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from vira.identity.auth import database
-from vira.operations.ops import backup as backup_ops
-from vira.operations.ops.embedding_backup import audit_connection
+from vira.operations.maintenance import backup as backup_ops
+from vira.operations.maintenance.embedding_backup import audit_connection
 
 RPO_TARGET_HOURS = 24
 

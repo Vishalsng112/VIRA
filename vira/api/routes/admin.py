@@ -16,7 +16,7 @@ from vira.identity.auth.admin import UserAdminService
 from vira.identity.ports import UserPrincipal
 from vira.devices.core import store as device_store
 from vira.operations.jobs import queue as jobs
-from vira.operations.ops.backup import create_backup, list_backups
+from vira.operations.maintenance.backup import create_backup, list_backups
 from vira.identity.family import store as family_store
 from vira.api.deps import correlation_id_of
 
@@ -208,7 +208,7 @@ def build_admin_router(kernel, deps: dict, stream_manager) -> APIRouter:
 
     @router.get("/ops/alerts")
     async def alerts(actor: UserPrincipal = Depends(admin)):
-        from vira.operations.ops.alerts import collect_alerts
+        from vira.operations.maintenance.alerts import collect_alerts
         return collect_alerts()
 
     @router.get("/ops/devices/health")

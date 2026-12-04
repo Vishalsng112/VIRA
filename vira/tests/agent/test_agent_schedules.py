@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from vira.integrations import notifications
 from vira.agent import schedules
-from vira.agent.agent import TaskResult
+from vira.agent.base_agent import TaskResult
 from vira.agent.proactive import ProactiveScheduler
 from vira.agent.plane import AgentScheduler
 from vira.api.routes.schedules import build_schedule_router

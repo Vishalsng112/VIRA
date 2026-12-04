@@ -6,7 +6,7 @@ decide what becomes global knowledge. It can be scheduled like any other agent.
 """
 from __future__ import annotations
 
-from vira.agent.agent import BaseAgent, TaskRequest
+from vira.agent.base_agent import BaseAgent, TaskRequest
 from vira.knowledge import consolidation
 
 

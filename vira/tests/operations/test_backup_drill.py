@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 
 from vira.identity.auth import auth, database
-from vira.operations.ops import backup as backup_ops
-from vira.operations.ops.drill import render_markdown, run_drill
+from vira.operations.maintenance import backup as backup_ops
+from vira.operations.maintenance.drill import render_markdown, run_drill
 
 
 class BackupDrillTests(unittest.TestCase):

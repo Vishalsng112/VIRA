@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 
 from vira.agent import runtime_context
-from vira.agent.agent import BaseAgent, TaskRequest, TaskResult
+from vira.agent.base_agent import BaseAgent, TaskRequest, TaskResult
 from vira.agent.tooling.toolbox import ToolPolicy, Toolbox
 from vira.tools.core import context as tool_context
 from vira.tools import ToolPermission, text_result

@@ -12,7 +12,7 @@ from .architectures import (
     TaskProfile,
     recommend_architecture,
 )
-from vira.agent.agent import BaseAgent, TaskRequest, TaskResult
+from vira.agent.base_agent import BaseAgent, TaskRequest, TaskResult
 from .conversational_agent import ConversationalAgent
 from .llm_agent import LLMAgent
 from vira.agent.tooling.toolbox import ToolPolicy, Toolbox

@@ -24,7 +24,7 @@ from vira.devices.insights.rollup import refresh_daily
 from vira.devices.core import store as device_store
 from vira.devices.core import commands as command_store
 from vira.devices.core import pairing as pairing_store
-from vira.operations.ops.backup import create_backup
+from vira.operations.maintenance.backup import create_backup
 from vira.knowledge.consolidation import run_consolidation
 from vira.knowledge.memory.reindex import run_reindex
 from vira.integrations import notifications

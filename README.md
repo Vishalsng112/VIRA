@@ -376,7 +376,7 @@ vira/api/routes/            HTTP route modules grouped by domain
 vira/cli/                   doctor, setup check and config migration commands
 vira/identity/              auth, organizations and family households
 vira/security/secrets.py     encryption at rest and secret helpers
-vira/api/account_data.py    per-user export and deletion
+vira/api/account_export.py    per-user export and deletion
 vira/devices/core/          device registration, credentials, consent and ingestion
 vira/devices/sensors/       system, hardware, process, network and activity sensors
 vira/devices/push/          Firebase Cloud Messaging delivery

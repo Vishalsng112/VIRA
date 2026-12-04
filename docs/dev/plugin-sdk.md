@@ -154,7 +154,7 @@ sensors. The server-local device identity is applied automatically.
 
 ## Agents
 
-Runtime agents must subclass `vira.agent.agent.BaseAgent`:
+Runtime agents must subclass `vira.agent.base_agent.BaseAgent`:
 
 ```python
 agent_id = await ctx.register_agent(MyAgent(ctx.runtime))

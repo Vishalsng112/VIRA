@@ -10,7 +10,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:  # pragma: no cover
-    from vira.agent.agent import TaskRequest
+    from vira.agent.base_agent import TaskRequest
 
 current_request: ContextVar[Optional["TaskRequest"]] = ContextVar(
     "vira_agent_task", default=None)

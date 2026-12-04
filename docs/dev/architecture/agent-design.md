@@ -5,7 +5,7 @@ layer for most agents and the middle layer for LLM/tool agents.
 
 | Layer | File | Responsibility |
 |---|---|---|
-| `BaseAgent` | `vira/agent/agent.py` | lifecycle, task contract, per-task identity, tool/memory/knowledge/progress/response helpers, safe concurrency |
+| `BaseAgent` | `vira/agent/base_agent.py` | lifecycle, task contract, per-task identity, tool/memory/knowledge/progress/response helpers, safe concurrency |
 | `LLMAgent` | `vira/agent/llm_agent.py` | prompt construction, tool selection, specialist delegation, lesson learning |
 | `NativeLoop` | `vira/agent/native_loop.py` | structured chat loop with native tool calls, parallel safe calls, compaction and guards |
 | `ChatAgent` | `vira/agent/builtin/chat_agent.py` | chat event mapping, conversation history, `agent.response` emission |
@@ -364,7 +364,7 @@ working context, episodic memory and scoped knowledge.
   [Agent architectures](agent-architectures.md).
 * There is one `BaseAgent` implementation. The old orchestration copy and the
   example/sensor agents were removed; scheduler, router, workflows and plugins
-  all use `vira.agent.agent.BaseAgent`.
+  all use `vira.agent.base_agent.BaseAgent`.
 * `AgentScheduler` owns per-agent serial queues, re-entrant concurrent runs and
   epoch-scoped drain. Every direct `run_task`/`run_agent` task and every
   re-entrant event task is tracked, so cancellation and pending counts cannot

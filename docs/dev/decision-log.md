@@ -109,7 +109,7 @@ and history. Read-only tools were rejected because the executor always checked
 the `execute` action, MCP tools were only half-wired, and per-conversation
 history lived in a class-level dict shared by every instance.
 
-**Decision:** Make `vira/agent/agent.py` the only `BaseAgent` (lifecycle, task
+**Decision:** Make `vira/agent/base_agent.py` the only `BaseAgent` (lifecycle, task
 contract, per-task identity, helpers, tool policy) and add
 `vira/agent/llm_agent.py` for LLM/tool agents. `ChatAgent` becomes a thin
 subclass handling only chat events, history and responses. Tool permission

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from vira.agent.builtin.curator_agent import CuratorAgent
-from vira.agent.agent import TaskRequest
+from vira.agent.base_agent import TaskRequest
 from vira.identity.auth import auth, database
 from vira.knowledge import service
 

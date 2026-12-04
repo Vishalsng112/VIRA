@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from vira.agent.builtin.chat_agent import ChatAgent
-from vira.agent.agent import TaskRequest
+from vira.agent.base_agent import TaskRequest
 from vira.agent.subagents import SubagentLimits, SubagentManager
 from vira.agent.runtime import run_store
 from vira.identity.auth import auth, database

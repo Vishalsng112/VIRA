@@ -8,7 +8,7 @@ from unittest import mock
 from vira.identity.auth import auth, database
 from vira.knowledge import service
 from vira.knowledge.memory.manager import MemoryManager
-from vira.operations.ops import embedding_backup
+from vira.operations.maintenance import embedding_backup
 from vira.security import secrets as vira_secrets
 
 

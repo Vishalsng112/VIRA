@@ -9,7 +9,7 @@ from vira.identity.auth import auth, database
 from vira.devices.core import DeviceService
 from vira.devices.core.policy import EventPolicy
 from vira.operations.jobs import queue as jobs
-from vira.operations.ops.alerts import collect_alerts
+from vira.operations.maintenance.alerts import collect_alerts
 
 
 class AlertTests(unittest.TestCase):
