@@ -136,6 +136,7 @@ jobs:
       - name: Download companion artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: vira-companion-*
           path: dist
 
       - name: Flatten companion artifacts
