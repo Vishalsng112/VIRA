@@ -32,7 +32,7 @@ forbidden = [
   "run.py",
 ]
 ignore = [
-  "CHANGELOG.md",
+  "docs/project/CHANGELOG.md",
   "release/",
   "refactor.toml",
   "scripts/check_docs.py",

@@ -288,4 +288,4 @@ python3 -m unittest vira.tests.execution.test_sandbox -v
 ## Disclosure
 
 Report vulnerabilities privately as described in
-[SECURITY.md](https://github.com/Vishalsng112/VIRA/blob/main/SECURITY.md).
+[SECURITY.md](https://github.com/Vishalsng112/VIRA/blob/main/.github/SECURITY.md).

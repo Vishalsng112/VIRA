@@ -9,7 +9,7 @@
 [![Server: Docker](https://img.shields.io/badge/server-Docker-blue.svg)](#quick-start)
 [![Model: qwen3.5:9b](https://img.shields.io/badge/default%20model-qwen3.5%3A9b-green.svg)](#the-default-model)
 
-[Quick start](#quick-start) · [Five-minute proof](#see-it-working) · [Product roadmap](ROADMAP.md) · [Security](docs/user/security.md) · [Docs](#documentation)
+[Quick start](#quick-start) · [Five-minute proof](#see-it-working) · [Product roadmap](docs/project/ROADMAP.md) · [Security](docs/user/security.md) · [Docs](#documentation)
 
 </div>
 
@@ -48,7 +48,7 @@ phones and desktops. No hosted account, no vendor lock-in.
 - A hosted SaaS version. VIRA is meant to run on your own hardware.
 - A full localization pass. The UI is English-only for now.
 
-See the **[product roadmap](ROADMAP.md)** for the maturity plan and acceptance
+See the **[product roadmap](docs/project/ROADMAP.md)** for the maturity plan and acceptance
 criteria.
 
 ### See it working
@@ -378,17 +378,17 @@ Start with:
 - [Threat model](docs/dev/security/threat-model.md) — assets, boundaries, threats and residual risk
 - [Backup/restore drill](docs/dev/runbooks/backup-restore.md) — tested RPO/RTO evidence
 - [Docker and deployment](docs/user/install/docker.md) — server/client, Ollama, GPU, operations
-- [Product roadmap](ROADMAP.md) — maturity phases and acceptance criteria
+- [Product roadmap](docs/project/ROADMAP.md) — maturity phases and acceptance criteria
 - [VIRA Server roadmap](docs/dev/roadmap/vira_server.md) — concrete task queue for agents and contributors
 - [Showcase](docs/user/showcase.md) — demo and deployment patterns
-- [Changelog](CHANGELOG.md) — release notes in Keep-a-Changelog format
+- [Changelog](docs/project/CHANGELOG.md) — release notes in Keep-a-Changelog format
 - [Release process](docs/dev/releases.md) — monthly cadence, checklist and response targets
 - [Decision log](docs/dev/decision-log.md) — accepted product and architecture decisions
 - [Developer manual](docs/dev/index.md) — architecture, plugin SDK and design docs
 - [API reference](docs/reference/api.md) — generated from the FastAPI schema
 - [Architecture diagram](docs/assets/VIRA_architecture.svg)
-- [Contributing](CONTRIBUTING.md) — including how to build the docs locally
-- [Code of Conduct](CODE_OF_CONDUCT.md) — community standards
+- [Contributing](.github/CONTRIBUTING.md) — including how to build the docs locally
+- [Code of Conduct](.github/CODE_OF_CONDUCT.md) — community standards
 
 Preview the docs locally (creates a project-local `.venv`, so the system
 `mkdocs` is never used):
@@ -418,7 +418,7 @@ Read the full **[security and privacy overview](docs/user/security.md)** for
 implemented controls, evidence commands and known limitations. The engineering
 detail is in the **[threat model](docs/dev/security/threat-model.md)**, and the
 latest **[backup/restore drill](docs/dev/runbooks/backup-restore.md)** records
-RPO/RTO evidence. Report vulnerabilities through [SECURITY.md](SECURITY.md).
+RPO/RTO evidence. Report vulnerabilities through [SECURITY.md](.github/SECURITY.md).
 
 ---
 
@@ -434,7 +434,7 @@ VIRA Link on Android, iOS, web/PWA, Linux, Windows and macOS (Apple Silicon).
 
 Still open: signed Apple store builds, stronger isolation, broader evaluation
 datasets, deeper long-term memory research and UI localization.
-The [product roadmap](ROADMAP.md) defines the phases and acceptance criteria.
+The [product roadmap](docs/project/ROADMAP.md) defines the phases and acceptance criteria.
 
 ## How to give feedback
 
@@ -447,20 +447,20 @@ includes evidence:
 - whether the Chatbot agent and a model were available.
 
 Open a GitHub issue with that context. For security problems, use
-[SECURITY.md](SECURITY.md) instead of a public issue.
+[SECURITY.md](.github/SECURITY.md) instead of a public issue.
 
 Response targets: security reports are triaged privately within 2 business days,
 bugs/install failures within 3 business days, and good first issues/features
 within 5 business days. Releases target the first Tuesday of each month. These
 are targets, not contractual SLAs. Community standards are in
-[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+[CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md).
 
 ---
 
 ## Contributing
 
 Issues and pull requests are welcome. You do not need to understand the whole runtime
-to improve one part of it. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or pick a
+to improve one part of it. Start with [CONTRIBUTING.md](.github/CONTRIBUTING.md), or pick a
 [`good first issue`](https://github.com/Vishalsng112/VIRA/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
 ```bash

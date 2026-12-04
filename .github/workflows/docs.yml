@@ -11,9 +11,9 @@ on:
       - "requirements-docs.txt"
       - "README.md"
       - "AGENTS.md"
-      - "ROADMAP.md"
-      - "CHANGELOG.md"
-      - "CONTRIBUTING.md"
+      - "docs/project/ROADMAP.md"
+      - "docs/project/CHANGELOG.md"
+      - ".github/CONTRIBUTING.md"
       - "scripts/check_docs.py"
       - ".github/workflows/docs.yml"
   workflow_dispatch:

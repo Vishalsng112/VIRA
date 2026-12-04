@@ -11,7 +11,7 @@ that every month needs a feature release.
 - Server prereleases: `vX.Y.Z-rc.N` (for example `v0.5.0-rc.1`).
 - Client tags: `vira-link-vX.Y.Z` (for example `vira-link-v1.2.0`).
 - Do not put build numbers in public tags. Rebuilds use a new patch version.
-- `vira.__version__` is the server source of truth.
+- `vira_server.__version__` is the server source of truth.
 - `vira_client/pubspec.yaml` is the client source of truth.
 - Breaking API/config changes require a minor or major bump and a migration note.
 
@@ -20,7 +20,7 @@ trigger the server workflow.
 
 ## Changelog
 
-`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/):
+`docs/project/CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/):
 
 - keep an `## [Unreleased]` section at the top;
 - add user-visible changes under Added / Changed / Fixed / Security;
@@ -68,7 +68,7 @@ that every expected artifact exists before publishing.
    ```
 
 4. Run `python3 -m vira_server doctor` against a clean install.
-5. Update `CHANGELOG.md`, `vira.__version__`, docs and the security page.
+5. Update `docs/project/CHANGELOG.md`, `vira_server.__version__`, docs and the security page.
 6. Validate the release locally:
 
    ```bash

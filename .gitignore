@@ -84,8 +84,8 @@ docs/reference/openapi.json
 # Local agent session transcripts (large, accidental commits)
 session-*.md
 
-# Large local backups (do not let tooling snapshot these)
-/backup.zip
+# Local archive and large backups (do not let tooling snapshot these)
+/var/
 
 # Local release bundles (built artifacts are not committed).
 /release/

@@ -3,7 +3,7 @@
 VIRA is local-first by design, but “local” is not a complete security model. This
 page describes what is implemented, what it protects, and where the limits are.
 
-For reporting a vulnerability, see [SECURITY.md](https://github.com/Vishalsng112/VIRA/blob/main/SECURITY.md).
+For reporting a vulnerability, see [SECURITY.md](https://github.com/Vishalsng112/VIRA/blob/main/.github/SECURITY.md).
 The engineering threat model is in
 [the developer manual](../dev/security/threat-model.md).
 

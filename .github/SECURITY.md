@@ -50,7 +50,7 @@ followed.
 
 ## Security documentation
 
-See [the security overview](docs/user/security.md) for implemented controls and
-known limitations, the [threat model](docs/dev/security/threat-model.md) for the
+See [the security overview](../docs/user/security.md) for implemented controls and
+known limitations, the [threat model](../docs/dev/security/threat-model.md) for the
 engineering analysis, and the
-[backup/restore drill](docs/dev/runbooks/backup-restore.md) for recovery evidence.
+[backup/restore drill](../docs/dev/runbooks/backup-restore.md) for recovery evidence.

@@ -6,7 +6,7 @@ codebase.
 
 !!! note "Canonical guide"
     The full contributor guide lives at
-    [`CONTRIBUTING.md`](https://github.com/Vishalsng112/VIRA/blob/main/CONTRIBUTING.md)
+    [`CONTRIBUTING.md`](https://github.com/Vishalsng112/VIRA/blob/main/.github/CONTRIBUTING.md)
     in the repository root. This page adds the documentation-specific rules and
     the local preview workflow.
 

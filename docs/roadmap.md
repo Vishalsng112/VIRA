@@ -2,7 +2,7 @@
 
 The canonical product roadmap lives at the repository root:
 
-**[ROADMAP.md](https://github.com/Vishalsng112/VIRA/blob/main/ROADMAP.md)**
+**[ROADMAP.md](https://github.com/Vishalsng112/VIRA/blob/main/docs/project/ROADMAP.md)**
 
 It defines the maturity phases, acceptance criteria, deferred research and
 success metrics. The task-level work queue is the

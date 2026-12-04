@@ -21,7 +21,7 @@ REMOVED_SYMBOLS = ()
 
 # These pages intentionally discuss the removed package as history.
 HISTORICAL_ALLOWLIST = {
-    "CHANGELOG.md",
+    "docs/project/CHANGELOG.md",
     "release/",
 }
 

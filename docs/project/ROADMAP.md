@@ -3,7 +3,7 @@
 Status: active product and engineering roadmap  
 Last updated: 2026-11-20  
 Owner: maintainers  
-Related roadmaps: [VIRA Server](docs/dev/roadmap/vira_server.md) (the task-level queue for agents and contributors), [client](docs/dev/roadmap/client.md)
+Related roadmaps: [VIRA Server](../dev/roadmap/vira_server.md) (the task-level queue for agents and contributors), [client](../dev/roadmap/client.md)
 
 This roadmap is about **maturing the framework into a product people can understand,
 install, trust and adopt**. It deliberately separates what exists today from what
@@ -57,7 +57,7 @@ deferred.
   measurable user base.
 - Keep the subsystem roadmaps for implementation detail; this file owns product
   priorities, acceptance criteria and public positioning.
-- Use the [VIRA Server roadmap](docs/dev/roadmap/vira_server.md) as the concrete
+- Use the [VIRA Server roadmap](../dev/roadmap/vira_server.md) as the concrete
   work queue. It is the task-level plan an agent or contributor should pick up
   first.
 
@@ -122,7 +122,7 @@ first. This phase fixes the story and proves it with a reproducible demo.
   - read-only database tool restrictions.
 - [x] State limitations clearly instead of implying complete isolation.
 - [x] Link the overview from the README and docs navigation.
-- [x] Add `SECURITY.md` with a private vulnerability-reporting process.
+- [x] Add `.github/SECURITY.md` with a private vulnerability-reporting process.
 
 ### Workstream 1.4 — Roadmap hygiene
 
@@ -180,7 +180,7 @@ This phase makes the first 15 minutes reliable.
   - recommended local model tiers by RAM/GPU;
   - a cloud-model fallback path;
   - an explicit “tool use may be unreliable below X” warning.
-  See [Choose a local model](docs/user/models.md); the same guidance is exposed
+  See [Choose a local model](../user/models.md); the same guidance is exposed
   by `/api/v1/models`.
 - [deferred] Improve Chatbot output hygiene:
   - strip reasoning wrappers (`</think`) from final answers;
@@ -241,7 +241,7 @@ They must be demonstrable, not asserted. This phase turns controls into evidence
   - plugin and MCP supply chain;
   - destructive tool calls;
   - backup and key loss.
-  See the [threat model](docs/dev/security/threat-model.md).
+  See the [threat model](../dev/security/threat-model.md).
 - [x] Add approval gates for destructive tools (shell, filesystem writes, sandbox
   actions).
   `agent_approvals` stores single-use, expiring requests; the tool executor
@@ -258,14 +258,14 @@ They must be demonstrable, not asserted. This phase turns controls into evidence
   `scripts/backup_drill.py` creates, copies, opens and integrity-checks a backup
   without touching the live database. RPO target is 24 hours (daily worker
   backup); measured RTO is recorded in
-  [the drill runbook](docs/dev/runbooks/backup-restore.md).
+  [the drill runbook](../dev/runbooks/backup-restore.md).
 - [x] Harden the container and document what host sensing is and is not available
   inside Docker.
   Compose now drops all capabilities, uses a read-only root filesystem, a small
   `noexec` `/tmp`, process limits and `no-new-privileges`. The security and
   Docker guides explain the container's sensing limits.
 - [x] Publish a security page with controls, limitations and verification commands.
-  [Security overview](docs/user/security.md) now links the threat model, drill,
+  [Security overview](../user/security.md) now links the threat model, drill,
   approvals, CI and exact test commands.
 - [x] Add a redacted audit-log export for administrators.
   `/api/v1/admin/audit/export` supports JSON/CSV, audit/tool-call selection,
@@ -280,7 +280,7 @@ They must be demonstrable, not asserted. This phase turns controls into evidence
   `python3 -m unittest vira.tests.security.test_security_phase3 -v`.
 - [x] Backup/restore is exercised and documented.
   Drill passed; evidence in
-  [backup and restore drill](docs/dev/runbooks/backup-restore.md).
+  [backup and restore drill](../dev/runbooks/backup-restore.md).
 - [x] Destructive tools require explicit approval.
   Covered by `ApprovalTests` in `vira_server/tests/security/test_security_phase3.py`.
 
@@ -312,7 +312,7 @@ need to be predictable.
   paths per platform. Android uses optional signing secrets; Windows/Linux/macOS
   remain unsigned because no code-signing certificates are in the repository.
 - [x] Add a platform capability matrix to the docs.
-  See [Platform capability matrix](docs/user/platforms.md).
+  See [Platform capability matrix](../user/platforms.md).
 - [x] Make release automation build every supported client target and attach
   checksums.
   `build-client.yml` builds Android, iOS, web, Linux, Windows and macOS, then
@@ -402,20 +402,20 @@ this only works after the core story and first-run experience are solid.
 ### Work
 
 - [x] Establish a predictable release cadence and changelog.
-  `CHANGELOG.md`, [release process](docs/dev/releases.md), a tag-driven Release
+  `docs/project/CHANGELOG.md`, [release process](../dev/releases.md), a tag-driven Release
   workflow and a monthly release checklist issue template.
 - [x] Provide a good-first-issue template for new contributors.
 - [x] Add a real MCP example and document plugin registration.
 - [x] Publish a contributor guide that explains the architecture in plain language.
-  `CONTRIBUTING.md` now includes a plain-language architecture model, repository
+  `.github/CONTRIBUTING.md` now includes a plain-language architecture model, repository
   map, 15-minute first change, testing commands and extension examples.
 - [x] Add a public roadmap review cadence and decision log.
   The roadmap review cadence is weekly/monthly/per release; architecture and
-  product decisions are recorded in [the decision log](docs/dev/decision-log.md).
+  product decisions are recorded in [the decision log](../dev/decision-log.md).
 - [owner] Recruit at least one regular contributor outside the maintainer.
   **Owner action:** requires outreach and people, not repository work.
 - [x] Add a showcase page for real deployments and demos.
-  [Showcase](docs/user/showcase.md) includes the reproducible demo, deployable
+  [Showcase](../user/showcase.md) includes the reproducible demo, deployable
   patterns and a permission-safe submission template; community entries are added
   as they are approved.
 
@@ -429,8 +429,8 @@ this only works after the core story and first-run experience are solid.
 - [x] At least 3 plugin/MCP examples are maintained and tested.
   Three plugins + one MCP server example, all covered by tests.
 - [x] Issues receive an initial response within a documented target.
-  Documented in [release process](docs/dev/releases.md#response-targets) and
-  `CONTRIBUTING.md`; adherence is an owner/community operational metric.
+  Documented in [release process](../dev/releases.md#response-targets) and
+  `.github/CONTRIBUTING.md`; adherence is an owner/community operational metric.
 
 ---
 
@@ -482,11 +482,11 @@ the prerequisites are met.
 
 - Weekly: current-phase blockers, good-first issues and open security reports.
 - Monthly: metrics, changelog, release notes, roadmap reprioritisation and
-  community health (see [release process](docs/dev/releases.md)).
+  community health (see [release process](../dev/releases.md)).
 - Per release: update the “what works today” table, evaluation results and remove
   stale claims.
 - Per decision: record architecture/product choices in the
-  [decision log](docs/dev/decision-log.md).
+  [decision log](../dev/decision-log.md).
 
 ---
 

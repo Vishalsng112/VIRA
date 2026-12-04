@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Iterable, List, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
-CHANGELOG = ROOT / "CHANGELOG.md"
+CHANGELOG = ROOT / "docs" / "project" / "CHANGELOG.md"
 CLIENT_PUBSPEC = ROOT / "vira_client" / "pubspec.yaml"
 
 SERVER = "server"
@@ -262,7 +262,7 @@ def notes(tag: str, product: str = "auto", dist: Optional[str] = None) -> int:
         lines += ["### Changelog", "", changelog, ""]
     lines += [
         "**Full changelog:** "
-        "https://github.com/Vishalsng112/VIRA/blob/main/CHANGELOG.md",
+        "https://github.com/Vishalsng112/VIRA/blob/main/docs/project/CHANGELOG.md",
     ]
     text = "\n".join(lines)
     text = re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"

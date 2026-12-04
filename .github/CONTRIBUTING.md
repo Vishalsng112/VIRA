@@ -32,7 +32,7 @@ python3 -m vira_server api
 
 Open <http://localhost:8000>; the first visit creates the administrator.
 For Docker, GPU, native Ollama and Windows/Mac instructions, follow
-[docs/user/getting-started.md](docs/user/getting-started.md).
+[docs/user/getting-started.md](../docs/user/getting-started.md).
 
 Before your first chat:
 
@@ -137,9 +137,9 @@ memory store is unavailable; state that in the PR rather than hiding it.
 
 ## Extension examples
 
-- [`examples/mcp/notes_server.py`](examples/mcp/notes_server.py) — a real MCP
+- [`examples/mcp/notes_server.py`](../examples/mcp/notes_server.py) — a real MCP
   stdio server.
-- [Plugin SDK](docs/dev/plugin-sdk.md) — register tools, routes and plugin
+- [Plugin SDK](../docs/dev/plugin-sdk.md) — register tools, routes and plugin
   entrypoints.
 
 ---
@@ -173,7 +173,7 @@ the plugin context.
 4. Add a factory registration and a `config.yaml` entry.
 5. Add a unit test with a fake source.
 
-See [the server design](docs/dev/designs/server/README.md).
+See [the server design](../docs/dev/designs/server/README.md).
 
 ---
 
@@ -203,7 +203,7 @@ Reserved prefixes: `kernel.*`, `agent.registered`, `agent.unregistered`,
 - [ ] Public behaviour/API/plugin changes update `docs/`.
 - [ ] New docs pages are added to `mkdocs.yml` nav.
 - [ ] I updated `CHANGELOG.md` under `Unreleased` for user-visible changes.
-- [ ] Architecture/product changes link a [decision log](docs/dev/decision-log.md)
+- [ ] Architecture/product changes link a [decision log](../docs/dev/decision-log.md)
       entry or proposal.
 - [ ] No credentials, real device data, session transcripts or generated docs
       are committed.
@@ -214,7 +214,7 @@ Reserved prefixes: `kernel.*`, `agent.registered`, `agent.unregistered`,
 
 - Weekly roadmap review; monthly metrics/release review.
 - Releases target the **first Tuesday of each month**; see
-  [release process](docs/dev/releases.md).
+  [release process](../docs/dev/releases.md).
 - Security reports: private triage within **2 business days**.
 - Bugs/install failures: initial response within **3 business days**.
 - Good first issues/features: initial response within **5 business days**.

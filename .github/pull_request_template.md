@@ -19,7 +19,7 @@
       event or an extension point (plugin SDK, agent, sensor).
 - [ ] New or moved docs pages are in `nav` in `mkdocs.yml`, and I ran
       `mkdocs build --strict` locally.
-- [ ] I updated `CHANGELOG.md` under `Unreleased` for user-visible changes.
+- [ ] I updated `docs/project/CHANGELOG.md` under `Unreleased` for user-visible changes.
 - [ ] Architecture/product decisions link a `docs/dev/decision-log.md` entry or
       proposal.
 - [ ] No loose Markdown, session transcripts, secrets or real device data.

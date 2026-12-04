@@ -10,8 +10,8 @@ Read these in order before changing code:
    active work queue for `vira_server`.
 2. [`docs/dev/designs/server/README.md`](docs/dev/designs/server/README.md) —
    the server design.
-3. [`ROADMAP.md`](ROADMAP.md) — product phases and public positioning.
-4. [`CONTRIBUTING.md`](CONTRIBUTING.md) — developer workflow and repository map.
+3. [`docs/project/ROADMAP.md`](docs/project/ROADMAP.md) — product phases and public positioning.
+4. [`CONTRIBUTING.md`](.github/CONTRIBUTING.md) — developer workflow and repository map.
 5. [`docs/dev/roadmap/client.md`](docs/dev/roadmap/client.md) for VIRA Link work.
 6. [`docs/dev/migration/vira-server-cutover.md`](docs/dev/migration/vira-server-cutover.md)
    for the legacy data importer, dry-run report, dual-run procedure and
@@ -45,7 +45,7 @@ retention and audit are enforced server-side.
    and move on.
 
 Do not reopen the "Deferred research and explicit non-goals" list in
-`ROADMAP.md` unless the owner asks.
+`docs/project/ROADMAP.md` unless the owner asks.
 
 ## Git and release safety
 
