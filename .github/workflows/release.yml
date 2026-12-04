@@ -204,4 +204,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh release upload "$TAG" release/* --clobber
+        run: gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
