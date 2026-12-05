@@ -18,6 +18,7 @@ class FakeContainer:
 
     def __init__(self):
         self.removed = False
+        self.attrs: dict = {}
 
     def remove(self, force=False):
         self.removed = True
@@ -84,6 +85,39 @@ class ContainerBackendTests(unittest.TestCase):
             backend.cleanup(container_id)
         self.assertTrue(client.containers.container.removed)
         self.assertEqual(client.api.command, ["/bin/sh", "-lc", "echo ok"])
+
+    def test_prepare_maps_container_volume_to_host_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            workspace_root = base / "workspaces"
+            root = workspace_root / "1" / "workspace-id"
+            root.mkdir(parents=True)
+            host_source = base / "host-workspaces"
+            client = FakeClient()
+            client.containers.container.attrs = {
+                "Mounts": [{
+                    "Destination": str(workspace_root),
+                    "Source": str(host_source),
+                }],
+            }
+            backend = ContainerBackend(image="python:3.12-slim")
+            settings = ServerSettings(
+                data_dir=base / "data",
+                workspace_root=workspace_root,
+            )
+            with (
+                mock.patch.object(backend, "_client", return_value=client),
+                mock.patch(
+                    "vira_server.execution.sandbox.socket.gethostname",
+                    return_value="server-container",
+                ),
+            ):
+                backend.prepare("sandbox-123456", str(root), settings)
+            volumes = client.containers.run_args[1]["volumes"]
+            self.assertIn(
+                str(host_source / "1" / "workspace-id"),
+                volumes,
+            )
 
 
 @unittest.skipUnless(

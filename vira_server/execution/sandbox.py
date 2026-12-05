@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import resource
 import shutil
+import socket
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from vira_server.core.contracts import UnavailableError
 from vira_server.platform.settings import ServerSettings
@@ -208,6 +210,37 @@ class ContainerBackend(SandboxBackend):
         self.available()
         return self._reason
 
+    def _host_path(
+        self,
+        client: Any,
+        path: Path,
+        settings: ServerSettings,
+    ) -> Path:
+        source_root = Path(settings.workspace_root).resolve()
+        try:
+            relative = path.relative_to(source_root)
+        except ValueError:
+            return path
+        if settings.sandbox_host_workspace_root:
+            return (
+                Path(settings.sandbox_host_workspace_root).resolve()
+                / relative
+            )
+        try:
+            container = client.containers.get(socket.gethostname())
+            mounts = container.attrs.get("Mounts") or []
+        except Exception:
+            return path
+        for mount in mounts:
+            if not isinstance(mount, dict):
+                continue
+            if str(mount.get("Destination") or "") != str(source_root):
+                continue
+            source = str(mount.get("Source") or "")
+            if source:
+                return Path(source) / relative
+        return path
+
     def prepare(self, sandbox_id: str, root: str, settings: ServerSettings) -> str:
         if not self.available():
             raise UnavailableError(
@@ -216,17 +249,9 @@ class ContainerBackend(SandboxBackend):
             )
         client = self._client()
         name = f"vira-{sandbox_id[:12]}"
-        host_root = Path(root).resolve()
-        if settings.sandbox_host_workspace_root:
-            source_root = Path(settings.workspace_root).resolve()
-            try:
-                relative = host_root.relative_to(source_root)
-                host_root = (
-                    Path(settings.sandbox_host_workspace_root).resolve()
-                    / relative
-                )
-            except ValueError:
-                pass
+        host_root = self._host_path(
+            client, Path(root).resolve(), settings
+        )
         home = Path(root).resolve() / ".home"
         home.mkdir(parents=True, exist_ok=True)
         try:
