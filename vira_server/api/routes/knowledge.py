@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from vira_server.api.dependencies import current_user_dependency
+from vira_server.core.contracts import ForbiddenError
 from vira_server.identity.contracts import UserPrincipal
 from vira_server.identity.service import IdentityService
 from vira_server.knowledge.contracts import (
@@ -14,6 +16,7 @@ from vira_server.knowledge.contracts import (
     EmbeddingImportRequest,
     KnowledgeCorrectRequest,
     KnowledgeCreateRequest,
+    KnowledgeEvaluationRequest,
     KnowledgeFeedbackRequest,
     KnowledgeItem,
     KnowledgePromoteRequest,
@@ -24,6 +27,7 @@ from vira_server.knowledge.contracts import (
     MemoryCreateRequest,
     MemoryItem,
 )
+from vira_server.knowledge.ingest import IngestionError
 from vira_server.knowledge.service import KnowledgeService
 
 
@@ -33,6 +37,14 @@ def build_knowledge_router(
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
     current_user = current_user_dependency(identity)
+
+    def require_organization(user: UserPrincipal, organization_id: str | None) -> None:
+        if (
+            organization_id
+            and not user.is_admin
+            and organization_id not in identity.organization_ids(user)
+        ):
+            raise ForbiddenError("organization membership required")
 
     @router.post("/knowledge/search", response_model=list[KnowledgeResult])
     def search(
@@ -44,6 +56,7 @@ def build_knowledge_router(
             scopes=body.scopes,
             user_id=user.user_id,
             organization_id=body.organization_id,
+            is_admin=user.is_admin,
             limit=body.limit,
             kinds=body.kinds,
         ))
@@ -53,7 +66,13 @@ def build_knowledge_router(
         body: KnowledgeCreateRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> KnowledgeItem:
-        return knowledge.write(body, user.user_id)
+        require_organization(user, body.organization_id)
+        return knowledge.write(
+            body,
+            user.user_id,
+            organization_id=body.organization_id,
+            is_admin=user.is_admin,
+        )
 
     @router.get("/knowledge/items", response_model=list[KnowledgeItem])
     def list_items(
@@ -67,14 +86,25 @@ def build_knowledge_router(
         item_id: str,
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, bool]:
-        return {"deprecated": knowledge.deprecate(item_id, user.user_id)}
+        return {"deprecated": knowledge.deprecate(
+            item_id, user.user_id, is_admin=user.is_admin)}
 
     @router.get("/knowledge/items/{item_id}/revisions", response_model=list[KnowledgeRevision])
     def revisions(
         item_id: str,
         user: UserPrincipal = Depends(current_user),
     ) -> list[KnowledgeRevision]:
-        return knowledge.revisions(item_id, user.user_id)
+        return knowledge.revisions(
+            item_id, user.user_id, is_admin=user.is_admin)
+
+    @router.get("/knowledge/items/{item_id}/events")
+    def events(
+        item_id: str,
+        limit: int = Query(default=100, ge=1, le=500),
+        user: UserPrincipal = Depends(current_user),
+    ) -> list[dict]:
+        return knowledge.events(
+            item_id, user.user_id, is_admin=user.is_admin, limit=limit)
 
     @router.post("/knowledge/items/{item_id}/correct", response_model=KnowledgeItem | None)
     def correct(
@@ -82,7 +112,8 @@ def build_knowledge_router(
         body: KnowledgeCorrectRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> KnowledgeItem | None:
-        return knowledge.correct(item_id, body, user.user_id)
+        return knowledge.correct(
+            item_id, body, user.user_id, is_admin=user.is_admin)
 
     @router.post("/knowledge/items/{item_id}/rollback/{version}", response_model=KnowledgeItem | None)
     def rollback(
@@ -90,7 +121,8 @@ def build_knowledge_router(
         version: int,
         user: UserPrincipal = Depends(current_user),
     ) -> KnowledgeItem | None:
-        return knowledge.rollback(item_id, version, user.user_id)
+        return knowledge.rollback(
+            item_id, version, user.user_id, is_admin=user.is_admin)
 
     @router.post("/knowledge/items/{item_id}/feedback")
     def feedback(
@@ -98,15 +130,25 @@ def build_knowledge_router(
         body: KnowledgeFeedbackRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, bool]:
-        return {"recorded": knowledge.record_feedback(item_id, body, user.user_id)}
+        return {"recorded": knowledge.record_feedback(
+            item_id, body, user.user_id, is_admin=user.is_admin)}
 
     @router.post("/knowledge/items/{item_id}/promote")
     def promote(
         item_id: str,
         body: KnowledgePromoteRequest,
+        organization_id: str = Query(default=""),
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, bool]:
-        return {"promoted": knowledge.promote(item_id, body, user.user_id)}
+        selected = organization_id or None
+        require_organization(user, selected)
+        return {"promoted": knowledge.promote(
+            item_id,
+            body,
+            user.user_id,
+            organization_id=selected,
+            is_admin=user.is_admin,
+        )}
 
     @router.post("/knowledge/items/{item_id}/supersede")
     def supersede(
@@ -114,7 +156,26 @@ def build_knowledge_router(
         replacement_id: str = Query(...),
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, bool]:
-        return {"superseded": knowledge.supersede(item_id, replacement_id, user.user_id)}
+        return {"superseded": knowledge.supersede(
+            item_id, replacement_id, user.user_id, is_admin=user.is_admin)}
+
+    @router.get("/knowledge/admin/embedding-inventory")
+    def embedding_inventory(user: UserPrincipal = Depends(current_user)) -> dict:
+        return knowledge.embedding_inventory(is_admin=user.is_admin)
+
+    @router.post("/knowledge/admin/evaluate")
+    def evaluate(
+        body: KnowledgeEvaluationRequest,
+        user: UserPrincipal = Depends(current_user),
+    ) -> dict:
+        return knowledge.evaluate(body, user.user_id, is_admin=user.is_admin)
+
+    @router.get("/knowledge/admin/evaluations")
+    def evaluations(
+        limit: int = Query(default=20, ge=1, le=100),
+        user: UserPrincipal = Depends(current_user),
+    ) -> list[dict]:
+        return knowledge.list_evaluations(is_admin=user.is_admin, limit=limit)
 
     @router.get("/knowledge/health")
     def health(user: UserPrincipal = Depends(current_user)) -> dict:
@@ -122,14 +183,18 @@ def build_knowledge_router(
 
     @router.get("/knowledge/embeddings/export")
     def export_embeddings(user: UserPrincipal = Depends(current_user)) -> dict:
-        return knowledge.export_embeddings()
+        return knowledge.export_embeddings(is_admin=user.is_admin)
 
     @router.post("/knowledge/embeddings/import")
     def import_embeddings(
         body: EmbeddingImportRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, int]:
-        return knowledge.import_embeddings(body.vectors, replace=body.replace)
+        return knowledge.import_embeddings(
+            body.vectors,
+            replace=body.replace,
+            is_admin=user.is_admin,
+        )
 
     @router.post("/memories/compact")
     def compact_memory(
@@ -139,17 +204,18 @@ def build_knowledge_router(
         return knowledge.consolidate_memory(user.user_id, keep)
 
     @router.get("/memories/summary")
-    def summarize_memory(
+    async def summarize_memory(
         conversation_id: str = Query(default=""),
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, str]:
         return {
-            "summary": knowledge.summarize_memory(user.user_id, conversation_id)
+            "summary": await knowledge.summarize_memory_async(
+                user.user_id, conversation_id)
         }
 
     @router.post("/rag/reindex")
     def reindex(user: UserPrincipal = Depends(current_user)) -> dict[str, int]:
-        return knowledge.reindex_documents()
+        return knowledge.reindex_documents(is_admin=user.is_admin)
 
     @router.post("/memories")
     def store_memory(
@@ -181,6 +247,33 @@ def build_knowledge_router(
         user: UserPrincipal = Depends(current_user),
     ) -> DocumentRef:
         return knowledge.ingest_document_file(body, user.user_id)
+
+    @router.post("/rag/documents/upload", response_model=DocumentRef)
+    async def ingest_document_upload(
+        file: UploadFile = File(...),
+        title: str = Query(default=""),
+        source: str = Query(default=""),
+        organization_id: str = Query(default=""),
+        user: UserPrincipal = Depends(current_user),
+    ) -> DocumentRef:
+        limit = knowledge.max_upload_bytes()
+        data = bytearray()
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            data.extend(chunk)
+            if len(data) > limit:
+                raise IngestionError(f"file exceeds the {limit} byte upload limit")
+        return await run_in_threadpool(
+            knowledge.ingest_document_bytes,
+            file.filename or "upload",
+            bytes(data),
+            user.user_id,
+            title,
+            source,
+            organization_id or None,
+        )
 
     @router.get("/rag/documents", response_model=list[DocumentRef])
     def list_documents(

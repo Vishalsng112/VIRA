@@ -266,7 +266,13 @@ class RunContext:
         self.record_checkpoint("model.response")
         return response
 
-    def finish(self, response: LLMResponse) -> TaskResult:
+    def finish(
+        self,
+        response: LLMResponse,
+        *,
+        stopped: str = "final",
+        metadata: dict[str, Any] | None = None,
+    ) -> TaskResult:
         store = self.runtime.store
         store.update_run(
             self.run_id,
@@ -274,17 +280,40 @@ class RunContext:
             result=response.text,
         )
         store.append_message(self.run_id, "assistant", response.text)
-        store.append_event(
-            self.run_id,
-            "run.finished",
-            {"text": response.text},
-        )
+        event: dict[str, Any] = {"text": response.text}
+        if metadata:
+            event["partial"] = bool(metadata.get("partial"))
+            event["reason"] = str(metadata.get("reason") or "")
+        store.append_event(self.run_id, "run.finished", event)
         self.record_checkpoint("run.finished")
         self.runtime._metric("succeeded")
         return TaskResult(
             text=response.text,
             steps=self.steps,
-            stopped="final",
+            stopped=stopped,
+            metadata=metadata or {},
+        )
+
+    async def final_answer(self, reason: str) -> TaskResult:
+        self.tool_specs = []
+        self.messages.append(LLMMessage(
+            role=LLMRole.SYSTEM,
+            content=(
+                "Tool use is now closed. Do not request tools. "
+                "Give the best final answer using the results you already have, "
+                "and state clearly what remains incomplete."
+            ),
+        ))
+        try:
+            response = await self.call_model()
+        except Exception:
+            return self.budget_exhausted()
+        if response.tool_calls:
+            return self.budget_exhausted()
+        return self.finish(
+            response,
+            stopped="budget_exhausted",
+            metadata={"partial": True, "reason": reason},
         )
 
     def fail(self, error: str) -> TaskResult:

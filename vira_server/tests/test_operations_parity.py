@@ -65,7 +65,9 @@ class MaintenanceParityTests(unittest.TestCase):
             refresh_insight=lambda user_id, device_id, day: None,
         )
         knowledge = SimpleNamespace(
-            reindex_documents=lambda: {"chunks": 3}
+            reindex_all=lambda is_admin=False: {
+                "knowledge": 1, "memories": 1, "chunks": 1,
+            }
         )
         identity = SimpleNamespace(
             list_users=lambda limit=100: [SimpleNamespace(user_id=1)]

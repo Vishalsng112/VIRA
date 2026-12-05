@@ -217,6 +217,9 @@ class IdentityService:
     def list_organizations(self, actor: UserPrincipal) -> list[Organization]:
         return self.store.list_organizations(actor.user_id)
 
+    def organization_ids(self, actor: UserPrincipal) -> set[str]:
+        return {item.organization_id for item in self.list_organizations(actor)}
+
     def add_organization_member(
         self,
         actor: UserPrincipal,

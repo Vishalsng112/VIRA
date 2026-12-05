@@ -14,6 +14,8 @@ Usage:
   python -m vira_server health
   python -m vira_server doctor [--config PATH]
   python -m vira_server setup-check [--config PATH]
+  python -m vira_server knowledge-eval [--config PATH] [--dataset PATH]
+  python -m vira_server tool-eval [--config PATH] [--dataset PATH]
   python -m vira_server config-migrate --input PATH --output PATH
   python -m vira_server policy-explain --action ACTION --capability CAP \\
       --resource RESOURCE [--config PATH] [--user-id N] [--roles role1,role2]
@@ -58,6 +60,14 @@ def main(argv: list[str] | None = None) -> int:
             else commands.setup_check(parsed.config)
         )
         return _print(result)
+    if command == "knowledge-eval":
+        from vira_server.cli.knowledge_eval import main as golden_main
+
+        return golden_main(rest)
+    if command == "tool-eval":
+        from vira_server.cli.tool_eval import main as tool_eval_main
+
+        return tool_eval_main(rest)
     if command == "config-migrate":
         from vira_server.cli import commands
 

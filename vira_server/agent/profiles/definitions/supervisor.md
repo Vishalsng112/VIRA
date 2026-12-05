@@ -3,7 +3,7 @@ name: supervisor
 description: Route multi-domain work to specialist subagents and merge their results.
 mode: primary
 policy: chat
-max_steps: 6
+max_steps: 8
 strategy: supervisor
 tools: []
 hidden: false

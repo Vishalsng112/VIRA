@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from vira_server.agent.contracts import RunStatus, TaskRequest
+from vira_server.agent.contracts import AgentDefinitionUpdate, RunStatus, TaskRequest
 from vira_server.agent.runtime import AgentRuntime
 from vira_server.agent.service import AgentService
 from vira_server.agent.store import AgentStore
@@ -43,6 +43,58 @@ class ToolCallingProvider:
                 }],
             )
         return LLMResponse(text="finished", model="fake")
+
+
+class LoopingProvider:
+    def __init__(self) -> None:
+        self.calls = 0
+        self.tool_calls = 0
+
+    async def chat(self, request):
+        self.calls += 1
+        if not request.tools:
+            return LLMResponse(text="partial summary", model="fake")
+        self.tool_calls += 1
+        return LLMResponse(
+            text="",
+            model="fake",
+            tool_calls=[{
+                "id": f"call-{self.calls}",
+                "name": "core.echo",
+                "arguments": {"text": "same"},
+            }],
+        )
+
+
+class SteppingProvider:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def chat(self, request):
+        self.calls += 1
+        if not request.tools:
+            return LLMResponse(text="step summary", model="fake")
+        return LLMResponse(
+            text="",
+            model="fake",
+            tool_calls=[{
+                "id": f"call-{self.calls}",
+                "name": "core.echo",
+                "arguments": {"text": f"step-{self.calls}"},
+            }],
+        )
+
+
+class CapturingKnowledge:
+    def __init__(self) -> None:
+        self.captured = []
+
+    def search(self, query):
+        return []
+
+    def capture_run(self, run, message, organization_id):
+        self.captured.append((run, message, organization_id))
+        return "memory-1"
 
 
 class AgentServiceTests(unittest.TestCase):
@@ -117,6 +169,63 @@ class AgentServiceTests(unittest.TestCase):
         self.assertIn("tool-result", tool_event.payload["output"])
         self.assertTrue(tool_event.payload["ok"])
         self.assertEqual(tool_event.payload["error"], "")
+
+    def test_successful_run_captures_episode(self):
+        knowledge = CapturingKnowledge()
+        runtime = AgentRuntime(
+            self.store, self.tools, knowledge=knowledge)
+        service = AgentService(self.store, runtime)
+        run = __import__("asyncio").run(service.run(
+            "assistant",
+            TaskRequest(message="remember this", principal=self.principal, user_id=1),
+        ))
+        self.assertEqual(run.status, RunStatus.SUCCEEDED)
+        self.assertEqual(len(knowledge.captured), 1)
+        captured, message, _ = knowledge.captured[0]
+        self.assertEqual(captured.run_id, run.run_id)
+        self.assertEqual(message, "remember this")
+
+    def test_repeated_tool_calls_end_with_partial_answer(self):
+        provider = LoopingProvider()
+        runtime = AgentRuntime(self.store, self.tools, provider)
+        service = AgentService(self.store, runtime)
+        service.update_agent("assistant", AgentDefinitionUpdate(max_steps=10), 1)
+        run = __import__("asyncio").run(service.run(
+            "assistant",
+            TaskRequest(message="loop", principal=self.principal, user_id=1),
+        ))
+        self.assertEqual(run.status, RunStatus.SUCCEEDED)
+        self.assertEqual(run.result, "partial summary")
+        self.assertEqual(provider.tool_calls, 3)
+        self.assertEqual(sum(
+            1 for event in service.list_events(run.run_id)
+            if event.event_type == "tool.call"
+        ), 2)
+        finished = next(
+            event for event in service.list_events(run.run_id)
+            if event.event_type == "run.finished"
+        )
+        self.assertTrue(finished.payload["partial"])
+        self.assertEqual(finished.payload["reason"], "repeated_tool_calls")
+
+    def test_step_budget_ends_with_partial_answer(self):
+        provider = SteppingProvider()
+        runtime = AgentRuntime(self.store, self.tools, provider)
+        service = AgentService(self.store, runtime)
+        service.update_agent("assistant", AgentDefinitionUpdate(max_steps=2), 1)
+        run = __import__("asyncio").run(service.run(
+            "assistant",
+            TaskRequest(message="steps", principal=self.principal, user_id=1),
+        ))
+        self.assertEqual(run.status, RunStatus.SUCCEEDED)
+        self.assertEqual(run.result, "step summary")
+        self.assertEqual(provider.calls, 3)
+        finished = next(
+            event for event in service.list_events(run.run_id)
+            if event.event_type == "run.finished"
+        )
+        self.assertTrue(finished.payload["partial"])
+        self.assertEqual(finished.payload["reason"], "step_budget")
 
     def test_cancelled_run_stops(self):
         run = self.store.create_run("assistant", 1, "hello")

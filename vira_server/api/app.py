@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -24,7 +26,11 @@ from vira_server.api.factories import (
 )
 from vira_server.api.kernel_host import KernelHost
 from vira_server.api.console_shape import WebConsoleShapeMiddleware
-from vira_server.api.middleware import OriginProtectionMiddleware, SecurityHeadersMiddleware
+from vira_server.api.middleware import (
+    OriginProtectionMiddleware,
+    RateLimitMiddleware,
+    SecurityHeadersMiddleware,
+)
 from vira_server.api.routes.agents import build_agent_router, build_chat_router
 from vira_server.api.routes.devices import build_device_router
 from vira_server.api.routes.execution import build_execution_router
@@ -43,6 +49,7 @@ from vira_server.core.contracts import ViraError
 from vira_server.platform.settings import ServerSettings
 from vira_server.platform.tracing import correlation_scope
 from vira_server.core.redaction import redact
+from vira_server.integrations.contracts import LLMMessage, LLMRequest, LLMRole
 
 
 def create_app(settings: ServerSettings | None = None) -> FastAPI:
@@ -76,15 +83,51 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         raise RuntimeError("security module is not constructed")
     if not isinstance(tool_module, ToolModule):
         raise RuntimeError("tool module is not constructed")
+    knowledge_module.service.attach_jobs(
+        operations_module.jobs,
+        operations_module.outbox,
+    )
+    async def memory_summary(system: str, content: str) -> str:
+        model = (
+            resolved.knowledge.memory_summary_model
+            or integration_module.providers.default_model()
+        )
+        response = await integration_module.providers.chat(LLMRequest(
+            model=model,
+            messages=[
+                LLMMessage(role=LLMRole.SYSTEM, content=system),
+                LLMMessage(role=LLMRole.USER, content=content),
+            ],
+            max_tokens=512,
+        ))
+        return response.text
+
+    knowledge_module.service.attach_summarizer(memory_summary)
+    knowledge_module.service.attach_metrics(host.platform.metrics)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await host.boot()
         integration_module.plugin_manager.activate_all()
         await tool_module.mcp.activate_all()
+
+        async def schedule_loop() -> None:
+            while True:
+                try:
+                    await agent_module.service.run_due_schedules()
+                except Exception:
+                    pass
+                await asyncio.sleep(resolved.agent_schedule_tick_seconds)
+
+        schedule_task = asyncio.create_task(schedule_loop())
         try:
             yield
         finally:
+            schedule_task.cancel()
+            try:
+                await schedule_task
+            except asyncio.CancelledError:
+                pass
             await tool_module.mcp.close_all()
             await host.shutdown()
 
@@ -98,6 +141,7 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
     app.state.host = host
     integration_module.plugin_manager.app = app
     app.add_middleware(WebConsoleShapeMiddleware)
+    app.add_middleware(RateLimitMiddleware, limit=resolved.api_rate_limit_per_minute)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         OriginProtectionMiddleware,

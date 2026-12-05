@@ -47,6 +47,7 @@ class SearchTool(BaseTool[SearchInput, SearchOutput]):
             scopes=value.scopes,
             user_id=require_user(context),
             organization_id=context.organization_id,
+            is_admin=bool(getattr(context.principal, "is_admin", False)),
             limit=value.limit,
             kinds=value.kinds,
         ))
@@ -87,6 +88,7 @@ class WriteTool(BaseTool[WriteInput, WriteOutput]):
             ),
             require_user(context),
             context.organization_id,
+            is_admin=bool(getattr(context.principal, "is_admin", False)),
         )
         return WriteOutput(item=item)
 

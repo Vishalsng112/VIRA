@@ -73,9 +73,43 @@ def _load_list(value: str) -> list:
     return loaded if isinstance(loaded, list) else []
 
 
+TOOL_ALIASES = {
+    "workspace.list": "dev.list",
+    "workspace.search": "dev.list",
+    "workspace.glob": "dev.list",
+    "workspace.read": "dev.read",
+    "workspace.write": "dev.write",
+    "shell.run": "dev.exec",
+    "shell.job": "dev.exec",
+    "sandbox.create": "dev.reset",
+    "sandbox.stop": "dev.reset",
+    "sandbox.list": "dev.list",
+    "sandbox.read": "dev.read",
+    "sandbox.write": "dev.write",
+}
+
+
 class AgentStore:
     def __init__(self, database: Database, registry: OwnershipRegistry) -> None:
         self.scope = RepositoryScope(database, registry, MODULE, TABLES)
+
+    def normalize_tool_names(self) -> int:
+        changed = 0
+        rows = self.scope.fetchall(
+            "SELECT agent_id, tools FROM agent_definitions")
+        for row in rows:
+            names = _load_list(row["tools"])
+            mapped = list(dict.fromkeys(
+                TOOL_ALIASES.get(str(name), str(name)) for name in names
+            ))
+            if mapped != names:
+                with self.scope.transaction() as connection:
+                    connection.execute(
+                        "UPDATE agent_definitions SET tools = ? WHERE agent_id = ?",
+                        (_json(mapped), row["agent_id"]),
+                    )
+                changed += 1
+        return changed
 
     def upsert_definition(self, definition: AgentDefinition, agent_id: str = "") -> AgentDefinition:
         now = iso_now()
@@ -85,8 +119,8 @@ class AgentStore:
                 INSERT INTO agent_definitions
                     (agent_id, name, description, prompt, mode, policy,
                      max_steps, max_tokens, model, tools, hidden, strategy,
-                     created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     user_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (agent_id) DO UPDATE SET
                     name = excluded.name,
                     description = excluded.description,
@@ -99,6 +133,7 @@ class AgentStore:
                     tools = excluded.tools,
                     hidden = excluded.hidden,
                     strategy = excluded.strategy,
+                    user_id = excluded.user_id,
                     updated_at = excluded.updated_at
                 """,
                 (
@@ -114,6 +149,7 @@ class AgentStore:
                     _json(list(definition.tools)),
                     int(definition.hidden),
                     definition.strategy,
+                    definition.user_id,
                     now,
                     now,
                 ),
@@ -1535,6 +1571,7 @@ class AgentStore:
     ) -> Schedule:
         schedule = Schedule(
             schedule_id=str(uuid.uuid4()),
+            user_id=user_id,
             agent_id=agent_id,
             cron=cron,
             enabled=enabled,
@@ -1598,6 +1635,7 @@ class AgentStore:
         return [
             Schedule(
                 schedule_id=row["schedule_id"],
+                user_id=int(row["user_id"]),
                 agent_id=row["agent_id"],
                 cron=row["cron"],
                 enabled=bool(row["enabled"]),
@@ -1612,6 +1650,7 @@ class AgentStore:
     def _schedule(row) -> Schedule:
         return Schedule(
             schedule_id=row["schedule_id"],
+            user_id=int(row["user_id"]),
             agent_id=row["agent_id"],
             cron=row["cron"],
             enabled=bool(row["enabled"]),
@@ -1660,9 +1699,13 @@ class AgentStore:
             max_steps=int(row["max_steps"]),
             max_tokens=row["max_tokens"],
             model=row["model"],
-            tools=tuple(_load_list(row["tools"])),
+            tools=tuple(dict.fromkeys(
+                TOOL_ALIASES.get(name, name)
+                for name in _load_list(row["tools"])
+            )),
             hidden=bool(row["hidden"]),
             strategy=row["strategy"] if "strategy" in row.keys() else "react",
+            user_id=row["user_id"] if "user_id" in row.keys() else None,
         )
 
     @staticmethod

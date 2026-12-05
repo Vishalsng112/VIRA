@@ -30,6 +30,8 @@ class SandboxRef(StrictModel):
     sandbox_id: str
     workspace_id: str
     status: str = "created"
+    image: str = ""
+    network_policy: str = "off"
 
 
 class SandboxJobStatus(str, Enum):
@@ -48,6 +50,15 @@ class SandboxJob(StrictModel):
     output: str = ""
     exit_code: int | None = None
     truncated: bool = False
+
+
+class WorkspaceSnapshot(StrictModel):
+    snapshot_id: str
+    workspace_id: str
+    user_id: int
+    label: str = ""
+    path: str = ""
+    created_at: str = ""
 
 
 class StorageObject(StrictModel):

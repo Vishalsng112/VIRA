@@ -11,14 +11,22 @@ from vira_server.execution.contracts import (
     StorageObject,
     WorkspaceGrant,
     WorkspaceRef,
+    WorkspaceSnapshot,
 )
-from vira_server.platform.clock import iso_now
+from vira_server.platform.clock import iso_after, iso_now
 from vira_server.platform.database import Database
 from vira_server.platform.ownership import OwnershipRegistry
 from vira_server.platform.repository import RepositoryScope
 
 MODULE = "execution"
-TABLES = ("workspaces", "sandboxes", "sandbox_jobs", "storage_objects")
+TABLES = (
+    "workspaces",
+    "sandboxes",
+    "sandbox_jobs",
+    "storage_objects",
+    "workspace_grants",
+    "workspace_snapshots",
+)
 
 
 class ExecutionStore:
@@ -150,11 +158,20 @@ class ExecutionStore:
                 workspaces.append(self._workspace(row))
         return workspaces
 
-    def create_sandbox(self, workspace_id: str, user_id: int, root: str) -> SandboxRef:
+    def create_sandbox(
+        self,
+        workspace_id: str,
+        user_id: int,
+        root: str,
+        image: str = "",
+        network_policy: str = "off",
+    ) -> SandboxRef:
         sandbox = SandboxRef(
             sandbox_id=str(uuid.uuid4()),
             workspace_id=workspace_id,
             status="created",
+            image=image,
+            network_policy=network_policy,
         )
         now = iso_now()
         with self.scope.transaction() as connection:
@@ -183,6 +200,106 @@ class ExecutionStore:
             (sandbox_id, user_id),
         )
         return dict(row) if row else None
+
+    def get_active_sandbox(self, workspace_id: str, user_id: int) -> dict | None:
+        row = self.scope.fetchone(
+            "SELECT * FROM sandboxes WHERE workspace_id = ? AND user_id = ? "
+            "AND status IN ('created', 'ready') ORDER BY created_at DESC LIMIT 1",
+            (workspace_id, user_id),
+        )
+        return dict(row) if row else None
+
+    def set_sandbox_container(self, sandbox_id: str, container_id: str) -> bool:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                "UPDATE sandboxes SET container_id = ?, updated_at = ? WHERE sandbox_id = ?",
+                (container_id, iso_now(), sandbox_id),
+            )
+            return cursor.rowcount == 1
+
+    def touch_sandbox(self, sandbox_id: str) -> None:
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "UPDATE sandboxes SET last_used_at = ?, updated_at = ? "
+                "WHERE sandbox_id = ?",
+                (iso_now(), iso_now(), sandbox_id),
+            )
+
+    def list_idle_sandboxes(self, idle_seconds: int) -> list[dict]:
+        cutoff = iso_after(-max(0, int(idle_seconds)))
+        rows = self.scope.fetchall(
+            "SELECT * FROM sandboxes WHERE status IN ('created', 'ready') "
+            "AND COALESCE(last_used_at, created_at) <= ?",
+            (cutoff,),
+        )
+        return [dict(row) for row in rows]
+
+    def create_snapshot(
+        self,
+        workspace_id: str,
+        user_id: int,
+        label: str,
+        path: str,
+    ) -> WorkspaceSnapshot:
+        snapshot = WorkspaceSnapshot(
+            snapshot_id=str(uuid.uuid4()),
+            workspace_id=workspace_id,
+            user_id=user_id,
+            label=label,
+            path=path,
+            created_at=iso_now(),
+        )
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "INSERT INTO workspace_snapshots "
+                "(snapshot_id, workspace_id, user_id, label, path, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    snapshot.snapshot_id,
+                    workspace_id,
+                    user_id,
+                    label,
+                    path,
+                    snapshot.created_at,
+                ),
+            )
+        return snapshot
+
+    def get_snapshot(self, snapshot_id: str, user_id: int) -> WorkspaceSnapshot | None:
+        row = self.scope.fetchone(
+            "SELECT * FROM workspace_snapshots "
+            "WHERE snapshot_id = ? AND user_id = ?",
+            (snapshot_id, user_id),
+        )
+        return self._snapshot(row) if row else None
+
+    def list_snapshots(self, workspace_id: str, user_id: int) -> list[WorkspaceSnapshot]:
+        rows = self.scope.fetchall(
+            "SELECT * FROM workspace_snapshots "
+            "WHERE workspace_id = ? AND user_id = ? ORDER BY created_at DESC",
+            (workspace_id, user_id),
+        )
+        return [self._snapshot(row) for row in rows]
+
+    def delete_snapshot(self, snapshot_id: str, user_id: int) -> bool:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                "DELETE FROM workspace_snapshots "
+                "WHERE snapshot_id = ? AND user_id = ?",
+                (snapshot_id, user_id),
+            )
+            return cursor.rowcount == 1
+
+    @staticmethod
+    def _snapshot(row) -> WorkspaceSnapshot:
+        return WorkspaceSnapshot(
+            snapshot_id=row["snapshot_id"],
+            workspace_id=row["workspace_id"],
+            user_id=int(row["user_id"]),
+            label=row["label"],
+            path=row["path"],
+            created_at=row["created_at"],
+        )
 
     def update_sandbox_status(self, sandbox_id: str, status: str) -> bool:
         with self.scope.transaction() as connection:

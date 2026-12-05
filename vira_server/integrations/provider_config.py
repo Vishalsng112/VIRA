@@ -16,6 +16,7 @@ from vira_server.integrations.providers import (
     AnthropicProvider,
     OllamaProvider,
     OpenAICompatibleProvider,
+    provider_options,
 )
 from vira_server.platform.settings import ServerSettings
 
@@ -35,6 +36,9 @@ class ProviderConfigService:
                 base_url=str(config.get("base_url") or ""),
                 models=[str(item) for item in config.get("models", [])],
                 context_window=int(config.get("context_window", 0) or 0),
+                options=provider_options(config),
+                keep_alive=config.get("keep_alive"),
+                think=config.get("think"),
                 has_api_key=bool(config.get("api_key")),
             )
             for name, config in (self.settings.llm_providers or {}).items()
@@ -66,6 +70,12 @@ class ProviderConfigService:
             "models": config["models"],
             "context_window": config["context_window"],
         })
+        if "options" in request.model_fields_set:
+            current["options"] = dict(request.options or {})
+        if "keep_alive" in request.model_fields_set:
+            current["keep_alive"] = request.keep_alive
+        if "think" in request.model_fields_set:
+            current["think"] = request.think
         existing[name] = current
         self.settings.llm_providers = existing
         provider = self._provider(name, current)
@@ -90,6 +100,9 @@ class ProviderConfigService:
             base_url=config["base_url"],
             models=config["models"],
             context_window=config["context_window"],
+            options=provider_options(current),
+            keep_alive=current.get("keep_alive"),
+            think=current.get("think"),
             has_api_key=bool(current.get("api_key")),
         )
 
@@ -103,7 +116,11 @@ class ProviderConfigService:
             )
         if kind == "ollama":
             return OllamaProvider(
-                str(config.get("base_url") or "http://127.0.0.1:11434")
+                str(config.get("base_url") or "http://127.0.0.1:11434"),
+                options=provider_options(config),
+                keep_alive=config.get("keep_alive"),
+                think=config.get("think"),
+                context_window=int(config.get("context_window", 0) or 0),
             )
         if kind == "anthropic":
             return AnthropicProvider(

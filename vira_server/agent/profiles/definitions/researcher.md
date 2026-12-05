@@ -3,7 +3,7 @@ name: researcher
 description: Reads sources and returns a concise synthesis
 mode: subagent
 policy: read
-max_steps: 5
+max_steps: 10
 strategy: react
 tools: ["web.search", "web.browse", "knowledge.search"]
 ---

@@ -76,20 +76,18 @@ writes/execute/install and any tool configured as destructive create an
 - Scheduled and workflow runs never block waiting for a human. If they need
   approval, they create a pending request and an in-app notification; approving
   it creates a grant that later matching calls can use.
-- Resource scopes now cover host workspace paths, sandbox paths and commands,
-  project toolchains, MCP servers/tools, knowledge, devices, personal context
-  and database reads. Sandbox files use narrow `sandbox.*` tools and sandbox
-  commands use `shell.run` with `environment=sandbox`. Read, write, execute,
-  install and delete remain separate capabilities, so approving one does not
-  silently authorize the others.
-- `shell.run` is the unified command surface: it declares `environment` as
-  `host`, `project` or `sandbox`, resolves `workdir` inside that environment and
-  returns the exit code and output. `shell.job` reads background status and
-  logs. Host shell commands are approval-gated; sandbox execution keeps its
-  existing sandbox policy.
-- The legacy `runtime.run` and `project.run` tools have been removed. Host and
-  project commands now go through `shell.run` with an explicit environment, so
-  approval, resource scope and audit apply to one command surface.
+- Resource scopes cover workspace files and commands, MCP servers/tools,
+  knowledge, devices, personal context and database reads. Development work
+  uses `dev.read`, `dev.write`, `dev.list`, `dev.exec` and `dev.reset`, all
+  bound to one persistent workspace container. Read, write, execute and reset
+  remain separate capabilities, so approving one does not silently authorize
+  the others.
+- `dev.exec` is the command surface for the workspace container. It returns
+  the exit code and output, and environment state persists between calls until
+  `dev.reset`.
+- The legacy `workspace.*`, `sandbox.*`, `shell.*`, `runtime.run` and
+  `project.run` tools have been removed. Approval, resource scope and audit
+  apply to the single `dev.*` surface.
 - The **Permissions** page lists active, expired and revoked grants with their
   resource pattern, environment, temporal scope, agent, delegation flag, use
   count and expiry. The grant owner or an administrator can revoke one

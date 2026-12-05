@@ -17,11 +17,22 @@ server:
       type: ollama
       base_url: http://ollama:11434
       context_window: 32768
+      options:
+        num_ctx: 32768
+      think: false
       models:
         - qwen3.5:9b
-        - qwen2.5-coder:14b
     echo:
       type: echo
+  knowledge:
+    embedding_provider: ollama
+    embedding_model: qwen3-embedding:0.6b
+    embedding_base_url: http://ollama:11434
+    embedding_timeout_seconds: 30
+    embedding_batch_size: 32
+    reranker_provider: ollama
+    reranker_model: qwen3.5:9b
+    reranker_top_n: 20
   allowed_origins: []
   device_event_rate_limit_per_minute: 600
   device_event_batch_limit: 500
@@ -29,7 +40,10 @@ server:
   storage_backend: local
   workspace_quota_bytes: 536870912
   storage_user_quota_bytes: 1073741824
-  sandbox_backend: bubblewrap
+  sandbox_backend: container
+  sandbox_runtime: docker
+  sandbox_image: python:3.12-slim
+  sandbox_network_enabled: true
   sandbox_timeout_seconds: 60
   sandbox_memory_mb: 2048
   tool_timeout_seconds: 30

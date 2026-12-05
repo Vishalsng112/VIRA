@@ -1,4 +1,4 @@
-"""Sandbox backends for isolated and host command execution."""
+"""Sandbox backends for isolated command execution."""
 
 from __future__ import annotations
 
@@ -27,18 +27,25 @@ class SandboxBackend:
     def unavailable_reason(self) -> str:
         return ""
 
-    def command(self, command: str, root: str) -> BackendCommand:
+    def command(
+        self,
+        command: str,
+        root: str,
+        container_id: str = "",
+    ) -> BackendCommand:
         raise NotImplementedError
+
+    def prepare(self, sandbox_id: str, root: str, settings: ServerSettings) -> str:
+        return ""
+
+    def cleanup(self, container_id: str) -> None:
+        return None
+
+    def alive(self, container_id: str) -> bool:
+        return True
 
     def limits(self, settings: ServerSettings):
         return _resource_limits(settings)
-
-
-class HostBackend(SandboxBackend):
-    name = "host"
-
-    def command(self, command: str, root: str) -> BackendCommand:
-        return BackendCommand(argv=["/bin/sh", "-c", command], cwd=root)
 
 
 class BubblewrapBackend(SandboxBackend):
@@ -58,7 +65,7 @@ class BubblewrapBackend(SandboxBackend):
         if executable is None:
             self._reason = (
                 "Bubblewrap is required for sandbox execution; install the "
-                "bubblewrap package or set sandbox_backend to host"
+                "bubblewrap package"
             )
             return False
         probe = [
@@ -104,7 +111,12 @@ class BubblewrapBackend(SandboxBackend):
         self.available()
         return self._reason
 
-    def command(self, command: str, root: str) -> BackendCommand:
+    def command(
+        self,
+        command: str,
+        root: str,
+        container_id: str = "",
+    ) -> BackendCommand:
         if not self.available():
             raise UnavailableError(
                 self.unavailable_reason(),
@@ -148,6 +160,171 @@ class BubblewrapBackend(SandboxBackend):
         return BackendCommand(argv=argv, cwd=root)
 
 
+class ContainerBackend(SandboxBackend):
+    name = "container"
+
+    def __init__(
+        self,
+        runtime: str = "docker",
+        image: str = "python:3.12-slim",
+        network_enabled: bool = False,
+        user: str = "1000:1000",
+    ) -> None:
+        self.runtime = runtime
+        self.image = image
+        self.network_enabled = network_enabled
+        self.user = user
+        self._checked = False
+        self._reason = ""
+
+    def _client(self):
+        try:
+            import docker
+        except ImportError as exc:
+            raise UnavailableError(
+                "the Docker SDK is required for container sandboxes"
+            ) from exc
+        try:
+            return docker.from_env()
+        except Exception as exc:
+            raise UnavailableError(
+                f"container runtime is unavailable: {exc}"
+            ) from exc
+
+    def available(self) -> bool:
+        if self._checked:
+            return not self._reason
+        self._checked = True
+        try:
+            client = self._client()
+            client.ping()
+        except Exception as exc:
+            self._reason = f"container runtime is unavailable: {exc}"
+            return False
+        self._reason = ""
+        return True
+
+    def unavailable_reason(self) -> str:
+        self.available()
+        return self._reason
+
+    def prepare(self, sandbox_id: str, root: str, settings: ServerSettings) -> str:
+        if not self.available():
+            raise UnavailableError(
+                self.unavailable_reason(),
+                details={"backend": self.name},
+            )
+        client = self._client()
+        name = f"vira-{sandbox_id[:12]}"
+        host_root = Path(root).resolve()
+        if settings.sandbox_host_workspace_root:
+            source_root = Path(settings.workspace_root).resolve()
+            try:
+                relative = host_root.relative_to(source_root)
+                host_root = (
+                    Path(settings.sandbox_host_workspace_root).resolve()
+                    / relative
+                )
+            except ValueError:
+                pass
+        home = Path(root).resolve() / ".home"
+        home.mkdir(parents=True, exist_ok=True)
+        try:
+            container = client.containers.run(
+                self.image,
+                ["sleep", "infinity"],
+                detach=True,
+                name=name,
+                user=self.user or None,
+                environment={
+                    "PIP_USER": "1",
+                    "HOME": "/workspace/.home",
+                    "PATH": "/workspace/.home/.local/bin:/usr/local/bin:/usr/bin:/bin",
+                },
+                volumes={
+                    str(host_root): {
+                        "bind": "/workspace",
+                        "mode": "rw",
+                    },
+                },
+                working_dir="/workspace",
+                network_mode="bridge" if self.network_enabled else "none",
+                mem_limit=f"{settings.sandbox_memory_mb}m",
+                nano_cpus=2_000_000_000,
+                pids_limit=512,
+                auto_remove=False,
+            )
+        except Exception as exc:
+            raise UnavailableError(
+                f"container could not be started: {exc}",
+                details={"backend": self.name},
+            ) from exc
+        return container.id
+
+    def alive(self, container_id: str) -> bool:
+        if not container_id:
+            return False
+        try:
+            container = self._client().containers.get(container_id)
+            return container.status in {"created", "running"}
+        except Exception:
+            return False
+
+    def cleanup(self, container_id: str) -> None:
+        if not container_id:
+            return
+        try:
+            client = self._client()
+            client.containers.get(container_id).remove(force=True)
+        except Exception:
+            pass
+
+    def execute(
+        self,
+        command: str,
+        container_id: str,
+        timeout: float,
+        max_bytes: int,
+        sink,
+    ) -> tuple[str, int, bool]:
+        client = self._client()
+        container = client.containers.get(container_id)
+        exec_id = client.api.exec_create(
+            container.id,
+            ["/bin/sh", "-lc", command],
+            workdir="/workspace",
+            tty=False,
+        )["Id"]
+        stream = client.api.exec_start(exec_id, stream=True)
+        output = bytearray()
+        truncated = False
+        for chunk in stream:
+            if not chunk:
+                continue
+            room = max_bytes - len(output)
+            if room > 0:
+                allowed = chunk[:room]
+                output.extend(allowed)
+                if allowed:
+                    sink(allowed.decode("utf-8", "replace"))
+            if len(chunk) > max(0, room):
+                truncated = True
+        exit_code = client.api.exec_inspect(exec_id).get("ExitCode")
+        return (
+            output.decode("utf-8", "replace"),
+            0 if exit_code is None else int(exit_code),
+            truncated,
+        )
+
+    def command(
+        self,
+        command: str,
+        root: str,
+        container_id: str = "",
+    ) -> BackendCommand:
+        raise NotImplementedError("container backend uses execute()")
+
+
 class UnavailableBackend(SandboxBackend):
     name = "unavailable"
 
@@ -162,12 +339,17 @@ class UnavailableBackend(SandboxBackend):
 
 
 def build_sandbox_backend(settings: ServerSettings) -> SandboxBackend:
-    if settings.sandbox_backend == "host":
-        return HostBackend()
     if settings.sandbox_backend == "bubblewrap":
         return BubblewrapBackend(
             settings.sandbox_bwrap_binary,
             network_enabled=settings.sandbox_network_enabled,
+        )
+    if settings.sandbox_backend == "container":
+        return ContainerBackend(
+            runtime=settings.sandbox_runtime,
+            image=settings.sandbox_image,
+            network_enabled=settings.sandbox_network_enabled,
+            user=settings.sandbox_user,
         )
     return UnavailableBackend(
         f"unknown sandbox backend: {settings.sandbox_backend}"

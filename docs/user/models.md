@@ -36,21 +36,69 @@ will be too slow for a good first impression.
 ## Context size matters more than parameter count
 
 A model also needs room for the tool catalogue, history and observations. VIRA
-sets Ollama's `num_ctx` explicitly (the default config uses 65536) because
-Ollama's own default can drop the start of a long prompt.
+passes Ollama's `num_ctx` explicitly because Ollama's own default can drop the
+start of a long prompt.
 
-If you use a smaller model, keep `num_ctx` at **8192 or more**:
+Provider settings live under `server.llm_providers` in `config.yaml`:
 
 ```yaml
-llm:
-  default_model: "qwen3.5:9b"
-  models:
-    - name: "local-llama"
-      provider: "ollama"
-      model: "qwen3.5:9b"
+server:
+  default_llm_provider: local
+  llm_providers:
+    local:
+      type: ollama
       base_url: "http://localhost:11434"
-      num_ctx: 8192
+      models:
+        - "qwen3.5:9b"
+      context_window: 32768   # console metadata and num_ctx fallback
+      options:
+        num_ctx: 32768
+      think: false
 ```
+
+`options` is passed straight to Ollama's request `options` object, so any
+parameter Ollama supports works there:
+```yaml
+      options:
+        num_ctx: 32768
+        temperature: 0.2
+        top_p: 0.9
+        top_k: 40
+        repeat_penalty: 1.05
+        seed: 42
+```
+
+The console discovers installed models from Ollama's `/api/tags` endpoint every
+time Settings loads, so a model pulled with `ollama pull` appears without
+editing `config.yaml`. The `models` list in the provider config is only the
+startup default and fallback.
+
+`keep_alive` is a top-level Ollama request field, so it sits beside `options`,
+not inside it:
+
+```yaml
+      keep_alive: 30m
+```
+
+`think` is also top-level. The default configuration sets `think: false` so
+`qwen3.5:9b` does not spend output tokens on hidden reasoning. Omit the key to
+use the model's own default. Tool selection is model-dependent, so if a model
+answers worse with thinking off, test it with the key removed.
+
+Provider values are final. An agent's model, step budget and token settings
+cannot override `options`, `keep_alive` or `think`.
+
+VIRA does not send `temperature` unless `options.temperature` is set, so
+Ollama uses the model's own sampling default. Add it to `options` when you want
+a fixed value:
+
+```yaml
+      options:
+        temperature: 0.2
+```
+
+If you use a smaller model, keep `num_ctx` at **8192 or more**. If `options`
+does not set `num_ctx`, `context_window` is used as the fallback.
 
 Run the doctor to confirm the model is installed and the context is configured:
 

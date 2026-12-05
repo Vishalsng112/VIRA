@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import fnmatch
 import os
+import shutil
+import tarfile
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +29,7 @@ from vira_server.execution.contracts import (
     WorkspaceGrant,
     WorkspaceRef,
     WorkspaceSearchResult,
+    WorkspaceSnapshot,
     WorkspaceUsage,
 )
 from vira_server.execution.sandbox import build_sandbox_backend
@@ -180,6 +183,54 @@ class WorkspaceService:
             truncated=size > limit,
         )
 
+    def _snapshot_dir(self):
+        path = self.settings.data_dir / "workspace_snapshots"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def snapshot(
+        self,
+        workspace_id: str,
+        user_id: int,
+        label: str = "",
+    ) -> WorkspaceSnapshot:
+        workspace = self.get(workspace_id, user_id, write=True)
+        root = Path(workspace.root).resolve()
+        name = f"{workspace_id}-{uuid.uuid4().hex}"
+        archive = shutil.make_archive(
+            str(self._snapshot_dir() / name), "gztar", root_dir=str(root))
+        return self.store.create_snapshot(
+            workspace_id, user_id, label or "manual", archive)
+
+    def list_snapshots(self, workspace_id: str, user_id: int) -> list[WorkspaceSnapshot]:
+        self.get(workspace_id, user_id)
+        return self.store.list_snapshots(workspace_id, user_id)
+
+    def restore_snapshot(self, snapshot_id: str, user_id: int) -> bool:
+        snapshot = self.store.get_snapshot(snapshot_id, user_id)
+        if snapshot is None:
+            return False
+        workspace = self.get(snapshot.workspace_id, user_id, write=True)
+        source = Path(snapshot.path)
+        if not source.is_file():
+            return False
+        self.snapshot(snapshot.workspace_id, user_id, "pre-restore")
+        root = Path(workspace.root).resolve()
+        with tarfile.open(source, "r:gz") as archive:
+            for member in archive.getmembers():
+                target = (root / member.name).resolve()
+                if target != root and root not in target.parents:
+                    raise ValidationError("snapshot contains an unsafe path")
+            archive.extractall(root)
+        return True
+
+    def delete_snapshot(self, snapshot_id: str, user_id: int) -> bool:
+        snapshot = self.store.get_snapshot(snapshot_id, user_id)
+        if snapshot is None:
+            return False
+        Path(snapshot.path).unlink(missing_ok=True)
+        return self.store.delete_snapshot(snapshot_id, user_id)
+
     def usage(self, workspace_id: str, user_id: int) -> WorkspaceUsage:
         workspace = self.get(workspace_id, user_id)
         root = Path(workspace.root).resolve()
@@ -299,9 +350,40 @@ class SandboxService:
                 details={"backend": self.backend.name},
             )
         workspace = self.workspaces.get(workspace_id, user_id, write=True)
-        root = _safe_child(Path(workspace.root), f".sandbox/{uuid.uuid4().hex}")
+        existing = self.store.get_active_sandbox(workspace_id, user_id)
+        if existing is not None:
+            container_id = existing.get("container_id") or ""
+            if container_id and not self.backend.alive(container_id):
+                self.store.update_sandbox_status(
+                    existing["sandbox_id"], "stopped")
+                existing = None
+            elif not container_id:
+                container_id = self.backend.prepare(
+                    existing["sandbox_id"], existing["root"], self.settings)
+                if container_id:
+                    self.store.set_sandbox_container(
+                        existing["sandbox_id"], container_id)
+            if existing is not None:
+                return SandboxRef(
+                    sandbox_id=existing["sandbox_id"],
+                    workspace_id=existing["workspace_id"],
+                    status=existing["status"],
+                )
+        root = Path(workspace.root).resolve()
         root.mkdir(parents=True, exist_ok=True)
-        sandbox = self.store.create_sandbox(workspace_id, user_id, str(root))
+        sandbox = self.store.create_sandbox(
+            workspace_id,
+            user_id,
+            str(root),
+            image=self.settings.sandbox_image,
+            network_policy=(
+                "on" if self.settings.sandbox_network_enabled else "off"
+            ),
+        )
+        container_id = self.backend.prepare(
+            sandbox.sandbox_id, str(root), self.settings)
+        if container_id:
+            self.store.set_sandbox_container(sandbox.sandbox_id, container_id)
         self.store.update_sandbox_status(sandbox.sandbox_id, "ready")
         return sandbox
 
@@ -319,6 +401,7 @@ class SandboxService:
         user_id: int | None = None,
     ) -> SandboxJob:
         sandbox = self._sandbox(sandbox_id, user_id)
+        self.store.touch_sandbox(sandbox_id)
         if not command.strip():
             raise ValidationError("command is required")
         if not self.backend.available():
@@ -338,7 +421,36 @@ class SandboxService:
         process = None
         timeout = self.settings.sandbox_timeout_seconds
         try:
-            backend = self.backend.command(job.command, sandbox["root"])
+            if self.backend.name == "container":
+                def sink(text: str) -> None:
+                    handle.queue.put_nowait(text)
+
+                output, exit_code, truncated = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        self.backend.execute,
+                        job.command,
+                        sandbox.get("container_id") or "",
+                        timeout,
+                        self.settings.sandbox_max_output_bytes,
+                        sink,
+                    ),
+                    timeout=timeout,
+                )
+                job.output = output
+                job.exit_code = exit_code
+                job.truncated = truncated
+                if handle.cancelled:
+                    job.status = SandboxJobStatus.CANCELLED
+                elif exit_code == 0:
+                    job.status = SandboxJobStatus.SUCCEEDED
+                else:
+                    job.status = SandboxJobStatus.FAILED
+                return
+            backend = self.backend.command(
+                job.command,
+                sandbox["root"],
+                sandbox.get("container_id") or "",
+            )
             process = await asyncio.create_subprocess_exec(
                 *backend.argv,
                 cwd=backend.cwd,
@@ -380,6 +492,8 @@ class SandboxService:
             if process is not None:
                 process.kill()
                 await process.wait()
+            if self.backend.name == "container":
+                self.backend.cleanup(sandbox.get("container_id") or "")
             job.output = (job.output + "\ncommand timed out").strip()
             job.status = SandboxJobStatus.FAILED
         except asyncio.CancelledError:
@@ -426,8 +540,25 @@ class SandboxService:
         return self._owned_job(job_id, user_id)
 
     def stop(self, sandbox_id: str, user_id: int | None = None) -> bool:
-        self._sandbox(sandbox_id, user_id)
+        sandbox = self._sandbox(sandbox_id, user_id)
+        self.backend.cleanup(sandbox.get("container_id") or "")
         return self.store.update_sandbox_status(sandbox_id, "stopped")
+
+    def reset(self, sandbox_id: str, user_id: int) -> SandboxRef:
+        sandbox = self._sandbox(sandbox_id, user_id)
+        workspace_id = sandbox["workspace_id"]
+        self.stop(sandbox_id, user_id)
+        return self.create(workspace_id, user_id)
+
+    def stop_idle(self, idle_seconds: int) -> int:
+        stopped = 0
+        for sandbox in self.store.list_idle_sandboxes(idle_seconds):
+            self.backend.cleanup(sandbox.get("container_id") or "")
+            if self.store.update_sandbox_status(
+                sandbox["sandbox_id"], "stopped"
+            ):
+                stopped += 1
+        return stopped
 
     def list_files(
         self,

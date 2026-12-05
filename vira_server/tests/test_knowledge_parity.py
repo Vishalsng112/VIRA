@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import tempfile
 import unittest
@@ -11,14 +12,17 @@ from fastapi.testclient import TestClient
 
 from vira_server.api.app import create_app
 from vira_server.api.persistence import apply_migrations, build_ownership_registry, database_from_settings
+from vira_server.core.contracts import ForbiddenError
 from vira_server.knowledge.contracts import (
     DocumentCreateRequest,
     DocumentFileRequest,
     KnowledgeCorrectRequest,
     KnowledgeCreateRequest,
     KnowledgeFeedbackRequest,
+    KnowledgeKind,
     KnowledgePromoteRequest,
     KnowledgeScope,
+    KnowledgeWriteRequest,
     MemoryCreateRequest,
     MemoryType,
 )
@@ -68,6 +72,7 @@ class KnowledgeParityServiceTests(unittest.TestCase):
             original.item_id,
             KnowledgePromoteRequest(target_scope=KnowledgeScope.ORGANIZATION),
             1,
+            organization_id="org-1",
         ))
         self.assertEqual(
             self.store.get(original.item_id, 1).scope,
@@ -112,15 +117,105 @@ class KnowledgeParityServiceTests(unittest.TestCase):
             DocumentCreateRequest(title="Policy", content=content),
             user_id=1,
         )
-        self.assertGreater(self.service.reindex_documents()["chunks"], 0)
+        self.assertGreater(self.service.reindex_documents(is_admin=True)["chunks"], 0)
+
+    def test_non_admin_cannot_write_shared_scopes(self):
+        for scope in (KnowledgeScope.GLOBAL, KnowledgeScope.SYSTEM):
+            with self.assertRaises(ForbiddenError):
+                self.service.write(
+                    KnowledgeCreateRequest(content="shared", scope=scope),
+                    user_id=1,
+                )
+
+    def test_admin_can_write_global_knowledge(self):
+        item = self.service.write(
+            KnowledgeCreateRequest(content="global fact", scope=KnowledgeScope.GLOBAL),
+            user_id=1,
+            is_admin=True,
+        )
+        self.assertEqual(item.scope, KnowledgeScope.GLOBAL)
+
+    def test_non_owner_cannot_mutate_knowledge(self):
+        item = self.service.write(
+            KnowledgeCreateRequest(content="private note"),
+            user_id=1,
+        )
+        self.assertIsNone(self.service.correct(
+            item.item_id, KnowledgeCorrectRequest(content="changed"), 2))
+        self.assertFalse(self.service.deprecate(item.item_id, 2))
+        self.assertFalse(self.service.record_feedback(
+            item.item_id, KnowledgeFeedbackRequest(useful=True), 2))
+        self.assertFalse(self.service.promote(
+            item.item_id,
+            KnowledgePromoteRequest(target_scope=KnowledgeScope.GLOBAL),
+            2,
+        ))
+
+    def test_org_peer_cannot_mutate_but_owner_can(self):
+        item = self.store.write(KnowledgeWriteRequest(
+            content="shared org fact",
+            scope=KnowledgeScope.ORGANIZATION,
+            kind=KnowledgeKind.FACT,
+            user_id=1,
+            organization_id="org-1",
+        ))
+        self.assertIsNone(self.service.correct(
+            item.item_id,
+            KnowledgeCorrectRequest(content="peer edit"),
+            2,
+            organization_id="org-1",
+        ))
+        corrected = self.service.correct(
+            item.item_id,
+            KnowledgeCorrectRequest(content="owner edit"),
+            1,
+            organization_id="org-1",
+        )
+        self.assertEqual(corrected.content, "owner edit")
+
+    def test_promotion_requires_scope_authority(self):
+        item = self.service.write(
+            KnowledgeCreateRequest(content="promote me"),
+            user_id=1,
+        )
+        self.assertFalse(self.service.promote(
+            item.item_id,
+            KnowledgePromoteRequest(target_scope=KnowledgeScope.GLOBAL),
+            1,
+        ))
+        self.assertTrue(self.service.promote(
+            item.item_id,
+            KnowledgePromoteRequest(target_scope=KnowledgeScope.ORGANIZATION),
+            1,
+            organization_id="org-1",
+        ))
+        self.assertEqual(self.store.get(item.item_id, 1).organization_id, "org-1")
+
+    def test_mutations_record_audit_events(self):
+        item = self.service.write(
+            KnowledgeCreateRequest(content="audited"),
+            user_id=1,
+        )
+        self.service.correct(
+            item.item_id, KnowledgeCorrectRequest(content="audited again"), 1)
+        self.service.record_feedback(
+            item.item_id, KnowledgeFeedbackRequest(useful=True), 1)
+        self.service.deprecate(item.item_id, 1)
+        events = self.store.events(item.item_id)
+        types = [event["event_type"] for event in events]
+        self.assertIn("knowledge.written", types)
+        self.assertIn("knowledge.corrected", types)
+        self.assertIn("knowledge.feedback", types)
+        self.assertIn("knowledge.deprecated", types)
 
     def test_embedding_backup_restore_and_health(self):
         item = self.service.write(KnowledgeCreateRequest(content="durable fact"), user_id=1)
-        exported = self.service.export_embeddings()
+        exported = self.service.export_embeddings(is_admin=True)
         self.assertTrue(exported["vectors"])
         self.service.delete_user_data(1)
         self.assertEqual(self.store.vectors.count(), 0)
-        imported = self.service.import_embeddings(exported["vectors"], replace=True)
+        imported = self.service.import_embeddings(
+            exported["vectors"], replace=True, is_admin=True)
         self.assertEqual(imported["imported"], len(exported["vectors"]))
         self.assertIsNotNone(self.store.vectors.vector(item.item_id))
         health = self.service.health()
@@ -175,6 +270,8 @@ class KnowledgeParityApiTests(unittest.TestCase):
             "content_base64": payload,
         })
         self.assertEqual(uploaded.status_code, 200)
+        jobs = self.client.app.state.host.module("operations").jobs
+        asyncio.run(jobs.run_once("test-worker"))
         health = self.client.get("/api/v1/knowledge/health")
         self.assertEqual(health.json()["status"], "ok")
         exported = self.client.get("/api/v1/knowledge/embeddings/export")
@@ -185,6 +282,132 @@ class KnowledgeParityApiTests(unittest.TestCase):
         })
         self.assertEqual(imported.status_code, 200)
         self.assertEqual(self.client.post("/api/v1/rag/reindex").status_code, 200)
+
+    def test_streaming_upload_endpoint(self):
+        uploaded = self.client.post(
+            "/api/v1/rag/documents/upload",
+            files={"file": ("policy.txt", b"Refunds within thirty days.", "text/plain")},
+            params={"title": "Streamed policy"},
+        )
+        self.assertEqual(uploaded.status_code, 200)
+        jobs = self.client.app.state.host.module("operations").jobs
+        asyncio.run(jobs.run_once("test-worker"))
+        results = self.client.get(
+            "/api/v1/rag/documents", params={"limit": 10})
+        self.assertEqual(results.status_code, 200)
+        self.assertTrue(any(
+            item["title"] == "Streamed policy" for item in results.json()
+        ))
+
+    def create_member(self):
+        created = self.client.post("/api/v1/admin/users", json={
+            "username": "member",
+            "password": "password123",
+            "role": "user",
+        })
+        self.assertEqual(created.status_code, 200)
+        return created.json()["user_id"]
+
+    def login(self, username, password):
+        self.client.post("/api/v1/auth/logout")
+        response = self.client.post("/api/v1/auth/login", json={
+            "username": username,
+            "password": password,
+        })
+        self.assertEqual(response.status_code, 200)
+
+    def test_non_admin_cannot_write_shared_scopes(self):
+        self.create_member()
+        self.login("member", "password123")
+        for scope in ("global", "system"):
+            response = self.client.post("/api/v1/knowledge/write", json={
+                "content": "shared",
+                "scope": scope,
+            })
+            self.assertEqual(response.status_code, 403)
+
+    def test_evaluation_and_inventory_routes(self):
+        item = self.client.post("/api/v1/knowledge/write", json={
+            "content": "Refunds are available within thirty days",
+        }).json()
+        evaluated = self.client.post("/api/v1/knowledge/admin/evaluate", json={
+            "k": 5,
+            "cases": [{
+                "query_id": "refund",
+                "text": "refund policy",
+                "expected_item_ids": [item["item_id"]],
+            }],
+        })
+        self.assertEqual(evaluated.status_code, 200)
+        self.assertEqual(evaluated.json()["recall_at_k"], 1.0)
+        self.assertEqual(
+            self.client.get("/api/v1/knowledge/admin/embedding-inventory").status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get("/api/v1/knowledge/admin/evaluations").status_code,
+            200,
+        )
+        self.create_member()
+        self.login("member", "password123")
+        self.assertEqual(
+            self.client.post("/api/v1/knowledge/admin/evaluate", json={
+                "cases": [],
+            }).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get("/api/v1/knowledge/admin/embedding-inventory").status_code,
+            403,
+        )
+
+    def test_vector_export_import_and_reindex_require_admin(self):
+        self.assertEqual(
+            self.client.get("/api/v1/knowledge/embeddings/export").status_code, 200)
+        self.assertEqual(
+            self.client.post("/api/v1/rag/reindex").status_code, 200)
+        self.create_member()
+        self.login("member", "password123")
+        self.assertEqual(
+            self.client.get("/api/v1/knowledge/embeddings/export").status_code, 403)
+        self.assertEqual(
+            self.client.post("/api/v1/knowledge/embeddings/import", json={
+                "vectors": [], "replace": False,
+            }).status_code, 403)
+        self.assertEqual(
+            self.client.post("/api/v1/rag/reindex").status_code, 403)
+        self.assertEqual(
+            self.client.post("/api/v1/knowledge/admin/reindex-embeddings").status_code, 403)
+
+    def test_org_write_requires_membership(self):
+        member_id = self.create_member()
+        organization = self.client.post("/api/v1/organizations", json={
+            "name": "Knowledge Org",
+            "slug": "knowledge-org",
+        })
+        self.assertEqual(organization.status_code, 200)
+        organization_id = organization.json()["organization_id"]
+        self.login("member", "password123")
+        denied = self.client.post("/api/v1/knowledge/write", json={
+            "content": "org note",
+            "scope": "org",
+            "organization_id": organization_id,
+        })
+        self.assertEqual(denied.status_code, 403)
+        self.login("admin", "password123")
+        added = self.client.post(
+            f"/api/v1/organizations/{organization_id}/members",
+            json={"user_id": member_id, "role": "member"},
+        )
+        self.assertEqual(added.status_code, 200)
+        self.login("member", "password123")
+        allowed = self.client.post("/api/v1/knowledge/write", json={
+            "content": "org note",
+            "scope": "org",
+            "organization_id": organization_id,
+        })
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.json()["organization_id"], organization_id)
 
     def test_memory_consolidation_routes(self):
         for index in range(3):

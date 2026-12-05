@@ -131,6 +131,9 @@ ollama pull qwen3.5:9b
 
 Smaller models can work, but tool calling is less reliable below roughly 8 GB
 of RAM. Model settings live under `server.llm_providers` in `config.yaml`.
+Provider `options` such as `num_ctx`, `top_p` and `seed` are forwarded to
+Ollama unchanged and are final; agents cannot override them. See
+[docs/user/models.md](docs/user/models.md) for the full example.
 `VIRA_OLLAMA_URL` and `VIRA_OLLAMA_MODEL` override the local provider.
 
 ## Web console

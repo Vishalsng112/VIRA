@@ -12,10 +12,34 @@ from pydantic import Field
 from vira_server.core.contracts import StrictModel
 
 
+class KnowledgeSettings(StrictModel):
+    embedding_provider: str = "hash"
+    embedding_model: str = "hash-128"
+    embedding_base_url: str = ""
+    embedding_timeout_seconds: float = Field(default=30.0, gt=0)
+    embedding_batch_size: int = Field(default=32, ge=1)
+    embedding_dimensions: int = Field(default=0, ge=0)
+    context_chars: int = Field(default=4000, ge=500)
+    chunk_tokens: int = Field(default=256, ge=32)
+    chunk_overlap_tokens: int = Field(default=32, ge=0)
+    max_upload_bytes: int = Field(default=20_000_000, ge=1024)
+    episode_ttl_days: int = Field(default=30, ge=0)
+    memory_dedup_threshold: float = Field(default=0.94, ge=0.0, le=1.0)
+    memory_summary_model: str = ""
+    memory_compaction_interval_hours: int = Field(default=24, ge=0)
+    memory_compaction_keep: int = Field(default=50, ge=1)
+    reranker_provider: str = ""
+    reranker_model: str = ""
+    reranker_base_url: str = ""
+    reranker_timeout_seconds: float = Field(default=20.0, gt=0)
+    reranker_top_n: int = Field(default=20, ge=1)
+
+
 class ServerSettings(StrictModel):
     environment: str = "production"
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
+    api_rate_limit_per_minute: int = Field(default=600, ge=0)
     data_dir: Path = Path("/data")
     workspace_root: Path = Path("/workspaces")
     storage_root: Path = Path("/storage")
@@ -28,17 +52,24 @@ class ServerSettings(StrictModel):
     allowed_origins: tuple[str, ...] = ()
     llm_providers: dict[str, dict[str, Any]] = Field(default_factory=dict)
     default_llm_provider: str = "echo"
+    knowledge: KnowledgeSettings = Field(default_factory=KnowledgeSettings)
     storage_backend: str = "local"
     storage_user_quota_bytes: int = Field(default=1_073_741_824, ge=1)
     workspace_quota_bytes: int = Field(default=536_870_912, ge=1)
     sandbox_backend: str = "bubblewrap"
     sandbox_bwrap_binary: str = "bwrap"
+    sandbox_runtime: str = "docker"
+    sandbox_image: str = "python:3.12-slim"
+    sandbox_host_workspace_root: str = ""
+    sandbox_user: str = "1000:1000"
+    sandbox_idle_timeout_minutes: int = Field(default=30, ge=0)
+    sandbox_cleanup_interval_seconds: int = Field(default=300, ge=1)
     sandbox_timeout_seconds: int = Field(default=60, ge=1, le=86400)
     sandbox_max_output_bytes: int = Field(default=200_000, ge=1024)
     sandbox_memory_mb: int = Field(default=2048, ge=16)
     sandbox_cpu_seconds: int = Field(default=60, ge=1)
     sandbox_max_processes: int = Field(default=128, ge=1)
-    sandbox_network_enabled: bool = False
+    sandbox_network_enabled: bool = True
     workspace_max_file_bytes: int = Field(default=1_000_000, ge=1)
     tool_timeout_seconds: float = Field(default=30.0, gt=0)
     mcp_connect_timeout: float = Field(default=10.0, gt=0)
@@ -50,6 +81,7 @@ class ServerSettings(StrictModel):
     web_user_agent: str = "VIRA-Server/1.0"
     server_version: str = "0.1.0"
     agent_run_timeout_seconds: float = Field(default=120.0, gt=0)
+    agent_schedule_tick_seconds: int = Field(default=30, ge=1)
     agent_subagent_timeout_seconds: float = Field(default=60.0, gt=0)
     agent_max_subagent_depth: int = Field(default=2, ge=1)
     agent_max_subagents_per_run: int = Field(default=4, ge=1)
@@ -61,6 +93,11 @@ class ServerSettings(StrictModel):
     alert_dead_letter_threshold: int = Field(default=1, ge=1)
     alert_failed_outbox_threshold: int = Field(default=1, ge=1)
     alert_backup_age_hours: int = Field(default=48, ge=1)
+    alert_knowledge_latency_ms: float = Field(default=2000.0, gt=0)
+    alert_knowledge_min_recall: float = Field(default=0.6, ge=0.0, le=1.0)
+    alert_knowledge_max_fpr: float = Field(default=0.9, ge=0.0, le=1.0)
+    alert_knowledge_stale_vectors: int = Field(default=1, ge=1)
+    alert_knowledge_orphan_vectors: int = Field(default=1, ge=1)
     scaling_broker: str = "database"
     notification_webhook_url: str = ""
     notification_webhook_token: str = ""
@@ -99,6 +136,7 @@ def _environment_overrides(environ: Mapping[str, str]) -> dict[str, Any]:
         "VIRA_ENV": "environment",
         "VIRA_API_HOST": "api_host",
         "VIRA_API_PORT": "api_port",
+        "VIRA_API_RATE_LIMIT_PER_MINUTE": "api_rate_limit_per_minute",
         "VIRA_DATA_DIR": "data_dir",
         "VIRA_WORKSPACE_ROOT": "workspace_root",
         "VIRA_STORAGE_ROOT": "storage_root",

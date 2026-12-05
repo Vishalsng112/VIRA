@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from vira_server.agent.contracts import AgentDefinitionCreate, AgentDefinitionUpdate, TaskRequest
 from vira_server.api.dependencies import current_user_dependency
+from vira_server.core.contracts import ForbiddenError
 from vira_server.identity.contracts import UserPrincipal
 from vira_server.identity.service import IdentityService
 from vira_server.knowledge.contracts import (
@@ -51,14 +52,14 @@ def build_web_compat_router(
                 "policy": definition.policy,
                 "strategy": definition.strategy,
             }
-            for definition in agents.list_definitions()
+            for definition in agents.list_definitions(user.user_id, is_admin=user.is_admin)
         ]
         return {"agents": items, "default": "chat"}
 
     @router.get("/agents/catalog")
     def agent_catalog(user: UserPrincipal = Depends(current_user)) -> dict:
         items = []
-        for definition in agents.list_definitions():
+        for definition in agents.list_definitions(user.user_id, is_admin=user.is_admin):
             items.append({
                 "name": definition.name,
                 "description": definition.description,
@@ -111,7 +112,7 @@ def build_web_compat_router(
                 tools=tuple(tools),
                 hidden=bool(body.get("hidden") or False),
                 strategy=str(body.get("strategy") or current.strategy),
-            ), user.user_id)
+            ), user.user_id, is_admin=user.is_admin)
         return {"applied": True, "name": name}
 
     @router.delete("/agents/profiles/{name:path}")
@@ -120,7 +121,7 @@ def build_web_compat_router(
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
         normalized = name.replace("custom/", "custom_").replace("/", "-").lower()
-        return {"deleted": agents.delete_agent(normalized, user.user_id)}
+        return {"deleted": agents.delete_agent(normalized, user.user_id, is_admin=user.is_admin)}
 
     @router.get("/agents/{agent_id}/versions")
     def agent_versions(
@@ -150,7 +151,7 @@ def build_web_compat_router(
         target = next((item for item in history if item.version == version), None)
         if target is None:
             return {"activated": False}
-        agents.update_agent(agent_id, AgentDefinitionUpdate(prompt=target.prompt), user.user_id)
+        agents.update_agent(agent_id, AgentDefinitionUpdate(prompt=target.prompt), user.user_id, is_admin=user.is_admin)
         return {"activated": True}
 
     @router.get("/agents/{agent_id}")
@@ -389,7 +390,7 @@ def build_web_compat_router(
             },
             "agents": [
                 definition.model_dump(mode="json")
-                for definition in agents.list_definitions()
+                for definition in agents.list_definitions(user.user_id, is_admin=user.is_admin)
             ],
         }
 
@@ -408,6 +409,8 @@ def build_web_compat_router(
         limit: int = Query(default=500, ge=1, le=2000),
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
+        if not user.is_admin:
+            raise ForbiddenError("administrator role required")
         health = knowledge.health()
         stats = health.get("knowledge", {})
         return {
@@ -429,21 +432,19 @@ def build_web_compat_router(
 
     @router.get("/knowledge/admin/retrieval-health")
     def retrieval_health(user: UserPrincipal = Depends(current_user)) -> dict:
+        if not user.is_admin:
+            raise ForbiddenError("administrator role required")
+        health = knowledge.retrieval_health(is_admin=True)
         return {
-            "ok": True,
-            "healthy": True,
-            "provider": "local",
-            "model": "hashing",
-            "dimensions": 128,
-            "latency_ms": 0,
+            **health,
+            "ok": health["healthy"],
             "fallback": False,
-            "embeddings": knowledge.health().get("embeddings", 0),
-            "detail": "retrieval is available",
+            "detail": health.get("error") or "retrieval is available",
         }
 
     @router.post("/knowledge/admin/reindex-embeddings")
     def reindex_embeddings(user: UserPrincipal = Depends(current_user)) -> dict:
-        return knowledge.reindex_documents()
+        return knowledge.reindex_all(is_admin=user.is_admin)
 
     @router.get("/knowledge/search")
     def knowledge_search_get(
@@ -457,6 +458,7 @@ def build_web_compat_router(
             scopes=(KnowledgeScope.PERSONAL, KnowledgeScope.ORGANIZATION),
             user_id=user.user_id,
             organization_id=organization_id or None,
+            is_admin=user.is_admin,
             limit=limit,
         ))
         return {"results": [item.model_dump(mode="json") for item in results]}
@@ -466,14 +468,23 @@ def build_web_compat_router(
         body: dict,
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
+        organization_id = body.get("organization_id") or None
+        if (
+            organization_id
+            and not user.is_admin
+            and organization_id not in identity.organization_ids(user)
+        ):
+            raise ForbiddenError("organization membership required")
         item = knowledge.write(
             KnowledgeCreateRequest(
                 content=str(body.get("content") or ""),
                 scope=body.get("scope") or "personal",
                 kind=body.get("kind") or "note",
+                organization_id=organization_id,
             ),
             user.user_id,
-            body.get("organization_id") or None,
+            organization_id,
+            is_admin=user.is_admin,
         )
         return {"item": _knowledge_item(item)}
 

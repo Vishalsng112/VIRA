@@ -42,7 +42,7 @@ class PackParityTests(unittest.TestCase):
             data_dir=self.root / "data",
             workspace_root=self.root / "workspaces",
             storage_root=self.root / "storage",
-            sandbox_backend="host",
+            sandbox_backend="bubblewrap",
         )
         apply_migrations(self.settings)
         self.database = database_from_settings(self.settings)
@@ -143,9 +143,8 @@ class PackParityTests(unittest.TestCase):
         }
         for capability in (
             "web.read", "workspace.read", "database.read",
-            "knowledge.read", "vira.read", "execution.read",
-            "execution.manage", "execution.write", "workspace.write",
-            "external.tool",
+            "knowledge.read", "vira.read", "execution.run",
+            "execution.manage", "workspace.write", "external.tool",
         ):
             self.assertIn(capability, capabilities)
         effects = {
@@ -156,7 +155,7 @@ class PackParityTests(unittest.TestCase):
         self.assertIn(("workspace.write", "allow"), effects)
         self.assertIn(("execution.run", "allow"), effects)
 
-    def test_workspace_write_effect_can_be_undone(self):
+    def test_dev_write_effect_can_be_undone(self):
         workspace = self.workspaces.create(WorkspaceCreateRequest(
             user_id=1,
             name="Effects",
@@ -169,13 +168,13 @@ class PackParityTests(unittest.TestCase):
         )
         first = asyncio.run(self.executor.execute(ToolCall(
             call_id="write-1",
-            name="workspace.write",
+            name="dev.write",
             arguments={"path": "note.txt", "content": "before"},
         ), context))
         self.assertTrue(first.envelope.ok)
         second = asyncio.run(self.executor.execute(ToolCall(
             call_id="write-2",
-            name="workspace.write",
+            name="dev.write",
             arguments={"path": "note.txt", "content": "after"},
         ), context))
         self.assertTrue(second.envelope.ok)
@@ -192,7 +191,7 @@ class PackParityTests(unittest.TestCase):
         self.assertEqual(restored.content, "before")
         self.assertEqual(self.effects.get(latest.effect_id).status, "undone")
 
-    def test_shell_effect_is_irreversible(self):
+    def test_dev_exec_effect_is_irreversible(self):
         workspace = self.workspaces.create(WorkspaceCreateRequest(
             user_id=1,
             name="ShellEffects",
@@ -205,7 +204,7 @@ class PackParityTests(unittest.TestCase):
         )
         result = asyncio.run(self.executor.execute(ToolCall(
             call_id="shell-1",
-            name="shell.run",
+            name="dev.exec",
             arguments={"command": "echo effect"},
         ), context))
         self.assertTrue(result.envelope.ok)
@@ -225,59 +224,106 @@ class PackParityTests(unittest.TestCase):
         self.assertTrue(researched.ok)
         self.assertIn("Hello web page", researched.data["pages"][0]["text"])
 
-    def test_workspace_tools(self):
+    def test_dev_tool_descriptions_are_explicit_for_models(self):
+        exec_tool = self.registry.require("dev.exec")
+        read_tool = self.registry.require("dev.read")
+        write_tool = self.registry.require("dev.write")
+        self.assertIn("persistent", exec_tool.metadata.description)
+        self.assertIn("/workspace", exec_tool.metadata.description)
+        self.assertIn("/workspace", read_tool.metadata.description)
+        self.assertIn("/workspace", write_tool.metadata.description)
+        names = set(self.registry.names())
+        self.assertFalse({
+            name for name in names
+            if name.startswith(("workspace.", "sandbox.", "shell."))
+        })
+
+    def test_dev_environment_tools_share_workspace(self):
         workspace = self.workspaces.create(
-            WorkspaceCreateRequest(user_id=1, name="Pack")
+            WorkspaceCreateRequest(user_id=1, name="Dev")
         )
-        written = self._call("workspace.write", {
-            "path": "src/main.py",
-            "content": "print('pack')",
+        written = self._call("dev.write", {
+            "path": "app.py",
+            "content": "print('dev-root')",
         }, workspace.workspace_id)
         self.assertTrue(written.ok, written.error)
-        read = self._call("workspace.read", {
-            "path": "src/main.py",
+        executed = self._call("dev.exec", {
+            "command": "pwd; python3 app.py",
         }, workspace.workspace_id)
-        self.assertIn("pack", read.data["file"]["content"])
-        listed = self._call("workspace.list", {}, workspace.workspace_id)
+        self.assertTrue(executed.ok, executed.error)
+        self.assertIn("/workspace", executed.data["job"]["output"])
+        self.assertIn("dev-root", executed.data["job"]["output"])
+        read = self._call("dev.read", {"path": "app.py"}, workspace.workspace_id)
+        self.assertIn("dev-root", read.data["file"]["content"])
+        listed = self._call("dev.list", {}, workspace.workspace_id)
         self.assertTrue(any(
-            item["path"] == "src/main.py" for item in listed.data["entries"]
+            item["path"] == "app.py" for item in listed.data["entries"]
         ))
-        searched = self._call("workspace.search", {
-            "query": "pack",
+        first = self._call("dev.exec", {"command": "pwd"}, workspace.workspace_id)
+        sandbox_id = first.data["job"]["sandbox_id"]
+        reset = self._call("dev.reset", {}, workspace.workspace_id)
+        self.assertNotEqual(reset.data["sandbox"]["sandbox_id"], sandbox_id)
+        after = self._call("dev.exec", {"command": "cat app.py"}, workspace.workspace_id)
+        self.assertIn("dev-root", after.data["job"]["output"])
+
+    def test_dev_accepts_workspace_absolute_paths(self):
+        workspace = self.workspaces.create(
+            WorkspaceCreateRequest(user_id=1, name="AbsolutePaths")
+        )
+        written = self._call("dev.write", {
+            "path": "/workspace/absolute.py",
+            "content": "print('absolute')",
         }, workspace.workspace_id)
-        self.assertTrue(searched.data["results"])
-        globbed = self._call("workspace.glob", {
-            "pattern": "src/*.py",
-        }, workspace.workspace_id)
+        self.assertTrue(written.ok, written.error)
+        read = self._call(
+            "dev.read", {"path": "/workspace/absolute.py"}, workspace.workspace_id)
+        self.assertIn("absolute", read.data["file"]["content"])
+        listed = self._call("dev.list", {}, workspace.workspace_id)
         self.assertTrue(any(
-            item["path"] == "src/main.py" for item in globbed.data["entries"]
+            item["path"] == "absolute.py" for item in listed.data["entries"]
         ))
 
-    def test_shell_and_sandbox_tools(self):
+    def test_dev_snapshot_and_restore(self):
         workspace = self.workspaces.create(
-            WorkspaceCreateRequest(user_id=1, name="Shell")
+            WorkspaceCreateRequest(user_id=1, name="Snapshot")
         )
-        run = self._call("shell.run", {
-            "command": "echo pack-shell",
+        self._call("dev.write", {
+            "path": "state.txt",
+            "content": "original",
+        }, workspace.workspace_id)
+        snapshot = self._call("dev.snapshot", {
+            "label": "before-change",
+        }, workspace.workspace_id)
+        self.assertTrue(snapshot.ok, snapshot.error)
+        self._call("dev.write", {
+            "path": "state.txt",
+            "content": "changed",
+        }, workspace.workspace_id)
+        restored = self._call("dev.restore", {
+            "snapshot_id": snapshot.data["snapshot"]["snapshot_id"],
+        }, workspace.workspace_id)
+        self.assertTrue(restored.data["restored"])
+        read = self._call("dev.read", {"path": "state.txt"}, workspace.workspace_id)
+        self.assertEqual(read.data["file"]["content"], "original")
+
+    def test_dev_file_and_command_share_one_root(self):
+        workspace = self.workspaces.create(
+            WorkspaceCreateRequest(user_id=1, name="Unified")
+        )
+        written = self._call("dev.write", {
+            "path": "shared.txt",
+            "content": "shared-root",
+        }, workspace.workspace_id)
+        self.assertTrue(written.ok, written.error)
+        run = self._call("dev.exec", {
+            "command": "cat shared.txt",
         }, workspace.workspace_id)
         self.assertTrue(run.ok, run.error)
-        self.assertEqual(run.data["job"]["status"], "succeeded")
-        self.assertIn("pack-shell", run.data["job"]["output"])
-        created = self._call("sandbox.create", {}, workspace.workspace_id)
-        sandbox_id = created.data["sandbox"]["sandbox_id"]
-        written = self._call("sandbox.write", {
-            "sandbox_id": sandbox_id,
-            "path": "note.txt",
-            "content": "hello",
-        })
-        self.assertTrue(written.ok, written.error)
-        read = self._call("sandbox.read", {
-            "sandbox_id": sandbox_id,
-            "path": "note.txt",
-        })
-        self.assertEqual(read.data["file"]["content"], "hello")
-        stopped = self._call("sandbox.stop", {"sandbox_id": sandbox_id})
-        self.assertTrue(stopped.data["stopped"])
+        self.assertIn("shared-root", run.data["job"]["output"])
+        read = self._call("dev.read", {
+            "path": "shared.txt",
+        }, workspace.workspace_id)
+        self.assertIn("shared-root", read.data["file"]["content"])
 
     def test_database_tools(self):
         tables = self._call("database.tables", {})
@@ -320,14 +366,14 @@ class PackParityTests(unittest.TestCase):
             KnowledgeCreateRequest(content="The release codename is Aurora"),
             user_id=1,
         )
-        self._call("workspace.write", {
+        self._call("dev.write", {
             "path": "notes.txt",
             "content": "aurora release notes",
         }, workspace.workspace_id)
         scenarios = [
             ("vira.context", {}, None),
             ("knowledge.search", {"text": "release codename"}, None),
-            ("workspace.search", {"query": "aurora"}, workspace.workspace_id),
+            ("dev.exec", {"command": "grep -r aurora ."}, workspace.workspace_id),
             ("database.tables", {}, None),
             ("web.search", {"query": "vira"}, None),
             ("vira.verify", {}, None),

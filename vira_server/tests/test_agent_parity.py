@@ -27,6 +27,7 @@ from vira_server.agent.service import AgentService
 from vira_server.agent.store import AgentStore
 from vira_server.api.app import create_app
 from vira_server.api.persistence import apply_migrations, build_ownership_registry, database_from_settings
+from vira_server.core.contracts import ForbiddenError
 from vira_server.identity.contracts import UserPrincipal
 from vira_server.integrations.contracts import LLMResponse
 from vira_server.knowledge.contracts import KnowledgeCreateRequest
@@ -494,6 +495,57 @@ class AgentParityTests(unittest.TestCase):
         ))
         self.assertEqual(run.status, RunStatus.FAILED)
         self.assertIn("timed out", run.error)
+
+    def test_agent_ownership_isolation(self):
+        service = self._service()
+        service.create_agent(AgentDefinitionCreate(
+            name="private-helper",
+            description="owned by user 1",
+            prompt="Private helper.",
+        ), user_id=1)
+        visible = [item.name for item in service.list_definitions(2)]
+        self.assertNotIn("private-helper", visible)
+        with self.assertRaises(ForbiddenError):
+            service.update_agent(
+                "private-helper",
+                AgentDefinitionUpdate(prompt="hijacked"),
+                user_id=2,
+            )
+        with self.assertRaises(ForbiddenError):
+            asyncio.run(service.run(
+                "private-helper",
+                TaskRequest(message="hello", user_id=2),
+            ))
+
+    def test_legacy_tool_names_migrate_to_dev_tools(self):
+        self.store.upsert_definition(AgentDefinition(
+            name="legacy-tools",
+            description="legacy",
+            prompt="Legacy agent.",
+            tools=("workspace.read", "workspace.write", "shell.run"),
+        ))
+        migrated = self._service()
+        definition = migrated.definition("legacy-tools")
+        self.assertEqual(
+            definition.tools,
+            ("dev.read", "dev.write", "dev.exec"),
+        )
+
+    def test_schedule_ignores_client_user_id(self):
+        service = self._service()
+        now = datetime.now(timezone.utc)
+        cron = f"{now.minute} {now.hour} * * *"
+        schedule = service.create_schedule(
+            1,
+            "assistant",
+            cron,
+            {"message": "scheduled", "user_id": 2},
+        )
+        self.assertEqual(schedule.user_id, 1)
+        self.assertNotIn("user_id", schedule.input)
+        runs = asyncio.run(service.run_due_schedules(now))
+        self.assertTrue(runs)
+        self.assertEqual(runs[-1].user_id, 1)
 
     def test_schedule_mailbox_and_workflow(self):
         service = self._service()

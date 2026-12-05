@@ -41,6 +41,12 @@ class KnowledgeItem(StrictModel):
     title: str = ""
     confidence: float = 0.5
     importance: float = 0.0
+    user_id: int | None = None
+    organization_id: str | None = None
+    use_count: int = 0
+    created_at: str = ""
+    updated_at: str = ""
+    last_used_at: str = ""
     source: dict[str, Any] = {}
     metadata: dict[str, Any] = {}
 
@@ -50,6 +56,7 @@ class KnowledgeQuery(StrictModel):
     scopes: tuple[KnowledgeScope, ...]
     user_id: int | None = None
     organization_id: str | None = None
+    is_admin: bool = False
     limit: int = 8
     kinds: tuple[KnowledgeKind, ...] = ()
 
@@ -96,6 +103,14 @@ class MemoryItem(StrictModel):
     user_id: int
     memory_type: MemoryType
     content: str
+    agent_id: str = ""
+    conversation_id: str = ""
+    run_id: str = ""
+    importance: float = 0.0
+    use_count: int = 0
+    created_at: str = ""
+    last_accessed_at: str = ""
+    expires_at: str = ""
     metadata: dict[str, Any] = {}
 
 
@@ -105,6 +120,9 @@ class DocumentRef(StrictModel):
     source: str
     user_id: int
     organization_id: str | None = None
+    version: int = 1
+    content_hash: str = ""
+    chunk_count: int = 0
 
 
 class KnowledgeWriteRequest(StrictModel):
@@ -129,12 +147,18 @@ class KnowledgeCreateRequest(StrictModel):
     content: str
     scope: KnowledgeScope = KnowledgeScope.PERSONAL
     kind: KnowledgeKind = KnowledgeKind.NOTE
+    organization_id: str | None = None
     metadata: dict[str, Any] = {}
 
 
 class MemoryCreateRequest(StrictModel):
     content: str
     memory_type: MemoryType = MemoryType.FACT
+    importance: float = 0.0
+    agent_id: str = ""
+    conversation_id: str = ""
+    run_id: str = ""
+    expires_at: str = ""
     metadata: dict[str, Any] = {}
 
 
@@ -166,6 +190,20 @@ class KnowledgeFeedbackRequest(StrictModel):
 
 class KnowledgePromoteRequest(StrictModel):
     target_scope: KnowledgeScope
+
+
+class KnowledgeEvaluationCase(StrictModel):
+    query_id: str = ""
+    text: str
+    expected_item_ids: list[str] = []
+    scopes: tuple[KnowledgeScope, ...] = (KnowledgeScope.PERSONAL,)
+    kinds: tuple[KnowledgeKind, ...] = ()
+
+
+class KnowledgeEvaluationRequest(StrictModel):
+    cases: list[KnowledgeEvaluationCase]
+    k: int = 8
+    organization_id: str | None = None
 
 
 class EmbeddingImportRequest(StrictModel):

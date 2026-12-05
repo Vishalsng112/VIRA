@@ -36,7 +36,7 @@ def load_profile(path: Path) -> AgentDefinition:
         prompt=prompt,
         mode=AgentMode(str(metadata.get("mode") or "subagent")),
         policy=str(metadata.get("policy") or "chat"),
-        max_steps=int(metadata.get("max_steps") or 5),
+        max_steps=int(metadata.get("max_steps") or 8),
         max_tokens=metadata.get("max_tokens"),
         model=metadata.get("model"),
         tools=tuple(str(item) for item in tools),

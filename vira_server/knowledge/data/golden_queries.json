@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "name": "vira-core-knowledge",
+  "items": [
+    {
+      "key": "refund-policy",
+      "title": "Refund policy",
+      "kind": "fact",
+      "content": "Refunds are available within thirty days of purchase. Contact support with your order number."
+    },
+    {
+      "key": "shipping-times",
+      "title": "Shipping times",
+      "kind": "fact",
+      "content": "Standard shipping takes three to five business days. Express shipping arrives in one business day."
+    },
+    {
+      "key": "warranty",
+      "title": "Hardware warranty",
+      "kind": "fact",
+      "content": "The hardware warranty covers manufacturing defects for twelve months."
+    },
+    {
+      "key": "support-hours",
+      "title": "Support hours",
+      "kind": "fact",
+      "content": "Human support is available Monday to Friday, 9:00 to 18:00 IST."
+    },
+    {
+      "key": "privacy-policy",
+      "title": "Privacy policy",
+      "kind": "fact",
+      "content": "Personal data is stored locally and is never sent to third-party analytics."
+    },
+    {
+      "key": "dark-mode",
+      "title": "Interface preference",
+      "kind": "preference",
+      "content": "The user prefers dark mode in all applications."
+    },
+    {
+      "key": "report-format",
+      "title": "Quarterly report format",
+      "kind": "procedure",
+      "content": "Quarterly reports must be delivered as PDF with a one-page executive summary."
+    },
+    {
+      "key": "database-region",
+      "title": "Production database region",
+      "kind": "fact",
+      "content": "The production database is hosted in the Mumbai region."
+    },
+    {
+      "key": "backup-schedule",
+      "title": "Backup schedule",
+      "kind": "procedure",
+      "content": "Nightly backups run at 02:00 and are retained for seven days."
+    },
+    {
+      "key": "deploy-process",
+      "title": "Deployment process",
+      "kind": "procedure",
+      "content": "Deployments require a pull request, one approval and a passing test suite."
+    },
+    {
+      "key": "on-call",
+      "title": "On-call response",
+      "kind": "procedure",
+      "content": "The on-call engineer must acknowledge incidents within fifteen minutes."
+    },
+    {
+      "key": "coffee-preference",
+      "title": "Coffee preference",
+      "kind": "preference",
+      "content": "The user prefers filter coffee without sugar."
+    },
+    {
+      "key": "language",
+      "title": "Language preference",
+      "kind": "preference",
+      "content": "The user writes in English and Odia."
+    },
+    {
+      "key": "expense-limit",
+      "title": "Expense approval limit",
+      "kind": "fact",
+      "content": "Expense claims above five thousand rupees need manager approval."
+    },
+    {
+      "key": "data-retention",
+      "title": "Account data retention",
+      "kind": "fact",
+      "content": "Deleted account data is purged after thirty days."
+    }
+  ],
+  "queries": [
+    {"id": "refund-paraphrase", "text": "money back guarantee", "expected": ["refund-policy"]},
+    {"id": "refund-window", "text": "how long do refunds take", "expected": ["refund-policy"]},
+    {"id": "refund-singular", "text": "refund", "expected": ["refund-policy"]},
+    {"id": "return-item", "text": "return an item", "expected": ["refund-policy"]},
+    {"id": "delivery-time", "text": "delivery time", "expected": ["shipping-times"]},
+    {"id": "express-delivery", "text": "express delivery", "expected": ["shipping-times"]},
+    {"id": "shipping-singular", "text": "shipping", "expected": ["shipping-times"]},
+    {"id": "warranty-period", "text": "warranty period", "expected": ["warranty"]},
+    {"id": "support-hours", "text": "support opening hours", "expected": ["support-hours"]},
+    {"id": "analytics-privacy", "text": "is my data sent to analytics", "expected": ["privacy-policy"]},
+    {"id": "theme-preference", "text": "theme preference", "expected": ["dark-mode"]},
+    {"id": "report-format", "text": "quarterly report format", "expected": ["report-format"]},
+    {"id": "database-location", "text": "where is the production database", "expected": ["database-region"]},
+    {"id": "backup-retention", "text": "backup retention", "expected": ["backup-schedule"]},
+    {"id": "backup-plural", "text": "backups", "expected": ["backup-schedule"]},
+    {"id": "deploy-approval", "text": "deployment approval", "expected": ["deploy-process"]},
+    {"id": "incident-response", "text": "incident response time", "expected": ["on-call"]},
+    {"id": "coffee-sugar", "text": "coffee with sugar", "expected": ["coffee-preference"]},
+    {"id": "languages", "text": "languages I use", "expected": ["language"]},
+    {"id": "expense-approval", "text": "expense approval threshold", "expected": ["expense-limit"]},
+    {"id": "data-deletion", "text": "account deletion retention", "expected": ["data-retention"]}
+  ]
+}

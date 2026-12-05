@@ -66,7 +66,7 @@ def build_search_router(
                 subtitle=definition.description,
                 url="/app/agents",
             )
-            for definition in agents.list_definitions()
+            for definition in agents.list_definitions(user.user_id, is_admin=user.is_admin)
             if _match(definition.name, query) or _match(definition.description, query)
         ][:limit]
         groups.append(SearchGroup(type="agents", label="Agents", items=agent_results))
@@ -88,6 +88,7 @@ def build_search_router(
             scopes=(KnowledgeScope.PERSONAL, KnowledgeScope.ORGANIZATION),
             user_id=user.user_id,
             organization_id=organization_id or None,
+            is_admin=user.is_admin,
             limit=limit,
         ))
         groups.append(SearchGroup(type="knowledge", label="Knowledge", items=[

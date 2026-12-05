@@ -22,12 +22,13 @@ class AgentDefinition(StrictModel):
     prompt: str
     mode: AgentMode = AgentMode.SUBAGENT
     policy: str = "chat"
-    max_steps: int = 5
+    max_steps: int = 8
     max_tokens: int | None = None
     model: str | None = None
     tools: tuple[str, ...] = ()
     hidden: bool = False
     strategy: str = "react"
+    user_id: int | None = None
 
 
 class AgentDefinitionCreate(StrictModel):
@@ -36,7 +37,7 @@ class AgentDefinitionCreate(StrictModel):
     prompt: str
     mode: AgentMode = AgentMode.SUBAGENT
     policy: str = "chat"
-    max_steps: int = 5
+    max_steps: int = 8
     max_tokens: int | None = None
     model: str | None = None
     tools: tuple[str, ...] = ()
@@ -221,6 +222,7 @@ class RunEvent(StrictModel):
 
 class Schedule(StrictModel):
     schedule_id: str
+    user_id: int = 0
     agent_id: str
     cron: str
     enabled: bool = True

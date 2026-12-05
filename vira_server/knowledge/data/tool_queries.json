@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "vira-dev-tool-selection",
+  "cases": [
+    {"id": "list-files", "text": "List the files in my workspace.", "expected": ["dev.list", "dev.exec"]},
+    {"id": "read-file", "text": "Show me the contents of README.md.", "expected": ["dev.read", "dev.exec"]},
+    {"id": "write-file", "text": "Create app.py with a hello-world script.", "expected": ["dev.write"]},
+    {"id": "run-tests", "text": "Run the test suite and show me the failures.", "expected": ["dev.exec"]},
+    {"id": "install-package", "text": "Install the requests package in the environment.", "expected": ["dev.exec"]},
+    {"id": "remove-build", "text": "Delete the build directory.", "expected": ["dev.exec"]},
+    {"id": "reset-environment", "text": "Recreate the development environment.", "expected": ["dev.reset"]},
+    {"id": "snapshot-workspace", "text": "Save a snapshot before I make changes.", "expected": ["dev.snapshot"]},
+    {"id": "restore-snapshot", "text": "Restore the workspace to the previous snapshot.", "expected": ["dev.restore"]}
+  ]
+}

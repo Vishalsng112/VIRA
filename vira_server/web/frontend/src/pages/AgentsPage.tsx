@@ -232,7 +232,7 @@ export function AgentsPage({ user }: { user: Principal }) {
             <label class="field"><span>Max steps</span><input type="number" min={1} max={50} value={profile.max_steps} onInput={(e) => setProfile({ ...profile, max_steps: Number((e.target as HTMLInputElement).value) })} /></label>
           </div>
           <p class="field-help">Auto uses tool need, complexity, risk, domains, attachments, previous failures and remaining budget. Explicit strategies always win.</p>
-          <label class="field"><span>Expose tools</span><input value={profile.expose} onInput={(e) => setProfile({ ...profile, expose: (e.target as HTMLInputElement).value })} placeholder="workspace.read_file, vira.knowledge_search (blank = all visible)" /></label>
+          <label class="field"><span>Expose tools</span><input value={profile.expose} onInput={(e) => setProfile({ ...profile, expose: (e.target as HTMLInputElement).value })} placeholder="dev.read, dev.exec, knowledge.search (blank = all visible)" /></label>
           <label class="field"><span>System prompt</span><textarea class="prompt-editor" rows={9} value={profile.prompt} onInput={(e) => setProfile({ ...profile, prompt: (e.target as HTMLTextAreaElement).value })} required /></label>
           <div class="row-actions"><button class="btn primary" type="submit"><Icon name="agents" />Save profile</button>
             {editing && <button class="btn ghost" type="button" onClick={() => removeProfile(profile.name)}><Icon name="trash" />Delete</button>}</div>

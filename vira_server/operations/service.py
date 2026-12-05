@@ -180,6 +180,7 @@ class AlertService:
         backups: BackupService | None = None,
         notifications=None,
         identity=None,
+        metrics=None,
     ) -> None:
         self.jobs = jobs
         self.outbox = outbox
@@ -188,6 +189,7 @@ class AlertService:
         self.backups = backups
         self.notifications = notifications
         self.identity = identity
+        self.metrics = metrics
 
     def collect(self) -> list[Alert]:
         created: list[Alert] = []
@@ -210,6 +212,38 @@ class AlertService:
             if age is None or age > self.settings.alert_backup_age_hours:
                 detail = "no backups" if age is None else f"last backup {age:.1f}h ago"
                 created.extend(self._raise("warning", "backups", detail))
+        if self.metrics is not None:
+            gauges = self.metrics.snapshot()["gauges"]
+            latency = gauges.get("knowledge.search.last_latency_ms", 0.0)
+            if latency > self.settings.alert_knowledge_latency_ms:
+                created.extend(self._raise(
+                    "warning", "knowledge.latency",
+                    f"knowledge search latency is {latency:.1f}ms",
+                ))
+            recall = gauges.get("knowledge.eval.recall_at_k")
+            if recall is not None and recall < self.settings.alert_knowledge_min_recall:
+                created.extend(self._raise(
+                    "warning", "knowledge.recall",
+                    f"knowledge recall@k is {recall:.2f}",
+                ))
+            fpr = gauges.get("knowledge.eval.false_positive_rate")
+            if fpr is not None and fpr > self.settings.alert_knowledge_max_fpr:
+                created.extend(self._raise(
+                    "warning", "knowledge.precision",
+                    f"knowledge false-positive rate is {fpr:.2f}",
+                ))
+            stale = int(gauges.get("knowledge.embeddings.stale", 0))
+            if stale >= self.settings.alert_knowledge_stale_vectors:
+                created.extend(self._raise(
+                    "warning", "knowledge.embeddings",
+                    f"{stale} stale knowledge vectors",
+                ))
+            orphans = int(gauges.get("knowledge.embeddings.orphans", 0))
+            if orphans >= self.settings.alert_knowledge_orphan_vectors:
+                created.extend(self._raise(
+                    "warning", "knowledge.embeddings",
+                    f"{orphans} orphan knowledge vectors",
+                ))
         return created
 
     def list(self, limit: int = 100) -> list[Alert]:

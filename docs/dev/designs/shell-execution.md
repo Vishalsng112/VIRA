@@ -1,3 +1,5 @@
+Status: historical — superseded by the unified `dev.*` tools.
+
 # Unified shell execution — design
 
 Status: Phase 6 implemented — legacy `runtime` and `project` servers removed

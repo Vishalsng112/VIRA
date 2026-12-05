@@ -12,6 +12,7 @@ TABLES = (
     "sandbox_jobs",
     "storage_objects",
     "workspace_grants",
+    "workspace_snapshots",
 )
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(
@@ -62,6 +63,36 @@ MIGRATIONS: tuple[Migration, ...] = (
                 created_at TEXT NOT NULL
             )
             """,
+        ),
+    ),
+    Migration(
+        module=MODULE,
+        version=3,
+        name="container_environments",
+        statements=(
+            "ALTER TABLE sandboxes ADD COLUMN container_id TEXT NOT NULL DEFAULT ''",
+        ),
+    ),
+    Migration(
+        module=MODULE,
+        version=4,
+        name="environment_lifecycle",
+        statements=(
+            "ALTER TABLE sandboxes ADD COLUMN image TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE sandboxes ADD COLUMN network_policy TEXT NOT NULL DEFAULT 'off'",
+            "ALTER TABLE sandboxes ADD COLUMN last_used_at TEXT",
+            """
+            CREATE TABLE IF NOT EXISTS workspace_snapshots (
+                snapshot_id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                label TEXT NOT NULL DEFAULT '',
+                path TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS workspace_snapshots_workspace "
+            "ON workspace_snapshots (workspace_id, created_at)",
         ),
     ),
     Migration(

@@ -61,7 +61,7 @@ Do not reopen the "Deferred research and explicit non-goals" list in
 ## Invariants
 
 - **Qualified tool names only:** `namespace.verb`, for example
-  `shell.run`, `knowledge.search`, `database.query`.
+  `dev.exec`, `knowledge.search`, `database.query`.
 - **One tooling layer:** the tool framework and packs live under
   `vira_server/tools/`.
 - **Pydantic-first tools:** every tool declares `input_model` and

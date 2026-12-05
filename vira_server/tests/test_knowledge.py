@@ -17,6 +17,7 @@ from vira_server.knowledge.contracts import (
     KnowledgeKind,
     KnowledgeQuery,
     KnowledgeScope,
+    KnowledgeWriteRequest,
     MemoryCreateRequest,
     MemoryType,
 )
@@ -68,6 +69,87 @@ class KnowledgeServiceTests(unittest.TestCase):
             user_id=2,
         ))
         self.assertEqual(results, [])
+
+    def test_organization_knowledge_is_visible_to_peers(self):
+        item = self.store.write(KnowledgeWriteRequest(
+            content="Organization refund policy is thirty days",
+            scope=KnowledgeScope.ORGANIZATION,
+            kind=KnowledgeKind.FACT,
+            user_id=1,
+            organization_id="org-1",
+        ))
+        same_org = self.service.search(KnowledgeQuery(
+            text="refund policy",
+            scopes=(KnowledgeScope.ORGANIZATION,),
+            user_id=2,
+            organization_id="org-1",
+        ))
+        other_org = self.service.search(KnowledgeQuery(
+            text="refund policy",
+            scopes=(KnowledgeScope.ORGANIZATION,),
+            user_id=2,
+            organization_id="org-2",
+        ))
+        self.assertEqual([result.item.item_id for result in same_org], [item.item_id])
+        self.assertEqual(other_org, [])
+
+    def test_global_knowledge_is_visible_to_other_users(self):
+        item = self.store.write(KnowledgeWriteRequest(
+            content="Global release policy",
+            scope=KnowledgeScope.GLOBAL,
+            kind=KnowledgeKind.FACT,
+            user_id=1,
+        ))
+        results = self.store.search(KnowledgeQuery(
+            text="release policy",
+            scopes=(KnowledgeScope.GLOBAL,),
+            user_id=2,
+        ))
+        self.assertEqual([result.item.item_id for result in results], [item.item_id])
+
+    def test_system_knowledge_requires_admin(self):
+        self.store.write(KnowledgeWriteRequest(
+            content="System deployment region is local",
+            scope=KnowledgeScope.SYSTEM,
+            kind=KnowledgeKind.FACT,
+            user_id=1,
+        ))
+        user_results = self.store.search(KnowledgeQuery(
+            text="deployment region",
+            scopes=(KnowledgeScope.SYSTEM,),
+            user_id=2,
+        ))
+        admin_results = self.store.search(KnowledgeQuery(
+            text="deployment region",
+            scopes=(KnowledgeScope.SYSTEM,),
+            user_id=2,
+            is_admin=True,
+        ))
+        self.assertEqual(user_results, [])
+        self.assertEqual(len(admin_results), 1)
+
+    def test_deprecated_and_muted_items_are_excluded(self):
+        deprecated = self.store.write(KnowledgeWriteRequest(
+            content="Old refund policy is thirty days",
+            scope=KnowledgeScope.PERSONAL,
+            kind=KnowledgeKind.FACT,
+            user_id=1,
+        ))
+        muted = self.store.write(KnowledgeWriteRequest(
+            content="Muted refund policy is fourteen days",
+            scope=KnowledgeScope.PERSONAL,
+            kind=KnowledgeKind.FACT,
+            user_id=1,
+        ))
+        self.store.deprecate(deprecated.item_id, 1)
+        self.store.record_feedback(muted.item_id, 1, useful=False, muted=True)
+        results = self.store.search(KnowledgeQuery(
+            text="refund policy",
+            scopes=(KnowledgeScope.PERSONAL,),
+            user_id=1,
+        ))
+        self.assertNotIn(deprecated.item_id, [result.item.item_id for result in results])
+        self.assertNotIn(muted.item_id, [result.item.item_id for result in results])
 
     def test_deprecate_item(self):
         item = self.service.write(

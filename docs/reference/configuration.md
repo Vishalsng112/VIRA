@@ -14,7 +14,7 @@ file's inline comments.
 | `plugins` | Plugin search paths, write-tool permission and plugin data directory |
 | `auth` | Session secret, cookie name, session lifetime, HTTPS-only and database URL |
 | `devices` | Device credential lifetime, local device backend and event policy |
-| `sandbox` | Backend, workspace root, network, timeouts, CPU/memory limits |
+| `sandbox` | Backend (`bubblewrap`/`container`), runtime, image, host workspace root, network, timeouts, CPU/memory limits |
 | `tools` | Tool workspace root |
 | `security` | Default tool permissions |
 | `rate_limits` | Enablement and per-route limits |
@@ -23,9 +23,9 @@ file's inline comments.
 | `agent_scheduler` | Proactive schedule tick, concurrency, locks, timeout and quiet-hours defaults |
 | `notifications` | In-app notification delivery and optional webhook provider |
 | `metrics` | Enablement and retention |
-| `knowledge` | Backend/cache selection, server-scoped ID and promotion thresholds |
+| `knowledge` | Embedding provider/model, endpoint, timeout and batch size |
 | `sensors` | Per-sensor enablement and polling settings |
-| `llm` | Default model and provider/model catalogue |
+| `server.llm_providers` | Provider endpoints, models, context window and Ollama request options |
 | `agents` | Enabled agents and their settings |
 | `mcp_server` | MCP server command and permissions |
 | `database_mcp` | Built-in read-only database MCP server |
@@ -42,6 +42,7 @@ Docker deployments use `.env` for the values that most often change:
 | `VIRA_OLLAMA_MODEL` | Model the bundled Ollama pulls | `qwen3.5:9b` |
 | `VIRA_CONFIG` | Path to an alternate `config.yaml` | `config.yaml` |
 | `VIRA_TRUSTED_PROXIES` | Proxy IPs trusted for forwarded headers | `127.0.0.1` |
+| `VIRA_API_RATE_LIMIT_PER_MINUTE` | Generic per-client API request limit | `600` |
 | `VIRA_LOG_LEVEL` | Console log threshold (`TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`) | `INFO` |
 | `VIRA_LOG_JSON` | Emit structured JSON logs instead of the console format | off |
 | `VIRA_ACCESS_LOG` | Log each HTTP request (noisy with dashboard polling) | off |
@@ -71,6 +72,128 @@ It validates config coherence before the server reaches the browser:
 
 Warnings do not block startup, but each one prints a concrete fix. Unknown keys
 are worth removing: a misspelled section is silently ignored at runtime.
+
+## Ollama provider options
+
+`server.llm_providers.<name>.options` is passed directly to Ollama's request
+`options` object, so any parameter the installed Ollama version supports can be
+set there. Provider values are final: agents cannot override them.
+
+```yaml
+server:
+  default_llm_provider: local
+  llm_providers:
+    local:
+      type: ollama
+      base_url: http://127.0.0.1:11434
+      models:
+        - qwen3.5:9b
+      context_window: 32768   # console metadata and num_ctx fallback
+      options:
+        num_ctx: 32768
+        temperature: 0.2
+        top_p: 0.9
+        repeat_penalty: 1.05
+      keep_alive: 30m         # top-level Ollama field
+      think: false            # top-level Ollama field
+```
+
+`keep_alive` and `think` are top-level Ollama request fields and do not belong
+inside `options`. The default configuration disables thinking; omit `think` to
+use the model's default. If `options.num_ctx` is absent, `context_window` is
+used as the fallback. The console also discovers installed Ollama models from
+`/api/tags`, so the `models` list is only the startup default and fallback.
+
+`temperature` is omitted unless `options.temperature` is set, so Ollama uses
+the model's own sampling default. Add it to `options` to pin a value.
+
+## Knowledge embeddings
+
+Knowledge vectors can use Ollama embedding models:
+
+```yaml
+server:
+  knowledge:
+    embedding_provider: ollama
+    embedding_model: qwen3-embedding:0.6b
+    embedding_base_url: http://127.0.0.1:11434
+    embedding_timeout_seconds: 30
+    embedding_batch_size: 32
+    context_chars: 4000
+    chunk_tokens: 256
+    chunk_overlap_tokens: 32
+    max_upload_bytes: 20000000
+    episode_ttl_days: 30
+    memory_dedup_threshold: 0.94
+    memory_summary_model: ""       # blank = active chat model
+    memory_compaction_interval_hours: 24
+    memory_compaction_keep: 50
+    reranker_provider: ollama
+    reranker_model: qwen3.5:9b
+    reranker_base_url: ""          # blank = local Ollama
+    reranker_timeout_seconds: 20
+    reranker_top_n: 20
+```
+
+`embedding_provider: hash` remains available for dependency-free tests and
+offline runs. `context_chars` caps the knowledge excerpt injected into an
+agent's system context. `sqlite-vec` provides the ANN candidate index on SQLite; PostgreSQL uses
+pgvector when the extension is available. Otherwise the exact vector path is
+used. The Ollama reranker is enabled in the default config; set
+`reranker_provider: ""` to disable it when latency matters more than precision.
+Memory summaries use the active chat model unless `memory_summary_model` is set,
+and the worker compacts memories every `memory_compaction_interval_hours`. `chunk_tokens` and `chunk_overlap_tokens` control
+structure-aware chunking. Uploads above `max_upload_bytes` are rejected.
+
+Large uploads can use the multipart endpoint instead of base64 JSON:
+
+```text
+POST /api/v1/rag/documents/upload
+```
+
+Small documents embed inline; when a worker is running, embedding jobs are
+durable and retried through the operations queue. Changing the provider or model requires a full reindex:
+
+```bash
+curl -X POST -b cookie.txt \
+  http://127.0.0.1:8000/api/v1/knowledge/admin/reindex-embeddings
+```
+
+The vector index records provider, model and dimensions per row. Vectors from a
+previous model are ignored until reindexed, so changing models does not silently
+mix incompatible embeddings.
+
+## Retrieval evaluation
+
+Run the committed golden-query dataset without touching live data:
+
+```bash
+python -m vira_server knowledge-eval --config config.yaml --min-recall 0.8
+```
+
+The command seeds a temporary database with the dataset corpus, runs the
+configured embedding model and reranker, prints recall@k, MRR, false-positive
+rate and p50/p95 latency, and exits non-zero when a threshold fails. Add
+`--json` for machine-readable output.
+
+Check that the model selects the correct development tool:
+
+```bash
+python -m vira_server tool-eval --config config.yaml --min-accuracy 0.8
+```
+
+It exercises `dev.exec`, `dev.read`, `dev.write`, `dev.list`, `dev.snapshot`,
+`dev.restore` and `dev.reset` against the configured model.
+
+Alert thresholds for retrieval live in the server settings:
+
+```text
+alert_knowledge_latency_ms
+alert_knowledge_min_recall
+alert_knowledge_max_fpr
+alert_knowledge_stale_vectors
+alert_knowledge_orphan_vectors
+```
 
 ## Agent mailbox
 
@@ -248,7 +371,7 @@ full model.
 Explain any decision:
 
 ```bash
-python -m vira_server policy-explain --agent chatbot --tool workspace.write_file \
+python -m vira_server policy-explain --agent chatbot --tool dev.write \
   --action write --path src/app.py
 ```
 

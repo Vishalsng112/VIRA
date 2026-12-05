@@ -32,7 +32,7 @@ class LLMRequest(StrictModel):
     model: str
     messages: list[LLMMessage]
     tools: list[LLMToolSpec] = []
-    temperature: float = 0.1
+    temperature: float | None = None
     max_tokens: int = 4096
 
 
@@ -50,7 +50,7 @@ class LLMChatRequest(StrictModel):
     provider: str = ""
     messages: list[LLMMessage]
     tools: list[LLMToolSpec] = []
-    temperature: float = 0.1
+    temperature: float | None = None
     max_tokens: int = 4096
     fallback: bool = True
 
@@ -127,6 +127,9 @@ class ProviderConfigRequest(StrictModel):
     api_key: str = ""
     models: list[str] = []
     context_window: int = 0
+    options: dict[str, Any] = {}
+    keep_alive: str | int | None = None
+    think: bool | None = None
 
 
 class ProviderConfigInfo(StrictModel):
@@ -135,6 +138,9 @@ class ProviderConfigInfo(StrictModel):
     base_url: str = ""
     models: list[str] = []
     context_window: int = 0
+    options: dict[str, Any] = {}
+    keep_alive: str | int | None = None
+    think: bool | None = None
     has_api_key: bool = False
 
 

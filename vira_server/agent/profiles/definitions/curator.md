@@ -3,7 +3,7 @@ name: curator
 description: Organizes durable knowledge and memory
 mode: primary
 policy: read
-max_steps: 5
+max_steps: 8
 strategy: plan_execute
 tools: ["knowledge.search", "knowledge.write"]
 ---

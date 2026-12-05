@@ -24,6 +24,12 @@ class ProviderError(RuntimeError):
     """An LLM provider request failed."""
 
 
+def provider_options(config: dict) -> dict[str, Any]:
+    """Return a provider ``options`` mapping, ignoring malformed values."""
+    values = config.get("options")
+    return dict(values) if isinstance(values, dict) else {}
+
+
 def _tool_payload(tools) -> list[dict[str, Any]]:
     return [
         {
@@ -64,9 +70,10 @@ class OpenAICompatibleProvider:
                 {"role": message.role.value, "content": message.content}
                 for message in request.messages
             ],
-            "temperature": request.temperature,
             "max_tokens": request.max_tokens,
         }
+        if request.temperature is not None:
+            payload["temperature"] = request.temperature
         if request.tools:
             payload["tools"] = _tool_payload(request.tools)
         if stream:
@@ -141,11 +148,31 @@ class OpenAICompatibleProvider:
 class OllamaProvider:
     provider = "ollama"
 
-    def __init__(self, base_url: str = "http://127.0.0.1:11434", timeout: float = 120.0) -> None:
+    def __init__(
+        self,
+        base_url: str = "http://127.0.0.1:11434",
+        timeout: float = 120.0,
+        options: dict[str, Any] | None = None,
+        keep_alive: str | int | None = None,
+        think: bool | None = None,
+        context_window: int = 0,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.options = dict(options or {})
+        self.keep_alive = keep_alive
+        self.think = think
+        self.context_window = max(0, int(context_window or 0))
 
     def _payload(self, request: LLMRequest, stream: bool = False) -> dict[str, Any]:
+        options: dict[str, Any] = {
+            "num_predict": request.max_tokens,
+        }
+        if request.temperature is not None:
+            options["temperature"] = request.temperature
+        if self.context_window and "num_ctx" not in self.options:
+            options["num_ctx"] = self.context_window
+        options.update(self.options)
         payload: dict[str, Any] = {
             "model": request.model,
             "messages": [
@@ -153,13 +180,14 @@ class OllamaProvider:
                 for message in request.messages
             ],
             "stream": stream,
-            "options": {
-                "temperature": request.temperature,
-                "num_predict": request.max_tokens,
-            },
+            "options": options,
         }
         if request.tools:
             payload["tools"] = _tool_payload(request.tools)
+        if self.keep_alive is not None:
+            payload["keep_alive"] = self.keep_alive
+        if self.think is not None:
+            payload["think"] = self.think
         return payload
 
     async def chat(self, request: LLMRequest) -> LLMResponse:
@@ -219,6 +247,27 @@ class OllamaProvider:
         except Exception as exc:
             raise ProviderError(str(exc)) from exc
 
+    def discover_models(self, timeout: float = 2.0) -> list[tuple[str, int]]:
+        try:
+            with httpx.Client(timeout=timeout) as client:
+                response = client.get(f"{self.base_url}/api/tags")
+                response.raise_for_status()
+                data = response.json()
+        except Exception:
+            return []
+        found: dict[str, int] = {}
+        for item in data.get("models") or []:
+            name = item.get("name") or item.get("model")
+            if not name:
+                continue
+            capabilities = item.get("capabilities")
+            if capabilities and "completion" not in capabilities:
+                continue
+            details = item.get("details") or {}
+            context_window = int(details.get("context_length") or 0)
+            found[str(name)] = max(found.get(str(name), 0), context_window)
+        return sorted(found.items())
+
 
 class AnthropicProvider:
     provider = "anthropic"
@@ -254,8 +303,9 @@ class AnthropicProvider:
             "model": request.model,
             "messages": messages,
             "max_tokens": request.max_tokens,
-            "temperature": request.temperature,
         }
+        if request.temperature is not None:
+            payload["temperature"] = request.temperature
         if system:
             payload["system"] = "\n".join(system)
         if request.tools:
@@ -383,6 +433,37 @@ class LLMRegistry:
             })
             for model in self._models
         ]
+
+    def refresh_models(self) -> list[ModelInfo]:
+        for name, provider in list(self._providers.items()):
+            discover = getattr(provider, "discover_models", None)
+            if not callable(discover):
+                continue
+            discovered = discover()
+            if not discovered:
+                continue
+            existing = {
+                model.name: model for model in self._models if model.provider == name
+            }
+            fallback_context = max(
+                (model.context_window for model in existing.values()),
+                default=0,
+            )
+            self._models = [
+                model for model in self._models if model.provider != name
+            ]
+            for model_name, context_window in discovered:
+                found = existing.get(model_name)
+                resolved_context = context_window or (found.context_window if found else fallback_context)
+                if found is not None:
+                    self._models.append(found.model_copy(update={"context_window": resolved_context}))
+                else:
+                    self._models.append(ModelInfo(
+                        name=model_name,
+                        provider=name,
+                        context_window=resolved_context,
+                    ))
+        return self.models()
 
     def default_model(self) -> str:
         if self._default_model:
@@ -517,7 +598,13 @@ def build_provider_registry(
         elif kind == "ollama":
             registry.register(
                 name,
-                OllamaProvider(str(config.get("base_url") or "http://127.0.0.1:11434")),
+                OllamaProvider(
+                    str(config.get("base_url") or "http://127.0.0.1:11434"),
+                    options=provider_options(config),
+                    keep_alive=config.get("keep_alive"),
+                    think=config.get("think"),
+                    context_window=int(config.get("context_window", 0) or 0),
+                ),
                 models,
                 default=settings.default_llm_provider == name,
             )

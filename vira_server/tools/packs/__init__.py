@@ -6,12 +6,10 @@ from vira_server.tools.contracts import ToolPackManifest
 from vira_server.tools.packs import (
     core,
     database,
+    dev,
     knowledge,
-    sandbox,
-    shell,
     vira,
     web,
-    workspace,
 )
 from vira_server.tools.packs.context import PackServices
 from vira_server.tools.packs.core import (
@@ -41,9 +39,7 @@ __all__ = [
 def _pack_tools(services: PackServices):
     for factory in (
         lambda: web.tools(services.web),
-        lambda: workspace.tools(services),
-        lambda: shell.tools(services),
-        lambda: sandbox.tools(services),
+        lambda: dev.tools(services),
         lambda: database.tools(database.service(services.settings)),
         lambda: knowledge.tools(services),
         lambda: vira.tools(services),
@@ -69,9 +65,7 @@ def build_pack_manifests() -> list[ToolPackManifest]:
     return [
         core.MANIFEST,
         web.MANIFEST,
-        workspace.MANIFEST,
-        shell.MANIFEST,
-        sandbox.MANIFEST,
+        dev.MANIFEST,
         database.MANIFEST,
         knowledge.MANIFEST,
         vira.MANIFEST,

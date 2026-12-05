@@ -1,0 +1,123 @@
+"""Container sandbox backend tests with a mocked Docker SDK client."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from vira_server.execution.sandbox import ContainerBackend
+from vira_server.platform.settings import ServerSettings
+
+
+class FakeContainer:
+    id = "container-id"
+
+    def __init__(self):
+        self.removed = False
+
+    def remove(self, force=False):
+        self.removed = True
+
+
+class FakeApi:
+    def exec_create(self, container_id, command, workdir, tty):
+        self.command = command
+        return {"Id": "exec-id"}
+
+    def exec_start(self, exec_id, stream):
+        return [b"ok\n"]
+
+    def exec_inspect(self, exec_id):
+        return {"ExitCode": 0}
+
+
+class FakeContainers:
+    def __init__(self):
+        self.container = FakeContainer()
+
+    def run(self, *args, **kwargs):
+        self.run_args = (args, kwargs)
+        return self.container
+
+    def get(self, container_id):
+        return self.container
+
+
+class FakeClient:
+    def __init__(self):
+        self.containers = FakeContainers()
+        self.api = FakeApi()
+        self.pinged = False
+
+    def ping(self):
+        self.pinged = True
+
+
+class ContainerBackendTests(unittest.TestCase):
+    def test_prepare_execute_and_cleanup(self):
+        backend = ContainerBackend(
+            runtime="docker",
+            image="python:3.12-slim",
+        )
+        client = FakeClient()
+        with mock.patch.object(backend, "_client", return_value=client):
+            self.assertTrue(backend.available())
+            container_id = backend.prepare(
+                "sandbox-1234567890", "/tmp/workspace", ServerSettings())
+            self.assertEqual(container_id, "container-id")
+            chunks = []
+            output, code, truncated = backend.execute(
+                "echo ok",
+                container_id,
+                timeout=30,
+                max_bytes=1000,
+                sink=chunks.append,
+            )
+            self.assertEqual(output, "ok\n")
+            self.assertEqual(chunks, ["ok\n"])
+            self.assertEqual(code, 0)
+            self.assertFalse(truncated)
+            backend.cleanup(container_id)
+        self.assertTrue(client.containers.container.removed)
+        self.assertEqual(client.api.command, ["/bin/sh", "-lc", "echo ok"])
+
+
+@unittest.skipUnless(
+    shutil.which("docker")
+    and subprocess.run(
+        ["docker", "image", "inspect", "python:3.12-slim"],
+        capture_output=True,
+    ).returncode == 0,
+    "docker or python:3.12-slim image is unavailable",
+)
+class RealContainerTests(unittest.TestCase):
+    def test_container_executes_against_workspace_bind(self):
+        backend = ContainerBackend(image="python:3.12-slim")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "hello.txt").write_text("container-root")
+            container_id = backend.prepare(
+                "integration-sandbox", str(root), ServerSettings())
+            try:
+                chunks = []
+                output, code, truncated = backend.execute(
+                    "cat hello.txt; pwd",
+                    container_id,
+                    timeout=30,
+                    max_bytes=4096,
+                    sink=chunks.append,
+                )
+            finally:
+                backend.cleanup(container_id)
+        self.assertEqual(code, 0)
+        self.assertIn("container-root", output)
+        self.assertIn("/workspace", output)
+        self.assertFalse(truncated)
+        self.assertTrue(chunks)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -102,6 +102,13 @@ class Database:
         )
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
+        try:
+            import sqlite_vec
+            connection.enable_load_extension(True)
+            sqlite_vec.load(connection)
+            connection.enable_load_extension(False)
+        except Exception:
+            pass
         return connection
 
     @contextmanager

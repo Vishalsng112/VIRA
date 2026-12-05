@@ -105,14 +105,29 @@ class AgentRuntime:
                 scopes=(KnowledgeScope.PERSONAL, KnowledgeScope.ORGANIZATION),
                 user_id=request.user_id,
                 organization_id=(request.metadata or {}).get("organization_id"),
-                limit=6,
+                is_admin=bool(getattr(request.principal, "is_admin", False)),
+                limit=12,
             ))
         except Exception:
             return []
-        return [
-            f"{result.item.title or result.item.content[:80]}: {result.excerpt}"
-            for result in results[:6]
-        ]
+        budget = int(getattr(
+            getattr(self.settings, "knowledge", None), "context_chars", 4000))
+        lines: list[str] = []
+        seen: set[str] = set()
+        used = 0
+        for result in results:
+            if result.item.item_id in seen:
+                continue
+            line = (
+                f"{result.item.title or result.item.content[:80]}: "
+                f"{result.excerpt}"
+            )
+            if used + len(line) > budget:
+                break
+            seen.add(result.item.item_id)
+            lines.append(line)
+            used += len(line)
+        return lines
 
     def _tool_specs(self):
         from vira_server.tools.schemas import provider_schemas, describe_tools

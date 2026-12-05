@@ -35,7 +35,12 @@ from vira_server.agent.runtime import AgentRuntime
 from vira_server.agent.scheduler import cron_matches
 from vira_server.agent.strategies import STRATEGIES
 from vira_server.agent.store import AgentStore
-from vira_server.core.contracts import ConflictError, NotFoundError, ValidationError
+from vira_server.core.contracts import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+)
 from vira_server.integrations.contracts import LLMMessage, LLMRole
 from vira_server.platform.settings import ServerSettings
 
@@ -47,7 +52,7 @@ DEFAULT_DEFINITION = AgentDefinition(
     prompt="Answer the user clearly and use tools when useful.",
     mode=AgentMode.PRIMARY,
     policy="chat",
-    max_steps=6,
+    max_steps=12,
     strategy="react",
 )
 
@@ -65,10 +70,22 @@ class AgentService:
         self.settings = settings or ServerSettings()
         self.catalog = catalog or ProfileCatalog()
         self.outbox = None
+        self._normalized_tools = False
         self.runtime.subagent_runner = self.run_subagent
         self.runtime.definition_provider = self.list_definitions
 
-    def list_definitions(self) -> list[AgentDefinition]:
+    def _ensure_tool_migration(self) -> None:
+        if self._normalized_tools:
+            return
+        self._normalized_tools = True
+        self.store.normalize_tool_names()
+
+    def list_definitions(
+        self,
+        user_id: int | None = None,
+        is_admin: bool = False,
+    ) -> list[AgentDefinition]:
+        self._ensure_tool_migration()
         definitions = self.store.list_definitions()
         known = {definition.name for definition in definitions}
         seed = [
@@ -82,7 +99,27 @@ class AgentService:
                 definitions.append(definition)
         if not definitions:
             definitions = seed
-        return definitions
+        if user_id is None or is_admin:
+            return definitions
+        builtins = self._builtin_names()
+        return [
+            definition for definition in definitions
+            if definition.name in builtins or definition.user_id in (0, user_id)
+        ]
+
+    def _can_manage(
+        self,
+        definition: AgentDefinition,
+        user_id: int,
+        is_admin: bool = False,
+    ) -> bool:
+        if is_admin:
+            return True
+        if definition.user_id == 0:
+            return True
+        if definition.user_id is None:
+            return definition.name in self._builtin_names()
+        return definition.user_id == user_id
 
     def create_agent(
         self,
@@ -106,6 +143,7 @@ class AgentService:
             tools=request.tools,
             hidden=request.hidden,
             strategy=request.strategy,
+            user_id=user_id,
         )
         self._validate_definition(definition)
         self.store.upsert_definition(definition)
@@ -120,6 +158,7 @@ class AgentService:
         agent_id: str,
         request,
         user_id: int = 0,
+        is_admin: bool = False,
     ) -> AgentDefinition:
         current = self.store.get_definition(agent_id)
         if current is None:
@@ -128,6 +167,8 @@ class AgentService:
             current = self.definition(agent_id)
         if current is None:
             raise NotFoundError("agent not found")
+        if not self._can_manage(current, user_id, is_admin):
+            raise ForbiddenError("agent belongs to another user")
         updates = {
             key: value for key, value in request.model_dump(exclude_none=True).items()
         }
@@ -140,9 +181,19 @@ class AgentService:
         })
         return self.store.get_definition(definition.name) or definition
 
-    def delete_agent(self, agent_id: str, user_id: int = 0) -> bool:
+    def delete_agent(
+        self,
+        agent_id: str,
+        user_id: int = 0,
+        is_admin: bool = False,
+    ) -> bool:
         if agent_id in self._builtin_names() or agent_id == DEFAULT_DEFINITION.name:
             raise ValidationError("built-in agents cannot be deleted")
+        current = self.store.get_definition(agent_id)
+        if current is None:
+            return False
+        if not self._can_manage(current, user_id, is_admin):
+            raise ForbiddenError("agent belongs to another user")
         deleted = self.store.delete_definition(agent_id)
         if deleted:
             self._emit("agent.definition.deleted", {
@@ -152,6 +203,7 @@ class AgentService:
         return deleted
 
     def definition(self, agent_id: str) -> AgentDefinition:
+        self._ensure_tool_migration()
         stored = self.store.get_definition(agent_id)
         if stored is not None:
             return stored
@@ -169,6 +221,11 @@ class AgentService:
         branch_of_run_id: str = "",
     ) -> Run:
         definition = self.definition(agent_id)
+        if not self._can_manage(
+            definition, request.user_id or 0,
+            bool(getattr(request.principal, "is_admin", False)),
+        ):
+            raise ForbiddenError("agent belongs to another user")
         if self.store.get_definition(definition.name) is None:
             self.store.upsert_definition(definition)
         metadata = dict(request.metadata or {})
@@ -212,6 +269,17 @@ class AgentService:
             "agent_id": definition.name,
             "status": current.status.value if current else "unknown",
         })
+        if current is not None and current.status == RunStatus.SUCCEEDED:
+            capture = getattr(self.runtime.knowledge, "capture_run", None)
+            if callable(capture):
+                try:
+                    capture(
+                        current,
+                        request.message,
+                        (request.metadata or {}).get("organization_id"),
+                    )
+                except Exception:
+                    pass
         return current or run
 
     async def stream(self, agent_id: str, request: TaskRequest):
@@ -719,7 +787,15 @@ class AgentService:
         input_data: dict,
         enabled: bool = True,
     ) -> Schedule:
-        return self.store.create_schedule(user_id, agent_id, cron, input_data, enabled)
+        definition = self.definition(agent_id)
+        if not self._can_manage(definition, user_id):
+            raise ForbiddenError("agent belongs to another user")
+        sanitized = {
+            key: value for key, value in (input_data or {}).items()
+            if key != "user_id"
+        }
+        return self.store.create_schedule(
+            user_id, agent_id, cron, sanitized, enabled)
 
     def list_schedules(self, user_id: int) -> list[Schedule]:
         return self.store.list_schedules(user_id)
@@ -739,12 +815,11 @@ class AgentService:
             if not cron_matches(schedule.cron, moment):
                 continue
             message = str(schedule.input.get("message") or "Scheduled task")
-            user_id = int(schedule.input.get("user_id") or 0)
             run = await self.run(
                 schedule.agent_id,
                 TaskRequest(
                     message=message,
-                    user_id=user_id,
+                    user_id=schedule.user_id,
                     conversation_id=f"schedule:{schedule.schedule_id}",
                 ),
             )

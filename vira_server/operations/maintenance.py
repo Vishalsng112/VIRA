@@ -57,11 +57,12 @@ class MaintenanceService:
         )
 
     def reindex(self) -> MaintenanceResult:
-        result = self.knowledge.reindex_documents()
+        result = self.knowledge.reindex_all(is_admin=True)
+        affected = sum(int(value) for value in result.values())
         return MaintenanceResult(
             job="knowledge.reindex",
-            affected=int(result.get("chunks", 0)),
-            detail="document embeddings rebuilt",
+            affected=affected,
+            detail="knowledge, memory and document embeddings rebuilt",
         )
 
     def backup(self) -> MaintenanceResult:

@@ -33,6 +33,8 @@ from vira_server.integrations.store import (
     UpdateStore,
 )
 from vira_server.identity.store import IdentityStore
+from vira_server.knowledge.embeddings import VectorIndex, build_embedding_provider
+from vira_server.knowledge.reranker import build_reranker
 from vira_server.knowledge.service import KnowledgeService
 from vira_server.knowledge.store import DocumentStore, KnowledgeStore, MemoryStore
 from vira_server.operations.broker import build_broker
@@ -170,14 +172,27 @@ def build_device_module(container: DependencyContainer) -> DeviceModule:
 def build_knowledge_module(container: DependencyContainer) -> KnowledgeModule:
     database: Database = container.resolve("database")
     registry: OwnershipRegistry = container.resolve("ownership")
-    store = KnowledgeStore(database, registry)
-    memory = MemoryStore(database, registry)
-    documents = DocumentStore(database, registry)
+    settings = container.resolve("settings")
+    vectors = VectorIndex(
+        database,
+        registry,
+        build_embedding_provider(settings),
+    )
+    store = KnowledgeStore(database, registry, vectors)
+    memory = MemoryStore(database, registry, vectors)
+    documents = DocumentStore(
+        database,
+        registry,
+        vectors,
+        chunk_tokens=settings.knowledge.chunk_tokens,
+        chunk_overlap_tokens=settings.knowledge.chunk_overlap_tokens,
+    )
     return KnowledgeModule(
         store=store,
         memory=memory,
         documents=documents,
-        service=KnowledgeService(store, memory, documents),
+        service=KnowledgeService(
+            store, memory, documents, settings, build_reranker(settings)),
     )
 
 
@@ -316,6 +331,7 @@ def build_operations_module(container: DependencyContainer) -> OperationsModule:
         backups,
         integrations.notifications,
         identity.store,
+        platform.metrics,
     )
     maintenance = MaintenanceService(
         job_store,

@@ -202,7 +202,7 @@ Runtime escalation:
 tool failure -> reflexion retry
 plan failure -> one replan
 review failure -> one targeted repair
-budget exhausted -> partial result with evidence
+budget exhausted or repeated tool call -> final no-tool summary, partial result
 ```
 
 Automatic decisions are recorded as `run.strategy` events with the selected

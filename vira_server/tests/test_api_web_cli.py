@@ -224,7 +224,7 @@ class ApiWebCliParityTests(unittest.TestCase):
         workspace_id = workspace.json()["workspace_id"]
         for content in ("before", "after"):
             result = self.client.post(
-                "/api/v1/tools/workspace.write/invoke",
+                "/api/v1/tools/dev.write/invoke",
                 json={
                     "arguments": {"path": "note.txt", "content": content},
                     "workspace": workspace_id,

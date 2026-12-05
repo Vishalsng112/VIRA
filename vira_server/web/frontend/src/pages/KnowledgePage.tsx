@@ -5,6 +5,11 @@ import { useActiveOrganization } from "../org";
 
 type Tab = "knowledge" | "documents" | "memories" | "overview";
 
+function listOf(data: any, key: string): any[] {
+  if (Array.isArray(data)) return data;
+  return data?.[key] || [];
+}
+
 export function KnowledgePage() {
   const [tab, setTab] = useState<Tab>("knowledge");
   const [items, setItems] = useState<any[]>([]);
@@ -18,6 +23,8 @@ export function KnowledgePage() {
   const [liveEvents, setLiveEvents] = useState<any[]>([]);
   const [live, setLive] = useState(false);
   const [retrieval, setRetrieval] = useState<any>(null);
+  const [inventory, setInventory] = useState<any>(null);
+  const [evaluations, setEvaluations] = useState<any[]>([]);
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
   const [editContent, setEditContent] = useState("");
   const [revisions, setRevisions] = useState<any[]>([]);
@@ -32,23 +39,27 @@ export function KnowledgePage() {
     const data = q
       ? await api<{ results: any[] }>(`/api/v1/knowledge/search?q=${encodeURIComponent(q)}&limit=30${org}`)
       : await api<{ items: any[] }>("/api/v1/knowledge/items?limit=100");
-    setItems(q ? (data as any).results || [] : (data as any).items || []);
+    setItems(q ? listOf(data, "results") : listOf(data, "items"));
   }
   async function loadDocuments() {
     const data = await api<{ documents: any[] }>("/api/v1/rag/documents?limit=100");
-    setDocuments(data.documents || []);
+    setDocuments(listOf(data, "documents"));
   }
   async function loadMemories() {
     const data = await api<{ memories: any[] }>("/api/v1/memories?limit=100");
-    setMemories(data.memories || []);
+    setMemories(listOf(data, "memories"));
   }
   async function loadOverview() {
-    const [summary, health] = await Promise.all([
+    const [summary, health, inventoryData, evaluationData] = await Promise.all([
       api("/api/v1/knowledge/admin/overview?limit=500"),
       api("/api/v1/knowledge/admin/retrieval-health"),
+      api("/api/v1/knowledge/admin/embedding-inventory"),
+      api("/api/v1/knowledge/admin/evaluations?limit=5"),
     ]);
     setOverview(summary);
     setRetrieval(health);
+    setInventory(inventoryData);
+    setEvaluations(evaluationData as any[]);
   }
   async function refresh() {
     setError("");
@@ -314,6 +325,36 @@ export function KnowledgePage() {
               <h2>{retrieval ? (retrieval.ok ? "healthy" : "degraded") : "checking"}</h2>
               <small>{retrieval ? `${retrieval.provider} · ${retrieval.model} · ${retrieval.dimensions || "?"} dims · ${retrieval.latency_ms} ms${retrieval.fallback ? " · fallback active" : ""}` : "measuring embeddings"}</small>
               <button class="btn ghost" onClick={reindexEmbeddings} aria-label="Refresh"><Icon name="refresh" />Reindex embeddings</button></article>
+          </div>
+          <div class="card-grid">
+            <section class="panel"><span class="eyebrow">Embedding inventory</span>
+              {inventory ? (
+                <>
+                  <h2>{inventory.total || 0}</h2>
+                  <small>{inventory.active?.provider} · {inventory.active?.model} · {inventory.active?.dimensions || "?"} dims</small>
+                  <small>{inventory.stale_vectors ? `${inventory.stale_vectors} stale vectors` : "all vectors match the active model"}</small>
+                  <small>ANN {inventory.ann?.backend || "exact"} {inventory.ann?.enabled ? `· ${inventory.ann.count} indexed` : ""} · reranker {inventory.reranker?.enabled ? inventory.reranker.model : "off"}</small>
+                  <small>orphans: {Object.entries(inventory.orphans || {}).map(([key, value]) => `${key} ${value}`).join(" · ") || "none"}</small>
+                  <div class="stack">{(inventory.groups || []).map((group: any) => (
+                    <article class="item-card" key={`${group.provider}-${group.model}-${group.dimensions}`}>
+                      <div class="item-head"><span class="badge">{group.provider}</span><span class="badge">{group.dimensions} dims</span></div>
+                      <p>{group.model}</p><small>{group.vectors} vectors</small>
+                    </article>
+                  ))}</div>
+                  <small>jobs: {(inventory.jobs || []).slice(0, 3).map((job: any) => `${job.type} ${job.status}`).join(" · ") || "none"}</small>
+                </>
+              ) : <p class="empty">Inventory unavailable.</p>}
+            </section>
+            <section class="panel"><span class="eyebrow">Retrieval evaluation</span>
+              {evaluations.length ? (
+                <>
+                  <h2>{Math.round((evaluations[0].metrics?.recall_at_k || 0) * 100)}% recall</h2>
+                  <small>{evaluations[0].model} · {evaluations[0].dimensions} dims · k={evaluations[0].k}</small>
+                  <small>MRR {evaluations[0].metrics?.mrr ?? "—"} · FPR {evaluations[0].metrics?.false_positive_rate ?? "—"} · p95 {evaluations[0].metrics?.latency_p95_ms ?? "—"} ms</small>
+                  <small>{evaluations[0].cases} queries · {new Date(evaluations[0].created_at).toLocaleString()}</small>
+                </>
+              ) : <p class="empty">No evaluation runs yet. POST golden cases to /api/v1/knowledge/admin/evaluate.</p>}
+            </section>
           </div>
           <div class="card-grid">
             <section class="panel"><span class="eyebrow">Most used knowledge</span>

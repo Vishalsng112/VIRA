@@ -67,7 +67,7 @@ class ExecutionParityServiceTests(unittest.TestCase):
         self.assertEqual(job.status.value, "succeeded", job.output)
         self.assertIn("/workspace", job.output)
         self.assertIn("inside", job.output)
-        self.assertTrue((Path(workspace.root) / ".sandbox").is_dir())
+        self.assertTrue((Path(workspace.root) / "inside.txt").is_file())
         escaped = asyncio.run(self.sandboxes.run(
             sandbox.sandbox_id,
             "touch /etc/vira-sandbox-escape || true; test -e /etc/vira-sandbox-escape && exit 9 || exit 0",
@@ -75,6 +75,12 @@ class ExecutionParityServiceTests(unittest.TestCase):
         ))
         self.assertEqual(escaped.status.value, "succeeded", escaped.output)
         self.assertFalse(Path("/etc/vira-sandbox-escape").exists())
+
+    def test_idle_environments_are_stopped(self):
+        workspace, sandbox = self._sandbox()
+        self.assertEqual(self.sandboxes.stop_idle(0), 1)
+        row = self.store.get_sandbox(sandbox.sandbox_id, 1)
+        self.assertEqual(row["status"], "stopped")
 
     def test_timeout_output_limit_and_cancellation(self):
         workspace = self._workspace()

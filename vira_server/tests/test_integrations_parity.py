@@ -474,9 +474,26 @@ class IntegrationParityApiTests(unittest.TestCase):
             "base_url": "http://127.0.0.1:11434",
             "models": ["qwen3.5:9b"],
             "context_window": 32768,
+            "options": {"num_ctx": 16384, "top_p": 0.9, "seed": 7},
+            "keep_alive": "30m",
+            "think": False,
         })
         self.assertEqual(saved.status_code, 200)
         self.assertEqual(saved.json()["name"], "test-local")
+        self.assertEqual(saved.json()["options"]["num_ctx"], 16384)
+        self.assertEqual(saved.json()["keep_alive"], "30m")
+        self.assertIs(saved.json()["think"], False)
+        partial = self.client.post("/api/v1/models/providers", json={
+            "name": "test-local",
+            "type": "ollama",
+            "base_url": "http://127.0.0.1:11434",
+            "models": ["qwen3.5:9b"],
+            "context_window": 32768,
+        })
+        self.assertEqual(partial.status_code, 200)
+        self.assertEqual(partial.json()["options"]["num_ctx"], 16384)
+        self.assertEqual(partial.json()["keep_alive"], "30m")
+        self.assertIs(partial.json()["think"], False)
         names = [item["name"] for item in self.client.get("/api/v1/models/providers").json()]
         self.assertIn("test-local", names)
 

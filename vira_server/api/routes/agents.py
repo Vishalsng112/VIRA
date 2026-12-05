@@ -85,7 +85,7 @@ def build_agent_router(
 
     @router.get("/agents", response_model=list[AgentDefinition])
     def list_agents(user: UserPrincipal = Depends(current_user)) -> list[AgentDefinition]:
-        return agents.list_definitions()
+        return agents.list_definitions(user.user_id, is_admin=user.is_admin)
 
     @router.post("/agents", response_model=AgentDefinition)
     def create_agent(
@@ -100,14 +100,16 @@ def build_agent_router(
         body: AgentDefinitionUpdate,
         user: UserPrincipal = Depends(current_user),
     ) -> AgentDefinition:
-        return agents.update_agent(agent_id, body, user.user_id)
+        return agents.update_agent(
+            agent_id, body, user.user_id, is_admin=user.is_admin)
 
     @router.delete("/agents/{agent_id}")
     def delete_agent(
         agent_id: str,
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, bool]:
-        return {"deleted": agents.delete_agent(agent_id, user.user_id)}
+        return {"deleted": agents.delete_agent(
+            agent_id, user.user_id, is_admin=user.is_admin)}
 
     @router.post("/agents/{agent_id}/runs", response_model=Run)
     async def create_run(

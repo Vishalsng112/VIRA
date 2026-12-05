@@ -1,5 +1,9 @@
 # Knowledge base and dynamic AGI memory
 
+Status: target design. The staged implementation plan is
+[`knowledge-base-plan.md`](knowledge-base-plan.md); that plan, not this document,
+tracks what is currently built.
+
 See [Server design](server/04-components.md) for
 the layer boundaries between working context, episodic memory, documents and
 scoped knowledge.

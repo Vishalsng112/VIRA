@@ -367,8 +367,28 @@ MIGRATIONS: tuple[Migration, ...] = (
             """,
         ),
     ),
+    Migration(
+        module=MODULE,
+        version=9,
+        name="agent_ownership",
+        statements=(
+            "ALTER TABLE agent_definitions ADD COLUMN user_id INTEGER",
+            "CREATE INDEX IF NOT EXISTS agent_definitions_owner "
+            "ON agent_definitions (user_id, name)",
+        ),
+    ),
+    Migration(
+        module=MODULE,
+        version=10,
+        name="chat_dev_tools_prompt",
+        statements=(
+            "UPDATE agent_definitions SET prompt = "
+            "'You are VIRA, a helpful local-first assistant. Use tools when they make the answer more accurate, and keep responses concise.\n\nFor development work, prefer dev.exec for commands and dev.read, dev.write and dev.list for files. They all operate on the same persistent /workspace container. Use dev.reset only when the environment must be recreated.', "
+            "updated_at = updated_at WHERE agent_id = 'chat' AND prompt = "
+            "'You are VIRA, a helpful local-first assistant. Use tools when they make the answer more accurate, and keep responses concise.'",
+        ),
+    ),
 )
-
 
 def register_ownership(registry: OwnershipRegistry) -> None:
     registry.register(MODULE, TABLES)

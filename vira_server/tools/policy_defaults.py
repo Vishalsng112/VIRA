@@ -20,18 +20,6 @@ def read_only_policy_rules() -> tuple[PolicyRule, ...]:
             resource_pattern="web.*",
         ),
         PolicyRule(
-            rule_id="builtin-workspace-read",
-            effect="allow",
-            capability="workspace.read",
-            resource_pattern="workspace.*",
-        ),
-        PolicyRule(
-            rule_id="builtin-sandbox-read",
-            effect="allow",
-            capability="execution.read",
-            resource_pattern="sandbox.*",
-        ),
-        PolicyRule(
             rule_id="builtin-database-read",
             effect="allow",
             capability="database.read",
@@ -56,28 +44,28 @@ def read_only_policy_rules() -> tuple[PolicyRule, ...]:
             resource_pattern="mcp_*",
         ),
         PolicyRule(
-            rule_id="builtin-workspace-write",
+            rule_id="builtin-dev-read",
+            effect="allow",
+            capability="workspace.read",
+            resource_pattern="dev.*",
+        ),
+        PolicyRule(
+            rule_id="builtin-dev-write",
             effect="allow",
             capability="workspace.write",
-            resource_pattern="workspace.*",
+            resource_pattern="dev.*",
         ),
         PolicyRule(
-            rule_id="builtin-execution-manage",
-            effect="ask",
-            capability="execution.manage",
-            resource_pattern="sandbox.*",
-        ),
-        PolicyRule(
-            rule_id="builtin-execution-write",
-            effect="ask",
-            capability="execution.write",
-            resource_pattern="sandbox.*",
-        ),
-        PolicyRule(
-            rule_id="builtin-execution-run",
+            rule_id="builtin-dev-run",
             effect="allow",
             capability="execution.run",
-            resource_pattern="shell.*",
+            resource_pattern="dev.*",
+        ),
+        PolicyRule(
+            rule_id="builtin-dev-manage",
+            effect="ask",
+            capability="execution.manage",
+            resource_pattern="dev.*",
         ),
         PolicyRule(
             rule_id="builtin-knowledge-write",

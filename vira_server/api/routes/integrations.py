@@ -63,7 +63,7 @@ def build_integration_router(
 
     @router.get("/models", response_model=list[ModelInfo])
     def list_models(user: UserPrincipal = Depends(current_user)) -> list[ModelInfo]:
-        return providers.models()
+        return providers.refresh_models()
 
     @router.post("/models/select", response_model=list[ModelInfo])
     def select_model(
