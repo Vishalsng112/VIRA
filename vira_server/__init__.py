@@ -1,3 +1,5 @@
 """VIRA Server modular monolith."""
 
-__version__ = "0.8.0-alpha.1"
+from vira_server.platform.version import SERVER_VERSION
+
+__version__ = SERVER_VERSION

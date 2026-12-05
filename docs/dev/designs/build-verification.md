@@ -38,7 +38,7 @@ does.
 
 Verification evidence is produced by:
 
-- a successful `shell.run` command in the project, host or sandbox environment
+- a successful `dev.exec` command in the project, host or sandbox environment
 - a successful `vira.verify` manual verification record
 
 Examples of manual verification:
@@ -117,7 +117,7 @@ A partial or unverified answer is never reported as a successful completion.
 
 ## Tool metadata
 
-- `shell.run` is command evidence.
+- `dev.exec` is command evidence.
 - `vira.verify` is manual evidence.
 - Filesystem writes, shell commands and sandbox
   write/execute/install/delete mark a run as mutated.
@@ -134,7 +134,7 @@ A partial or unverified answer is never reported as a successful completion.
 ## Acceptance
 
 - a write followed by a final answer without evidence continues the run
-- a write followed by `shell.run` or `vira.verify` finishes successfully
+- a write followed by `dev.exec` or `vira.verify` finishes successfully
 - a run with no writes does not require verification in `on_write` mode
 - persistent lack of evidence returns `unverified`
 - a failed latest command cannot be overridden by `vira.verify`

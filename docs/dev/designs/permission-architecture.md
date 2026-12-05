@@ -148,7 +148,7 @@ security:
           - database.read
           - personal.read
           - memory.write
-        expose: [web.*, knowledge.*, vira.*, database.*, workspace.read_*, runtime.run]
+        expose: [web.*, knowledge.*, vira.*, database.*, dev.read, dev.list]
         rules:
           - id: workspace-read
             match: {capability: filesystem.read, resource: "workspace:/**"}
@@ -170,7 +170,7 @@ security:
           - process.execute
           - process.inspect
           - network.fetch
-        expose: [workspace.*, shell.run, web.*, knowledge.*, vira.*]
+        expose: [dev.*, web.*, knowledge.*, vira.*]
         rules:
           - id: sandbox-write
             match: {capability: filesystem.write, environment: sandbox}
@@ -223,11 +223,11 @@ resource_kind = "path"
 risk = "medium"
 ```
 
-- `workspace.write_file`: `filesystem.write`, host workspace.
-- `shell.run`: `process.execute`, host/project/sandbox, command classification.
-- `sandbox.*`: `filesystem.read` or `filesystem.write`, sandbox; `sandbox.install`
-  adds `process.execute` and `network.fetch`.
-- `runtime.run`: `process.inspect`, host, command classification (legacy).
+- `dev.read` / `dev.list`: `filesystem.read`, workspace container.
+- `dev.write`: `filesystem.write`, workspace container.
+- `dev.exec`: `execution.run`, workspace container, command classification.
+- `dev.reset`: `execution.manage`, recreates the workspace container.
+- `dev.snapshot` / `dev.restore`: `workspace.write`, workspace archive management.
 - `web.*`: `network.fetch`, network.
 - `database.*`: `database.read`, database.
 - `knowledge.*`: `knowledge.read` or `knowledge.write`.
@@ -260,7 +260,7 @@ shadowed rules so ordering stays visible.
 ```bash
 python -m vira_server policy-explain \
   --agent chatbot \
-  --tool workspace.write_file \
+  --tool dev.write \
   --action write \
   --path src/app.py
 ```
@@ -343,7 +343,7 @@ that replaces it**; no compatibility shims remain.
   - duplicate path checks in executors where the tool already validates hard
     boundaries.
 - Keep hard tool validation (path escape, shell operators) as defense in depth.
-- Acceptance: `workspace.write_file` on host asks, sandbox write allows, path
+- Acceptance: `dev.write` on host asks, sandbox write allows, path
   escape denies, device scope enforced.
 
 ### Level 4 — Kernel, API, MCP and workflows

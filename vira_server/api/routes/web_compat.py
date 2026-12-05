@@ -19,6 +19,7 @@ from vira_server.knowledge.contracts import (
     KnowledgeScope,
 )
 from vira_server.platform.clock import iso_now
+from vira_server.platform.conformance import ConformanceError, assert_registry
 
 
 def _knowledge_item(item) -> dict:
@@ -313,10 +314,23 @@ def build_web_compat_router(
     @router.get("/kernel/conformance")
     def kernel_conformance(user: UserPrincipal = Depends(current_user)) -> dict:
         report = host.health_report()
+        try:
+            assert_registry(host.supervisor.registry)
+            conformant = True
+            detail = ""
+        except ConformanceError as exc:
+            conformant = False
+            detail = str(exc)
         return {
-            "ok": report.state.value == "healthy",
+            "ok": (
+                conformant
+                and bool(report.components)
+                and report.state.value == "healthy"
+            ),
             "state": report.state.value,
             "components": report.components,
+            "component_count": len(report.components),
+            "detail": detail,
         }
 
     @router.get("/runs/{run_id}/metrics")

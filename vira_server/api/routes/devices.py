@@ -17,7 +17,7 @@ from vira_server.devices.contracts import (
     DeviceCommand,
     DeviceCommandCreateRequest,
     DeviceCreateRequest,
-    DeviceEventBatch,
+    DeviceEventInputBatch,
     DeviceRegistration,
     DeviceRegisterRequest,
     DeviceUpdateRequest,
@@ -282,12 +282,13 @@ def build_device_router(identity: IdentityService, devices: DeviceService) -> AP
 
     @router.post("/client/events", response_model=IngestResult)
     def ingest_events(
-        body: DeviceEventBatch,
+        body: DeviceEventInputBatch,
         device: DevicePrincipal = Depends(current_device),
     ) -> IngestResult:
-        events = []
-        for event in body.events:
-            events.append(event.model_copy(update={"device_id": device.device_id}))
+        events = [
+            item.to_event(device.device_id)
+            for item in body.events
+        ]
         return devices.ingest(events)
 
     return router

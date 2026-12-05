@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from vira_server.api.app import create_app
 from vira_server.api.persistence import apply_migrations, build_ownership_registry, database_from_settings
@@ -352,6 +353,25 @@ class ToolParityApiTests(unittest.TestCase):
         usage = self.client.get("/api/v1/tools/usage")
         self.assertEqual(usage.status_code, 200)
         self.assertTrue(any(item["tool_name"] == "core.echo" for item in usage.json()))
+
+    def test_catalog_endpoints_require_authentication(self):
+        protected_paths: tuple[str, ...] = (
+            "/api/v1/tools",
+            "/api/v1/tools/search",
+            "/api/v1/tools/schemas",
+            "/api/v1/tools/core.echo",
+        )
+        self.client.cookies.clear()
+        for path in protected_paths:
+            response: Response = self.client.get(path)
+            self.assertEqual(response.status_code, 401, path)
+        login: Response = self.client.post("/api/v1/auth/login", json={
+            "username": "admin", "password": "password123",
+        })
+        self.assertEqual(login.status_code, 200)
+        for path in protected_paths:
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
 
 
 if __name__ == "__main__":

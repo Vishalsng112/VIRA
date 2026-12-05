@@ -75,9 +75,10 @@ Examples:
 
 ```text
 web.search
-workspace.read_file
-shell.run
-sandbox.create
+dev.read
+dev.write
+dev.exec
+dev.reset
 knowledge.search
 database.query
 vira.context

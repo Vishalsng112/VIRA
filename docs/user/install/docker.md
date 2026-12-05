@@ -255,13 +255,28 @@ Environment overrides:
 
 | Variable | Meaning |
 |---|---|
-| `VIRA_OLLAMA_URL` | Ollama endpoint used by chat |
+| `VIRA_OLLAMA_URL` | Ollama endpoint used by chat and by Ollama-backed knowledge unless explicitly overridden |
 | `VIRA_OLLAMA_MODEL` | Model name override |
+| `VIRA_EMBEDDING_BASE_URL` | Explicit embedding endpoint override |
+| `VIRA_EMBEDDING_MODEL` | Explicit embedding model override |
+| `VIRA_RERANKER_BASE_URL` | Explicit reranker endpoint override |
+| `VIRA_RERANKER_MODEL` | Explicit reranker model override |
 | `VIRA_BIND_ADDRESS` | Host bind address for port 8000 |
 | `VIRA_PORT` | Host port |
 | `VIRA_DATABASE_URL` | PostgreSQL URL instead of SQLite |
 | `VIRA_SESSION_SECRET` | Session signing secret |
+| `VIRA_DOCKER_GID` | Host GID of `/var/run/docker.sock`; required for `dev.*` and sandbox execution |
 | `VIRA_DATA_DIR` / `VIRA_WORKSPACE_ROOT` / `VIRA_STORAGE_ROOT` | Data paths |
+
+On Linux, set `VIRA_DOCKER_GID` to the socket group:
+
+```bash
+stat -c '%g' /var/run/docker.sock
+```
+
+Docker Desktop normally uses `0`. The one-command installer detects this value
+automatically. The socket mount gives the server host-level Docker control; keep
+the deployment on a trusted machine.
 
 Run `python -m vira_server doctor` if the server does not start cleanly.
 

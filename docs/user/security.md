@@ -133,7 +133,11 @@ actions and leaves an audit trail.
 
 ## Encryption
 
-- Backup artifacts can be encrypted with `backup_encryption_key`.
+- Backup artifacts are encrypted by default. Set `backup_encryption_key` to use
+  your own key; otherwise VIRA creates `backup.key` in the data directory with
+  owner-only permissions.
+- Preserve `backup.key` separately from the backup files. Without it, encrypted
+  backups cannot be restored.
 - Protect the host, the database file and the data volumes with OS permissions
   and disk encryption. This is not full-database encryption.
 
@@ -143,11 +147,16 @@ actions and leaves an audit trail.
 - The default Compose services use `no-new-privileges: true`, drop **all** Linux
   capabilities, run with a **read-only root filesystem** and a small `noexec`
   `/tmp` tmpfs, and set process limits.
-- The default Compose file does **not** use `privileged`, does not mount the Docker
-  socket, and mounts only the data volume and `config.yaml`.
-- The Bubblewrap sandbox gives agents a private filesystem namespace with CPU,
-  memory, process and timeout limits. It is designed for development workloads,
-  **not** for running hostile code. Use a container or VM for a stronger boundary.
+- The default Compose file does **not** use `privileged`, but it **does mount
+  `/var/run/docker.sock`** so the container sandbox can create sibling workspace
+  containers. Docker socket access is effectively host control: only enable it
+  on a trusted host. If you do not need `dev.*`/sandbox execution, remove the
+  socket mount and those tools will return a typed 503 instead.
+- The default container sandbox gives each workspace its own container with CPU,
+  memory, process and timeout limits. Bubblewrap remains available for host
+  installs where namespace creation is permitted. Both are development
+  boundaries, **not** a defence against hostile code. Use a separate VM for
+  stronger isolation.
 - Sandbox workspaces are persistent and owned by an agent plus the signed-in
   user; explicit sandbox IDs owned by another user are rejected. Commands run
   with a cleared environment, read-only system paths, `--cap-drop ALL`, and only
@@ -231,7 +240,8 @@ See [Server design](../dev/designs/server/04-components.md).
   start the services and verify `/livez`, sign-in and recent conversations. A
   `pre-restore` safety copy is kept.
 - Back up the database, workspaces and storage volumes together, and keep the
-  backup encryption key separately if you enable encrypted backups.
+  backup encryption key (`backup_encryption_key` or `data/backup.key`)
+  separately from the backup artifacts.
 
 Current drill evidence: [backup and restore drill](../dev/runbooks/backup-restore.md).
 

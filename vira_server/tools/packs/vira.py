@@ -175,11 +175,12 @@ class VerifyTool(BaseTool[VerifyInput, VerifyOutput]):
         self.services = services
 
     async def execute(self, value: VerifyInput, context: ToolContext) -> VerifyOutput:
+        knowledge_health: dict[str, object] = self.services.knowledge.health()
         checks = {
             "database": self.services.database.health(),
             "workspaces": _available(self.services.workspaces.list_for_user, 1),
             "devices": _available(self.services.devices.list_devices, 1),
-            "knowledge": _available(self.services.knowledge.list_items, 1, limit=1),
+            "knowledge": bool(knowledge_health.get("healthy")),
         }
         return VerifyOutput(
             healthy=all(checks.values()),

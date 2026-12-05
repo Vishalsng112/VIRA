@@ -39,6 +39,9 @@ services:
       - vira-workspaces:/workspaces
       - vira-storage:/storage
       - ../config.yaml:/app/config.yaml
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${VIRA_DOCKER_GID:-0}"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/livez >/dev/null || exit 1"]
       interval: 30s
@@ -71,6 +74,9 @@ services:
       - vira-workspaces:/workspaces
       - vira-storage:/storage
       - ../config.yaml:/app/config.yaml
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${VIRA_DOCKER_GID:-0}"
     depends_on:
       vira:
         condition: service_healthy

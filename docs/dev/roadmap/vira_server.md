@@ -566,9 +566,9 @@ Enables: agent parity and benchmark parity
 Tasks:
 
 - add `web.search`, `web.browse`, `web.research`;
-- add workspace read/write/list/search/glob APIs;
-- add `shell.run` and `shell.job`;
-- add sandbox file and lifecycle tools;
+- add the unified `dev.*` workspace container;
+- add `dev.exec`, `dev.read`, `dev.write` and `dev.list`;
+- add `dev.snapshot`, `dev.restore` and `dev.reset` lifecycle tools;
 - add database schema/query/tables/examples tools;
 - add knowledge search/write tools;
 - add VIRA context, insights, chat statistics and verification tools;
@@ -586,9 +586,10 @@ python3 scripts/benchmark.py --offline
 Completed:
 
 - [x] `web.search`, `web.browse` and `web.research`;
-- [x] `workspace.list`, `read`, `write`, `search` and `glob`;
-- [x] `shell.run` and `shell.job` through sandboxes;
-- [x] sandbox create, stop and file tools;
+- [x] unified `dev.exec`, `dev.read`, `dev.write` and `dev.list`;
+- [x] `dev.snapshot`, `dev.restore` and `dev.reset` over the persistent workspace;
+- [x] retired `workspace.*`, `shell.*` and `sandbox.*` tool names; stored
+      definitions are aliased to `dev.*` in `vira_server/agent/store.py`;
 - [x] read-only `database.tables`, `schema`, `query` and `examples`;
 - [x] `knowledge.search` and `knowledge.write`;
 - [x] `vira.context`, `vira.insights`, `vira.chat_stats` and `vira.verify`;

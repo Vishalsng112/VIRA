@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import yaml
+
 from vira_server.api.composition import DEFAULT_MODULES
 from vira_server.api.kernel_host import KernelHost
 from vira_server.core.contracts import ComponentContext, Health, Manifest
@@ -76,6 +78,35 @@ class SettingsTests(unittest.TestCase):
         local = settings.llm_providers["local"]
         self.assertEqual(local["base_url"], "http://host.docker.internal:11434")
         self.assertEqual(local["models"], ["qwen3.5:9b"])
+
+    def test_knowledge_environment_overrides_merge_with_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.yaml"
+            path.write_text(
+                "server:\n"
+                "  knowledge:\n"
+                "    embedding_provider: ollama\n"
+                "    embedding_timeout_seconds: 12\n",
+                encoding="utf-8",
+            )
+            settings = load_settings(path, {
+                "VIRA_EMBEDDING_BASE_URL": "http://embed.example:11434",
+                "VIRA_EMBEDDING_MODEL": "embed-test",
+                "VIRA_RERANKER_BASE_URL": "http://rerank.example:11434",
+                "VIRA_RERANKER_MODEL": "rerank-test",
+            })
+        self.assertEqual(settings.knowledge.embedding_provider, "ollama")
+        self.assertEqual(settings.knowledge.embedding_timeout_seconds, 12)
+        self.assertEqual(
+            settings.knowledge.embedding_base_url,
+            "http://embed.example:11434",
+        )
+        self.assertEqual(settings.knowledge.embedding_model, "embed-test")
+        self.assertEqual(
+            settings.knowledge.reranker_base_url,
+            "http://rerank.example:11434",
+        )
+        self.assertEqual(settings.knowledge.reranker_model, "rerank-test")
 
     def test_defaults_are_container_safe(self):
         settings = ServerSettings()
@@ -169,6 +200,31 @@ class KernelHostTests(unittest.IsolatedAsyncioTestCase):
             await host.boot()
             self.assertTrue(host.is_started())
             await host.shutdown()
+
+
+class ComposeSandboxTests(unittest.TestCase):
+    def test_compose_services_have_sandbox_socket_access(self):
+        root = Path(__file__).resolve().parents[2]
+        for name in (
+            "compose.yaml",
+            "compose.release.yaml",
+            "compose.host-ollama.yaml",
+            "compose.release.host-ollama.yaml",
+        ):
+            with self.subTest(compose=name):
+                data = yaml.safe_load(
+                    (root / "deploy" / name).read_text(encoding="utf-8")
+                )
+                for service in ("vira", "worker"):
+                    definition = data["services"][service]
+                    self.assertIn(
+                        "/var/run/docker.sock:/var/run/docker.sock",
+                        definition["volumes"],
+                    )
+                    self.assertIn(
+                        "${VIRA_DOCKER_GID:-0}",
+                        definition["group_add"],
+                    )
 
 
 if __name__ == "__main__":

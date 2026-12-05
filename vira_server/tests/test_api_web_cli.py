@@ -5,9 +5,11 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from vira_server.api.app import create_app
 from vira_server.cli import commands
@@ -116,6 +118,23 @@ class ApiWebCliParityTests(unittest.TestCase):
         self.assertIn("models", models.json())
         devices = self.client.get("/api/v1/devices", headers=headers)
         self.assertIn("devices", devices.json())
+
+    def test_component_health_and_conformance_are_populated(self):
+        components: Response = self.client.get("/api/v1/system/components")
+        self.assertEqual(components.status_code, 200)
+        component_payload: dict = components.json()
+        self.assertTrue(component_payload)
+
+        kernel: Response = self.client.get("/api/v1/kernel/components")
+        self.assertEqual(kernel.status_code, 200)
+        self.assertTrue(kernel.json()["components"])
+
+        conformance: Response = self.client.get("/api/v1/kernel/conformance")
+        self.assertEqual(conformance.status_code, 200)
+        payload: dict = conformance.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["component_count"], len(component_payload))
+        self.assertEqual(payload["component_count"], len(payload["components"]))
 
     def test_web_console_compatibility_endpoints(self):
         checks = (
@@ -370,7 +389,12 @@ class ApiWebCliParityTests(unittest.TestCase):
         }
         config_path = self.root / "config.yaml"
         config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
-        doctor = commands.doctor(str(config_path))
+        with mock.patch.object(
+            commands,
+            "_check_sandbox",
+            return_value=(True, {"backend": "test", "available": True}),
+        ):
+            doctor = commands.doctor(str(config_path))
         self.assertTrue(doctor.ok, doctor.summary)
         setup = commands.setup_check(str(config_path))
         self.assertTrue(setup.ok, setup.summary)
@@ -386,6 +410,30 @@ class ApiWebCliParityTests(unittest.TestCase):
         )
         self.assertTrue(explained.ok)
         self.assertIn("allow", explained.summary)
+
+    def test_doctor_reports_llm_and_sandbox_failures(self):
+        config = {
+            "server": {
+                "data_dir": str(self.root / "doctor-data"),
+                "workspace_root": str(self.root / "doctor-workspaces"),
+                "storage_root": str(self.root / "doctor-storage"),
+                "default_llm_provider": "local",
+                "llm_providers": {
+                    "local": {
+                        "type": "ollama",
+                        "base_url": "http://127.0.0.1:1",
+                        "models": ["missing:1b"],
+                    },
+                },
+                "sandbox_backend": "nonexistent",
+            }
+        }
+        config_path = self.root / "doctor-config.yaml"
+        config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        result = commands.doctor(str(config_path))
+        self.assertFalse(result.ok)
+        self.assertIn("llm", result.summary)
+        self.assertIn("sandbox", result.summary)
 
 
 if __name__ == "__main__":

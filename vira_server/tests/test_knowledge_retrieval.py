@@ -29,9 +29,9 @@ from vira_server.knowledge.contracts import (
     KnowledgeScope,
     KnowledgeStatus,
 )
-from vira_server.knowledge.reranker import OllamaReranker
+from vira_server.knowledge.reranker import OllamaReranker, build_reranker
 from vira_server.knowledge.store import DocumentStore, KnowledgeStore, MemoryStore
-from vira_server.platform.settings import ServerSettings
+from vira_server.platform.settings import KnowledgeSettings, ServerSettings
 
 
 class KeywordEmbeddingProvider:
@@ -202,6 +202,24 @@ class HybridRetrievalTests(unittest.TestCase):
             ordered = reranker.rerank("query", results)
         self.assertEqual(
             [result.item.item_id for result in ordered], ["b", "a"])
+
+    def test_reranker_inherits_local_base_url(self):
+        settings = ServerSettings(
+            default_llm_provider="local",
+            llm_providers={
+                "local": {
+                    "type": "ollama",
+                    "base_url": "http://host-ollama:11434",
+                },
+            },
+            knowledge=KnowledgeSettings(
+                reranker_provider="ollama",
+                reranker_model="rerank-test",
+            ),
+        )
+        reranker = build_reranker(settings)
+        self.assertIsInstance(reranker, OllamaReranker)
+        self.assertEqual(reranker.base_url, "http://host-ollama:11434")
 
     def test_mmr_prefers_diverse_results(self):
         first = self.write("refund policy")

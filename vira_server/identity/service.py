@@ -43,7 +43,7 @@ class IdentityService:
         self.store = store
         self.hasher = hasher or PasswordHasher()
         self.session_ttl_seconds = session_ttl_seconds
-        self.throttle = throttle or LoginThrottle()
+        self.throttle = throttle or LoginThrottle(state=store)
         self.cookie_secure = cookie_secure
         self.cookie_samesite = cookie_samesite
 

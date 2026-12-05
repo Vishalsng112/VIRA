@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import tempfile
@@ -20,9 +21,11 @@ from vira_server.integrations.contracts import (
     LLMRequest,
     LLMResponse,
     LLMRole,
+    ModelInfo,
     NotificationCreateRequest,
     PluginRegisterRequest,
 )
+from vira_server.integrations.llm import EchoProvider
 from vira_server.integrations.plugins import PluginManager
 from vira_server.integrations.providers import (
     AnthropicProvider,
@@ -152,6 +155,45 @@ class ProviderParityTests(unittest.TestCase):
                 ),
                 fallback=False,
             ))
+
+    def test_echo_is_not_an_automatic_fallback(self):
+        registry: LLMRegistry = LLMRegistry()
+        registry.register("broken", FakeProvider(error=RuntimeError("down")), [
+            ModelInfo(name="model-a", provider="broken"),
+        ], default=True)
+        registry.register("echo", EchoProvider(), [
+            ModelInfo(name="echo", provider="echo"),
+        ])
+        request = LLMRequest(
+            model="model-a",
+            messages=[LLMMessage(role=LLMRole.USER, content="hi")],
+        )
+        with self.assertRaises(ProviderError):
+            asyncio.run(registry.chat(request))
+        explicit: LLMResponse = asyncio.run(
+            registry.chat(request, provider_name="echo")
+        )
+        self.assertEqual(explicit.provider, "echo")
+
+    def test_ollama_models_fail_closed_without_discovery(self):
+        class MissingDiscovery:
+            def discover_models(self) -> list[tuple[str, int]]:
+                return []
+
+        registry: LLMRegistry = LLMRegistry()
+        registry.register("local", MissingDiscovery(), [
+            ModelInfo(name="model-a", provider="local", available=False),
+        ], default=True)
+        models: list[ModelInfo] = registry.refresh_models()
+        self.assertFalse(models[0].available)
+        self.assertEqual(registry.default_model(), "model-a")
+
+        empty_registry: LLMRegistry = LLMRegistry()
+        empty_registry.register("echo", EchoProvider(), [
+            ModelInfo(name="echo", provider="echo"),
+        ])
+        empty_registry.register("local", MissingDiscovery(), [], default=True)
+        self.assertEqual(empty_registry.default_model(), "")
 
     def test_registry_stream(self):
         registry = LLMRegistry(self.usage)

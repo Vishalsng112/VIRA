@@ -6,10 +6,14 @@ from typing import Any, Iterable
 
 from vira_server.api.composition import DEFAULT_MODULES
 from vira_server.api.persistence import apply_migrations, build_ownership_registry
-from vira_server.core.contracts import Health
+from vira_server.core.contracts import Component, Health
 from vira_server.platform.container import DependencyContainer
 from vira_server.platform.health import HealthReport
-from vira_server.platform.modules import ModuleDescriptor, ordered_modules
+from vira_server.platform.modules import (
+    ModuleComponent,
+    ModuleDescriptor,
+    ordered_modules,
+)
 from vira_server.platform.runtime import PlatformRuntime
 from vira_server.platform.settings import ServerSettings
 from vira_server.security.events import SecurityEventAuthorizer
@@ -46,7 +50,12 @@ class KernelHost:
                 self.container.register_value(f"module.{module.name}", value)
                 self._module_values[module.name] = value
                 if module.component:
-                    self.supervisor.register(value)
+                    component = (
+                        value
+                        if isinstance(value, Component)
+                        else ModuleComponent(module.name, value)
+                    )
+                    self.supervisor.register(component)
             security = self._module_values.get("security")
             if security is not None and hasattr(security, "service"):
                 self.platform.events.authorizer = SecurityEventAuthorizer(security.service)

@@ -383,7 +383,7 @@ Approval dialog shows the request and proposed scope:
 ```text
 Approve this call?
 
-Tool: workspace.write_file
+Tool: dev.write
 Action: write
 Resource: /repo/flutter_gym_app/pubspec.yaml
 Environment: host workspace
@@ -432,8 +432,9 @@ Outcomes:
 ## What not to do
 
 - Do not approve a namespace such as `workspace` or `sandbox`.
-- Do not approve a whole sandbox namespace; the file operations are already
-  split into narrow `sandbox.*` tools and commands use `shell.run`.
+- Do not approve a whole workspace namespace; the `dev.*` pack already splits
+  file operations (`dev.read`, `dev.write`, `dev.list`) from command execution
+  (`dev.exec`).
 - Do not let a run-scoped grant cross runs.
 - Do not let a host grant authorize sandbox execution.
 - Do not let a parent grant silently authorize a child.

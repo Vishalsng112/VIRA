@@ -32,6 +32,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+COPY --chown=vira:vira VERSION ./VERSION
 COPY --chown=vira:vira vira_server ./vira_server
 COPY --chown=vira:vira config.yaml ./config.yaml
 COPY --chown=vira:vira deploy/entrypoint.sh ./entrypoint.sh

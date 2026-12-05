@@ -26,8 +26,6 @@ from vira_server.client_api.pagination import paginate
 from vira_server.core.contracts import AuthenticationError
 from vira_server.devices.contracts import (
     CommandAckRequest,
-    DeviceEvent,
-    DeviceEventBatch,
     IngestResult,
 )
 from vira_server.devices.service import DeviceService
@@ -188,14 +186,7 @@ def build_device_router(
         principal: DevicePrincipal = Depends(current_device),
     ) -> IngestResult:
         events = [
-            DeviceEvent(
-                event_id=item.event_id,
-                device_id=principal.device_id,
-                event_type=item.event_type,
-                schema_version=item.schema_version,
-                occurred_at=item.occurred_at,
-                payload=item.payload,
-            )
+            item.to_event(principal.device_id)
             for item in body.events
         ]
         return devices.ingest(events)

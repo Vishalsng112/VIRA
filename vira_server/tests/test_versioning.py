@@ -8,6 +8,8 @@ import unittest
 from pathlib import Path
 
 from vira_server import __version__
+from vira_server.client_api import SERVER_VERSION as CLIENT_VERSION
+from vira_server.platform.settings import ServerSettings
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -18,6 +20,14 @@ CHANGELOG = ROOT / "docs" / "project" / "CHANGELOG.md"
 class VersionTests(unittest.TestCase):
     def test_server_matches_version_file(self):
         self.assertEqual(__version__, VERSION)
+
+    def test_runtime_metadata_matches_version_file(self):
+        self.assertEqual(ServerSettings().server_version, VERSION)
+        self.assertEqual(CLIENT_VERSION, VERSION)
+
+    def test_container_includes_version_file(self):
+        dockerfile = (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY --chown=vira:vira VERSION ./VERSION", dockerfile)
 
     def test_companion_matches_version_file(self):
         text = (ROOT / "vira_client" / "pubspec.yaml").read_text(encoding="utf-8")

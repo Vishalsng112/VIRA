@@ -644,13 +644,17 @@ class KnowledgeService:
 
     def health(self) -> dict:
         stats = self.knowledge.stats()
+        vector_health: dict[str, object] = self.knowledge.vectors.health()
+        healthy: bool = bool(vector_health.get("healthy"))
         return {
-            "status": "ok",
+            "status": "ok" if healthy else "degraded",
+            "healthy": healthy,
             "knowledge": stats,
             "memories": self.memory.count(),
             "documents": self.documents.count(),
-            "embeddings": self.knowledge.vectors.count(),
+            "embeddings": int(vector_health.get("embeddings") or 0),
             "embedding_spec": self.knowledge.vectors.spec(),
+            "embedding_health": vector_health,
         }
 
     def list_documents(self, user_id: int, limit: int = 100) -> list[DocumentRef]:

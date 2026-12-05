@@ -27,7 +27,6 @@ server:
   knowledge:
     embedding_provider: ollama
     embedding_model: qwen3-embedding:0.6b
-    embedding_base_url: http://ollama:11434
     embedding_timeout_seconds: 30
     embedding_batch_size: 32
     reranker_provider: ollama

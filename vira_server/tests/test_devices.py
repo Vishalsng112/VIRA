@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from vira_server.api.app import create_app
 from vira_server.api.persistence import apply_migrations, build_ownership_registry, database_from_settings
@@ -161,6 +162,67 @@ class DeviceApiTests(unittest.TestCase):
         self.assertEqual(insight.status_code, 200)
         self.assertEqual(insight.json()["focus_minutes"], 20)
         self.assertEqual(self.client.get("/api/v1/devices").status_code, 200)
+
+    def test_device_event_body_cannot_choose_device_id(self):
+        registered: Response = self.client.post("/api/v1/devices", json={
+            "name": "Event Phone",
+            "platform": "android",
+        })
+        payload: dict = registered.json()
+        device_id: str = payload["device"]["device_id"]
+        credential: str = payload["credential"]
+        consent: Response = self.client.post(
+            f"/api/v1/devices/{device_id}/consent",
+            json={"event_type": "screen_time", "granted": True},
+        )
+        self.assertEqual(consent.status_code, 200)
+
+        internal: Response = self.client.post(
+            "/api/v1/client/events",
+            headers={"x-device-credential": credential},
+            json={"events": [{
+                "event_id": "internal-no-device-id",
+                "event_type": "screen_time",
+                "occurred_at": "2026-12-04T10:00:00+00:00",
+                "payload": {"focus_minutes": 10, "screen_minutes": 20},
+            }]},
+        )
+        self.assertEqual(internal.status_code, 200)
+        self.assertEqual(internal.json()["accepted"], 1)
+
+        client_api: Response = self.client.post(
+            "/app/v1/client/events",
+            headers={"x-device-credential": credential},
+            json={"events": [{
+                "event_id": "client-no-device-id",
+                "event_type": "screen_time",
+                "occurred_at": "2026-12-04T10:01:00+00:00",
+                "payload": {"focus_minutes": 10, "screen_minutes": 20},
+            }]},
+        )
+        self.assertEqual(client_api.status_code, 200)
+        self.assertEqual(client_api.json()["accepted"], 1)
+
+        spoofed: Response = self.client.post(
+            "/api/v1/client/events",
+            headers={"x-device-credential": credential},
+            json={"events": [{
+                "event_id": "internal-spoofed-device-id",
+                "device_id": "some-other-device",
+                "event_type": "screen_time",
+                "occurred_at": "2026-12-04T10:02:00+00:00",
+                "payload": {"focus_minutes": 10, "screen_minutes": 20},
+            }]},
+        )
+        self.assertEqual(spoofed.status_code, 200)
+        self.assertEqual(spoofed.json()["accepted"], 1)
+
+        insight: Response = self.client.post(
+            f"/api/v1/devices/{device_id}/insights/refresh",
+            json={"day": "2026-12-04"},
+        )
+        self.assertEqual(insight.status_code, 200)
+        self.assertEqual(insight.json()["event_count"], 3)
 
     def test_device_routes_require_user_auth(self):
         self.client.post("/api/v1/auth/logout")

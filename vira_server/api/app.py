@@ -134,7 +134,7 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="VIRA Server",
-        version="0.1.0",
+        version=resolved.server_version,
         docs_url="/docs",
         openapi_url="/openapi.json",
         lifespan=lifespan,

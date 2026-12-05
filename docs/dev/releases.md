@@ -72,8 +72,9 @@ Prereleases get only the exact version tag.
    ```
 
 3. Run `python3 -m vira_server doctor` against a clean install.
-4. Update `VERSION`, `vira_server.__version__`, `vira_client/pubspec.yaml`,
+4. Update `VERSION`, `vira_client/pubspec.yaml`,
    `vira_server/web/frontend/package.json` and `docs/project/CHANGELOG.md`.
+   `vira_server.__version__` and runtime metadata are derived from `VERSION`.
 5. Validate the release locally:
 
    ```bash

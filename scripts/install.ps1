@@ -231,7 +231,8 @@ if (Test-Path $envPath) {
     "VIRA_BIND_ADDRESS=$BindAddress",
     "VIRA_PORT=$Port",
     "VIRA_OLLAMA_MODEL=$Model",
-    "VIRA_SERVER_IMAGE=$Image"
+    "VIRA_SERVER_IMAGE=$Image",
+    "VIRA_DOCKER_GID=$(if ($env:VIRA_DOCKER_GID) { $env:VIRA_DOCKER_GID } else { '0' })"
   )
   if ($OllamaUrl) { $lines += "VIRA_OLLAMA_URL=$OllamaUrl" }
   Set-Content -Path $envPath -Value $lines -Encoding ASCII

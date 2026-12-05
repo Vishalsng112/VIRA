@@ -75,24 +75,43 @@ class ApprovalStore:
         return [self._row(row) for row in rows]
 
     def approve(self, approval_id: str) -> bool:
-        return self._set_status(approval_id, "approved")
-
-    def deny(self, approval_id: str) -> bool:
-        return self._set_status(approval_id, "denied")
-
-    def consume(self, approval_id: str) -> bool:
-        approval = self.get(approval_id)
-        if approval is None or approval.status != "approved":
-            return False
-        if is_expired(approval.expires_at):
-            return False
-        return self._set_status(approval_id, "consumed")
-
-    def _set_status(self, approval_id: str, status: str) -> bool:
         with self.scope.transaction() as connection:
             cursor = connection.execute(
-                "UPDATE approvals SET status = ? WHERE approval_id = ?",
-                (status, approval_id),
+                """
+                UPDATE approvals
+                SET status = 'approved'
+                WHERE approval_id = ?
+                  AND status IN ('pending', 'approved')
+                  AND (expires_at = '' OR expires_at > ?)
+                """,
+                (approval_id, iso_now()),
+            )
+            return cursor.rowcount == 1
+
+    def deny(self, approval_id: str) -> bool:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE approvals
+                SET status = 'denied'
+                WHERE approval_id = ?
+                  AND status IN ('pending', 'approved')
+                """,
+                (approval_id,),
+            )
+            return cursor.rowcount == 1
+
+    def consume(self, approval_id: str) -> bool:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE approvals
+                SET status = 'consumed'
+                WHERE approval_id = ?
+                  AND status = 'approved'
+                  AND (expires_at = '' OR expires_at > ?)
+                """,
+                (approval_id, iso_now()),
             )
             return cursor.rowcount == 1
 

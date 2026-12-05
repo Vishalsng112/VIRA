@@ -112,9 +112,9 @@ python -m vira_server doctor
 python -m vira_server doctor
 ```
 
-The doctor checks Docker and Compose, Ollama reachability, the selected model
-and its context size, port conflicts, the Chatbot agent, database writability
-and the master key. It prints a fix for every warning or failure. See
+The doctor checks Python dependencies, writable data/workspace/storage
+directories, database health, the configured LLM provider and model, Ollama
+reachability and context size, and sandbox runtime availability. See
 [Troubleshooting](troubleshooting.md#run-the-doctor) for the full list.
 
 ## Cloud fallback
@@ -163,6 +163,10 @@ A larger Ollama host also works:
 ```bash
 VIRA_OLLAMA_URL=http://gpu-box.lan:11434 python -m vira_server api
 ```
+
+`VIRA_OLLAMA_URL` also moves Ollama-backed embeddings and reranking to that
+host unless `VIRA_EMBEDDING_BASE_URL` or `VIRA_RERANKER_BASE_URL` explicitly
+override them.
 
 ## Switch models without restarting
 

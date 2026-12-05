@@ -28,6 +28,29 @@ class DeviceEvent(StrictModel):
     payload: dict[str, Any] = {}
 
 
+class DeviceEventInput(StrictModel):
+    event_id: str
+    device_id: str = ""
+    event_type: str
+    schema_version: int = 1
+    occurred_at: str
+    payload: dict[str, Any] = {}
+
+    def to_event(self, device_id: str) -> DeviceEvent:
+        return DeviceEvent(
+            event_id=self.event_id,
+            device_id=device_id,
+            event_type=self.event_type,
+            schema_version=self.schema_version,
+            occurred_at=self.occurred_at,
+            payload=self.payload,
+        )
+
+
+class DeviceEventInputBatch(StrictModel):
+    events: list[DeviceEventInput] = []
+
+
 class Consent(StrictModel):
     device_id: str
     event_type: str

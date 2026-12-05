@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from vira_server.agent.contracts import AgentDefinitionUpdate, RunStatus, TaskRequest
 from vira_server.agent.runtime import AgentRuntime
@@ -280,6 +281,22 @@ class AgentApiTests(unittest.TestCase):
         })
         self.assertEqual(child.status_code, 200)
         self.assertEqual(child.json()["agent_id"], "researcher")
+
+    def test_agent_list_includes_stable_agent_id(self):
+        listed: Response = self.client.get("/api/v1/agents")
+        self.assertEqual(listed.status_code, 200)
+        items: list[dict] = listed.json()
+        self.assertTrue(items)
+        for item in items:
+            self.assertEqual(item["agent_id"], item["name"])
+            detail: Response = self.client.get(
+                f"/api/v1/agents/{item['name']}"
+            )
+            self.assertEqual(detail.status_code, 200)
+            self.assertEqual(
+                detail.json()["agent"]["agent_id"],
+                item["agent_id"],
+            )
 
     def test_delete_single_and_all_conversations(self):
         first = self.client.post("/api/v1/conversations", json={"title": "One"})

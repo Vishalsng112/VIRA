@@ -57,21 +57,19 @@ Run the first-run doctor after editing configuration:
 
 ```bash
 python -m vira_server doctor
-python -m vira_server doctor --json
 ```
 
-It validates config coherence before the server reaches the browser:
+It checks the runtime dependencies before the server reaches the browser:
 
-| Check | Warns when |
+| Check | Fails when |
 |---|---|
-| `config_keys` | A top-level or nested key is not part of the known schema |
-| `access` | The selected provider is unknown, Cloudflare has no hostname, `custom` has no `public_url`, or a selected LAN/Tailscale provider is disabled |
-| `notifications` | Relay is selected with no relay URL, FCM is missing its service account or project id, or the provider is unknown |
-| `tls` | Secure cookies are used over plain HTTP, or HTTPS is configured with non-secure cookies |
-| `model` | The configured model is missing, too small, or has a low context window |
+| Python dependencies | A required package is missing |
+| `data_dir`, `workspace_root`, `storage_root` | A configured path is not writable |
+| `database`, `sqlite` | The database is unhealthy or unavailable |
+| `llm` | The configured provider is unreachable, the selected Ollama model is missing, or `context_window` exceeds the model context |
+| `sandbox` | The configured sandbox backend or runtime is unavailable |
 
-Warnings do not block startup, but each one prints a concrete fix. Unknown keys
-are worth removing: a misspelled section is silently ignored at runtime.
+The command exits non-zero and names every failed check.
 
 ## Ollama provider options
 
@@ -116,7 +114,7 @@ server:
   knowledge:
     embedding_provider: ollama
     embedding_model: qwen3-embedding:0.6b
-    embedding_base_url: http://127.0.0.1:11434
+    embedding_base_url: ""          # blank = local Ollama
     embedding_timeout_seconds: 30
     embedding_batch_size: 32
     context_chars: 4000
@@ -136,8 +134,11 @@ server:
 ```
 
 `embedding_provider: hash` remains available for dependency-free tests and
-offline runs. `context_chars` caps the knowledge excerpt injected into an
-agent's system context. `sqlite-vec` provides the ANN candidate index on SQLite; PostgreSQL uses
+offline runs. A blank embedding or reranker base URL inherits the configured
+Ollama provider URL, so `VIRA_OLLAMA_URL` moves chat, embeddings and reranking
+together. Use `VIRA_EMBEDDING_BASE_URL` or `VIRA_RERANKER_BASE_URL` to point
+those features at a different host. `context_chars` caps the knowledge excerpt
+injected into an agent's system context. `sqlite-vec` provides the ANN candidate index on SQLite; PostgreSQL uses
 pgvector when the extension is available. Otherwise the exact vector path is
 used. The Ollama reranker is enabled in the default config; set
 `reranker_provider: ""` to disable it when latency matters more than precision.

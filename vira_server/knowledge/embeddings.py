@@ -11,6 +11,7 @@ from typing import Iterable, Protocol, runtime_checkable
 
 import httpx
 
+from vira_server.core.contracts import ViraError
 from vira_server.knowledge.ann import AnnIndex
 from vira_server.platform.clock import iso_now
 from vira_server.platform.database import Database
@@ -18,8 +19,16 @@ from vira_server.platform.ownership import OwnershipRegistry
 from vira_server.platform.repository import RepositoryScope
 
 
-class EmbeddingError(RuntimeError):
+class EmbeddingError(ViraError):
     """An embedding provider failed to produce vectors."""
+
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
+        super().__init__(
+            "knowledge.embedding_unavailable",
+            message,
+            503,
+            retryable,
+        )
 
 
 @runtime_checkable
@@ -69,7 +78,7 @@ class OllamaEmbeddingProvider:
         self.batch_size = max(1, batch_size)
         self.dimension = dimension
 
-    def embed_batch(self, texts: list[str]) -> list[list[float]]:
+    def _embed_batch(self, texts: list[str], timeout: float) -> list[list[float]]:
         if not texts:
             return []
         vectors: list[list[float]] = []
@@ -79,7 +88,7 @@ class OllamaEmbeddingProvider:
                 response = httpx.post(
                     f"{self.base_url}/api/embed",
                     json={"model": self.model, "input": batch},
-                    timeout=self.timeout,
+                    timeout=timeout,
                 )
                 response.raise_for_status()
                 payload = response.json()
@@ -101,9 +110,13 @@ class OllamaEmbeddingProvider:
             vectors.extend(chunk)
         return vectors
 
+    def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        return self._embed_batch(texts, self.timeout)
+
     def probe(self) -> dict:
         started = time.monotonic()
-        vector = self.embed_batch(["retrieval health probe"])[0]
+        timeout = min(self.timeout, 5.0)
+        vector = self._embed_batch(["retrieval health probe"], timeout)[0]
         return {
             "provider": self.provider,
             "model": self.model,

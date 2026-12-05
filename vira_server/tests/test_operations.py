@@ -94,9 +94,17 @@ class OperationsServiceTests(unittest.TestCase):
     def test_backup_create_and_restore(self):
         backup = BackupService(self.backup_store, self.settings)
         record = backup.create()
-        self.assertTrue(Path(record.path).exists())
+        self.assertTrue(record.encrypted)
+        self.assertTrue(record.path.endswith(".sqlite3.enc"))
+        self.assertFalse(Path(record.path).read_text().startswith("SQLite"))
+        key_path = self.settings.data_dir / "backup.key"
+        self.assertTrue(key_path.exists())
+        self.assertEqual(key_path.stat().st_mode & 0o777, 0o600)
         self.assertTrue(backup.restore(record.backup_id))
         self.assertEqual(len(backup.list()), 1)
+        second = BackupService(self.backup_store, self.settings).create()
+        self.assertTrue(second.encrypted)
+        self.assertTrue(backup.restore(second.backup_id))
 
     def test_restored_database_boots(self):
         backup = BackupService(self.backup_store, self.settings)

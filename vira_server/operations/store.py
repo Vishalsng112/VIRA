@@ -13,13 +13,11 @@ from vira_server.operations.contracts import (
     JobStatus,
     WorkerHealth,
 )
+from vira_server.operations.migrations import MODULE, TABLES
 from vira_server.platform.clock import iso_after, iso_now
 from vira_server.platform.database import Database
 from vira_server.platform.ownership import OwnershipRegistry
 from vira_server.platform.repository import RepositoryScope
-
-MODULE = "operations"
-TABLES = ("jobs", "job_leases", "outbox_events", "alerts", "backup_records")
 
 
 def _json(value) -> str:
@@ -195,26 +193,80 @@ class JobStore:
             )
             return cursor.rowcount
 
-    def worker_health(self, worker_id: str = "") -> WorkerHealth:
+    def heartbeat(self, worker_id: str) -> None:
+        now = iso_now()
+        with self.scope.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO worker_heartbeats (worker_id, started_at, last_seen_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT (worker_id) DO UPDATE SET
+                    last_seen_at = excluded.last_seen_at
+                """,
+                (worker_id, now, now),
+            )
+
+    def retire_worker(self, worker_id: str) -> None:
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "DELETE FROM worker_heartbeats WHERE worker_id = ?",
+                (worker_id,),
+            )
+
+    def worker_health(
+        self,
+        worker_id: str = "",
+        stale_after_seconds: int = 60,
+    ) -> WorkerHealth:
         counts = self.count_by_status()
+        cutoff = iso_after(-max(1, stale_after_seconds))
         if worker_id:
-            row = self.scope.fetchone(
+            heartbeat = self.scope.fetchone(
+                "SELECT started_at, last_seen_at FROM worker_heartbeats "
+                "WHERE worker_id = ?",
+                (worker_id,),
+            )
+            lease = self.scope.fetchone(
                 "SELECT COUNT(*) AS count, MAX(expires_at) AS last_expires "
                 "FROM job_leases WHERE worker_id = ?",
                 (worker_id,),
             )
-        else:
-            row = self.scope.fetchone(
-                "SELECT COUNT(*) AS count, MAX(expires_at) AS last_expires FROM job_leases"
+            last_seen = str(heartbeat["last_seen_at"] or "") if heartbeat else ""
+            return WorkerHealth(
+                worker_id=worker_id,
+                active_workers=[worker_id] if last_seen >= cutoff else [],
+                active=bool(last_seen and last_seen >= cutoff),
+                leases=int(lease["count"]) if lease else 0,
+                running=counts.get("running", 0),
+                queued=counts.get("queued", 0),
+                failed=counts.get("failed", 0),
+                dead_letter=counts.get("dead_letter", 0),
+                last_lease_at=str(lease["last_expires"] or "") if lease else "",
+                last_seen_at=last_seen,
             )
+        heartbeats = self.scope.fetchall(
+            "SELECT worker_id, last_seen_at FROM worker_heartbeats "
+            "WHERE last_seen_at >= ? ORDER BY last_seen_at DESC",
+            (cutoff,),
+        )
+        lease = self.scope.fetchone(
+            "SELECT COUNT(*) AS count, MAX(expires_at) AS last_expires FROM job_leases"
+        )
+        active_workers = [str(row["worker_id"]) for row in heartbeats]
+        last_seen_at = (
+            str(heartbeats[0]["last_seen_at"] or "") if heartbeats else ""
+        )
         return WorkerHealth(
-            worker_id=worker_id,
-            leases=int(row["count"]) if row else 0,
+            worker_id=active_workers[0] if active_workers else "",
+            active_workers=active_workers,
+            active=bool(active_workers),
+            leases=int(lease["count"]) if lease else 0,
             running=counts.get("running", 0),
             queued=counts.get("queued", 0),
             failed=counts.get("failed", 0),
             dead_letter=counts.get("dead_letter", 0),
-            last_lease_at=str(row["last_expires"] or "") if row else "",
+            last_lease_at=str(lease["last_expires"] or "") if lease else "",
+            last_seen_at=last_seen_at,
         )
 
     @staticmethod

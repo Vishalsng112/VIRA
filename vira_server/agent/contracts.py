@@ -5,6 +5,8 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Protocol, runtime_checkable
 
+from pydantic import computed_field
+
 from vira_server.core.contracts import StrictModel
 from vira_server.identity.contracts import Principal
 from vira_server.integrations.contracts import LLMMessage
@@ -29,6 +31,11 @@ class AgentDefinition(StrictModel):
     hidden: bool = False
     strategy: str = "react"
     user_id: int | None = None
+
+    @computed_field
+    @property
+    def agent_id(self) -> str:
+        return self.name
 
 
 class AgentDefinitionCreate(StrictModel):

@@ -8,20 +8,10 @@ Before changing anything, run the first-run health check from the VIRA directory
 python -m vira_server doctor
 ```
 
-Or, if you only want a machine-readable report:
-
-```bash
-python -m vira_server doctor --json
-```
-
-It checks Docker and Compose, Ollama reachability, the selected model and its
-context size, port conflicts, TLS/cookie coherence, the Chatbot agent, database
-writability and the master key. Every warning or failure prints a suggested fix.
-
-The TLS check catches the most common local sign-in problem: `auth_cookie_secure`
-is `true` while the dashboard is opened over plain `http://`, so the browser
-refuses to store the `Secure` session cookie. Keep `auth_cookie_secure: false` for
-local HTTP, or set it to `true` and open the HTTPS URL behind a trusted proxy.
+It checks Python dependencies, writable data/workspace/storage directories,
+database health, the configured LLM provider and model, Ollama reachability and
+context size, and sandbox runtime availability. The summary names every failed
+check.
 
 If the Chatbot is slow or makes poor tool choices, read
 [Choose a local model](models.md) before concluding the server is broken.

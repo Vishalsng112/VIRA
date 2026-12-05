@@ -9,12 +9,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from vira_server.api.app import create_app
 from vira_server.api.persistence import apply_migrations, build_ownership_registry, database_from_settings
 from vira_server.integrations.contracts import NotificationCreateRequest
 from vira_server.integrations.store import NotificationStore
-from vira_server.operations.contracts import MaintenanceResult
+from vira_server.operations.contracts import MaintenanceResult, WorkerHealth
 from vira_server.operations.maintenance import MaintenanceService
 from vira_server.operations.service import AlertService, BackupService, JobService
 from vira_server.operations.store import AlertStore, BackupStore, JobStore, OutboxStore
@@ -43,6 +44,25 @@ class MaintenanceParityTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_worker_health_reports_heartbeats_and_stale_workers(self):
+        self.jobs.heartbeat("worker-1")
+        aggregate: WorkerHealth = self.jobs.worker_health()
+        self.assertTrue(aggregate.active)
+        self.assertEqual(aggregate.worker_id, "worker-1")
+        self.assertEqual(aggregate.active_workers, ["worker-1"])
+        detail: WorkerHealth = self.jobs.worker_health("worker-1")
+        self.assertTrue(detail.active)
+        self.assertEqual(detail.worker_id, "worker-1")
+        with self.database.transaction() as connection:
+            connection.execute(
+                "UPDATE worker_heartbeats SET last_seen_at = ? WHERE worker_id = ?",
+                ("2000-01-01T00:00:00+00:00", "worker-1"),
+            )
+        stale: WorkerHealth = self.jobs.worker_health()
+        self.assertFalse(stale.active)
+        self.assertEqual(stale.active_workers, [])
+        self.assertEqual(stale.worker_id, "")
 
     def test_retention_rollup_reindex_and_backup_handlers(self):
         service = JobService(self.jobs)
@@ -97,11 +117,13 @@ class MaintenanceParityTests(unittest.TestCase):
             "backup_encryption_key": "backup-secret",
             "backup_retention_count": 2,
         })
+        (settings.data_dir / "backup.key").unlink(missing_ok=True)
         service = BackupService(BackupStore(self.database, self.ownership), settings)
         first = service.create()
         self.assertTrue(first.encrypted)
         self.assertTrue(first.path.endswith(".sqlite3.enc"))
         self.assertFalse(Path(first.path).read_text().startswith("SQLite"))
+        self.assertFalse((settings.data_dir / "backup.key").exists())
         self.assertTrue(service.restore(first.backup_id))
         second = service.create()
         third = service.create()
@@ -212,8 +234,17 @@ class OperationsParityApiTests(unittest.TestCase):
         self.assertEqual(retention.status_code, 200)
         reindex = self.client.post("/api/v1/operations/maintenance/reindex")
         self.assertEqual(reindex.status_code, 200)
-        worker = self.client.get("/api/v1/operations/worker/health")
+        operations.jobs.store.heartbeat("api-worker")
+        worker: Response = self.client.get("/api/v1/operations/worker/health")
         self.assertEqual(worker.status_code, 200)
+        self.assertTrue(worker.json()["active"])
+        self.assertEqual(worker.json()["worker_id"], "api-worker")
+        self.assertEqual(worker.json()["active_workers"], ["api-worker"])
+        specific: Response = self.client.get(
+            "/api/v1/operations/worker/health",
+            params={"worker_id": "api-worker"},
+        )
+        self.assertTrue(specific.json()["active"])
         broker = self.client.get("/api/v1/operations/broker")
         self.assertEqual(broker.json()["backend"], "database")
         self.client.post("/api/v1/agents/assistant/runs", json={"message": "outbox"})
@@ -222,6 +253,20 @@ class OperationsParityApiTests(unittest.TestCase):
         self.assertTrue(any(
             item["event_type"] == "agent.run.finished" for item in outbox.json()
         ))
+
+    def test_outbox_publish_rejects_unexpected_body(self):
+        self.client.post("/api/v1/agents/assistant/runs", json={
+            "message": "outbox publish body contract",
+        })
+        bodyless: Response = self.client.post("/api/v1/operations/outbox/publish")
+        self.assertEqual(bodyless.status_code, 200)
+        self.assertGreaterEqual(bodyless.json()["published"], 1)
+        rejected: Response = self.client.post(
+            "/api/v1/operations/outbox/publish",
+            json={"event_type": "tester.event", "payload": {"ok": True}},
+        )
+        self.assertEqual(rejected.status_code, 422)
+        self.assertEqual(rejected.json()["error"]["code"], "validation.invalid")
 
     def test_backup_restore_live_prune_and_alerts(self):
         backup = self.client.post("/api/v1/operations/backups")

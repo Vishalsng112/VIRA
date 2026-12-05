@@ -377,6 +377,14 @@ fi
 # ---------------------------------------------------------------------------
 cd "$INSTALL_DIR"
 
+DOCKER_GID="${VIRA_DOCKER_GID:-}"
+if [ -z "$DOCKER_GID" ]; then
+  DOCKER_GID="0"
+  if [ -S /var/run/docker.sock ]; then
+    DOCKER_GID="$(stat -c '%g' /var/run/docker.sock 2>/dev/null || stat -f '%g' /var/run/docker.sock 2>/dev/null || echo 0)"
+  fi
+fi
+
 if [ -f .env ]; then
   info "Keeping existing .env"
 else
@@ -385,6 +393,7 @@ VIRA_BIND_ADDRESS=${BIND_ADDRESS}
 VIRA_PORT=${PORT}
 VIRA_OLLAMA_MODEL=${MODEL}
 VIRA_SERVER_IMAGE=${IMAGE}
+VIRA_DOCKER_GID=${DOCKER_GID}
 EOF
   if [ -n "$OLLAMA_URL" ]; then
     printf 'VIRA_OLLAMA_URL=%s\n' "$OLLAMA_URL" >> .env

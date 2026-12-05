@@ -28,6 +28,7 @@ database; a serving instance may have accepted writes since the backup, so
 treat mismatches as informational and run the drill on an idle instance for
 a strict count comparison.
 
-Back up the database together with the workspace and storage volumes. If
-encrypted backups are enabled, store `backup_encryption_key` separately.
+Back up the database together with the workspace and storage volumes. Backups
+are encrypted by default. Store `backup_encryption_key` or the generated
+`data/backup.key` separately from the backup artifacts.
 

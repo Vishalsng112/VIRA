@@ -41,9 +41,10 @@ If the card reports a problem and you want the full diagnostic:
 python -m vira_server doctor
 ```
 
-It verifies Docker, Ollama, the selected model and context, the port, the
-Chatbot, the database and the master key. If the model is too small for your
-hardware, see [Choose a local model](models.md).
+It verifies Python dependencies, writable directories, the database, the
+configured LLM provider/model (including Ollama reachability and context size)
+and sandbox runtime availability. If the model is too small for your hardware,
+see [Choose a local model](models.md).
 
 !!! info "Review before you run"
     The installers are plain shell and PowerShell scripts in

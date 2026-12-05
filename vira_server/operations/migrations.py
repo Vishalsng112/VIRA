@@ -9,6 +9,7 @@ MODULE = "operations"
 TABLES = (
     "jobs",
     "job_leases",
+    "worker_heartbeats",
     "outbox_events",
     "alerts",
     "backup_records",
@@ -79,6 +80,20 @@ MIGRATIONS: tuple[Migration, ...] = (
         name="operations_parity",
         statements=(
             "ALTER TABLE backup_records ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0",
+        ),
+    ),
+    Migration(
+        module=MODULE,
+        version=3,
+        name="worker_heartbeats",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS worker_heartbeats (
+                worker_id TEXT PRIMARY KEY,
+                started_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL
+            )
+            """,
         ),
     ),
 )

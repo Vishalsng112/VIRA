@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Callable
 
+from vira_server.core.contracts import Health, HealthState
 from vira_server.agent.runtime import AgentRuntime
 from vira_server.agent.service import AgentService
 from vira_server.agent.store import AgentStore
@@ -66,16 +68,30 @@ from vira_server.tools.registry import ToolCatalog, ToolRegistryImpl
 from vira_server.tools.store import ToolCallStore, ToolEffectStore
 
 
+def _health(check: Callable[[], object], detail: str = "") -> Health:
+    try:
+        check()
+    except Exception as exc:
+        return Health(state=HealthState.FAILED, detail=str(exc))
+    return Health(state=HealthState.HEALTHY, detail=detail)
+
+
 @dataclass(frozen=True)
 class IdentityModule:
     store: IdentityStore
     service: IdentityService
+
+    def health(self) -> Health:
+        return _health(self.store.count_users)
 
 
 @dataclass(frozen=True)
 class DeviceModule:
     store: DeviceStore
     service: DeviceService
+
+    def health(self) -> Health:
+        return _health(lambda: self.service.list_devices(0))
 
 
 @dataclass(frozen=True)
@@ -84,6 +100,9 @@ class ExecutionModule:
     workspaces: WorkspaceService
     sandboxes: SandboxService
     storage: LocalStorage
+
+    def health(self) -> Health:
+        return _health(lambda: self.workspaces.list_for_user(0))
 
 
 @dataclass(frozen=True)
@@ -99,6 +118,9 @@ class IntegrationModule:
     updates: UpdateService
     usage: LLMUsageStore
 
+    def health(self) -> Health:
+        return _health(self.providers.models)
+
 
 @dataclass(frozen=True)
 class KnowledgeModule:
@@ -107,12 +129,18 @@ class KnowledgeModule:
     documents: DocumentStore
     service: KnowledgeService
 
+    def health(self) -> Health:
+        return _health(lambda: self.store.count_items(0))
+
 
 @dataclass(frozen=True)
 class AgentModule:
     store: AgentStore
     runtime: AgentRuntime
     service: AgentService
+
+    def health(self) -> Health:
+        return _health(self.store.list_definitions)
 
 
 @dataclass(frozen=True)
@@ -122,6 +150,9 @@ class ToolModule:
     audit: ToolCallStore
     executor: ToolExecutor
     mcp: MCPManager
+
+    def health(self) -> Health:
+        return _health(self.catalog.list)
 
 
 @dataclass(frozen=True)
@@ -134,6 +165,9 @@ class OperationsModule:
     maintenance: MaintenanceService
     broker: object
 
+    def health(self) -> Health:
+        return _health(lambda: self.jobs.list(limit=1))
+
 
 @dataclass(frozen=True)
 class SecurityModule:
@@ -141,6 +175,9 @@ class SecurityModule:
     approvals: ApprovalStore
     grants: GrantStore
     service: SecurityService
+
+    def health(self) -> Health:
+        return _health(self.service.engine_rules)
 
 
 def build_identity_module(container: DependencyContainer) -> IdentityModule:

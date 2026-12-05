@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import os
+import secrets
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,10 +97,33 @@ class BackupService:
     def __init__(self, store: BackupStore, settings: ServerSettings) -> None:
         self.store = store
         self.settings = settings
-        self.box = (
-            SecretBox(settings.backup_encryption_key)
-            if settings.backup_encryption_key else None
-        )
+        self.key_path = settings.data_dir / "backup.key"
+        self.box = SecretBox(self._encryption_key())
+
+    def _encryption_key(self) -> str:
+        configured = self.settings.backup_encryption_key.strip()
+        if configured:
+            return configured
+        try:
+            existing = self.key_path.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            existing = ""
+        if existing:
+            return existing
+        generated = secrets.token_urlsafe(48)
+        self.key_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            descriptor = os.open(
+                self.key_path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
+        except FileExistsError:
+            return self.key_path.read_text(encoding="utf-8").strip()
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(generated)
+        os.chmod(self.key_path, 0o600)
+        return generated
 
     def _source(self) -> Path:
         return self.settings.data_dir / "vira-server.sqlite3"

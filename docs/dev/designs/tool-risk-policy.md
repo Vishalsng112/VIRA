@@ -1,6 +1,6 @@
 # Tool capability and command-risk policy
 
-Status: historical — `runtime.run` removed; `shell.run` is the unified tool
+Status: historical — superseded by the unified `dev.*` workspace container
 Last updated: 2026-12-04
 Scope: replace per-command tools and tool-name approval gates with one
 capability-oriented command tool plus request-level risk classification.

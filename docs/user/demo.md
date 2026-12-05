@@ -109,8 +109,9 @@ Run the doctor first when a first session fails:
 python -m vira_server doctor
 ```
 
-It checks the model, its context size, Ollama, the port, the Chatbot, the
-database and the master key, and prints a fix for each problem.
+It checks Python dependencies, writable directories, the database, the
+configured LLM provider/model (including Ollama reachability and context size)
+and sandbox runtime availability.
 
 ## Safety boundary
 

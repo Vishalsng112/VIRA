@@ -72,6 +72,7 @@ async def run_worker(settings) -> None:
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     worker_id = str(uuid.uuid4())
+    job_store.heartbeat(worker_id)
     interval = max(0, int(settings.knowledge.memory_compaction_interval_hours)) * 3600
     next_compaction = time.monotonic() if interval else float("inf")
     sandbox_interval = max(1, int(settings.sandbox_cleanup_interval_seconds))
@@ -87,6 +88,7 @@ async def run_worker(settings) -> None:
     signal.signal(signal.SIGINT, request_stop)
     try:
         while not stop.is_set():
+            job_store.heartbeat(worker_id)
             if time.monotonic() >= next_compaction:
                 knowledge.compact_all()
                 next_compaction = time.monotonic() + interval
@@ -101,6 +103,7 @@ async def run_worker(settings) -> None:
                 except asyncio.TimeoutError:
                     pass
     finally:
+        job_store.retire_worker(worker_id)
         await runtime.stop()
 
 

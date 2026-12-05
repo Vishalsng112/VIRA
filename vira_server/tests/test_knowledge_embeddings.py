@@ -79,6 +79,24 @@ class EmbeddingProviderTests(unittest.TestCase):
         self.assertEqual(provider.model, "embed-test:latest")
         self.assertEqual(provider.batch_size, 8)
 
+    def test_build_ollama_provider_inherits_local_base_url(self):
+        settings = ServerSettings(
+            default_llm_provider="local",
+            llm_providers={
+                "local": {
+                    "type": "ollama",
+                    "base_url": "http://host-ollama:11434",
+                },
+            },
+            knowledge=KnowledgeSettings(
+                embedding_provider="ollama",
+                embedding_model="embed-test",
+            ),
+        )
+        provider = build_embedding_provider(settings)
+        self.assertIsInstance(provider, OllamaEmbeddingProvider)
+        self.assertEqual(provider.base_url, "http://host-ollama:11434")
+
 
 class VectorIndexTests(unittest.TestCase):
     def setUp(self):

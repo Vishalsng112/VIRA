@@ -12,6 +12,7 @@ from vira_server.devices.contracts import (
     Consent,
     Device,
     DeviceCommand,
+    DeviceEventInput,
     DeviceRegistration,
     InsightSummary,
     PairingSession,
@@ -23,6 +24,7 @@ from vira_server.execution.contracts import (
     WorkspaceSnapshot,
 )
 from vira_server.integrations.contracts import ModelInfo, Notification
+from vira_server.platform.version import SERVER_VERSION
 
 T = TypeVar("T")
 
@@ -58,7 +60,7 @@ class RefreshRequest(StrictModel):
 
 
 class ServerInfo(StrictModel):
-    version: str = "0.1.0"
+    version: str = SERVER_VERSION
     protocol: str = "app-v1"
     environment: str = "self-hosted"
 
@@ -302,13 +304,8 @@ class PairingClaim(StrictModel):
     capabilities: list[str] = []
 
 
-class ClientEventBody(StrictModel):
-    event_id: str
-    device_id: str = ""
-    event_type: str
-    schema_version: int = 1
-    occurred_at: str
-    payload: dict[str, Any] = {}
+class ClientEventBody(DeviceEventInput):
+    pass
 
 
 class ClientEventBatch(StrictModel):
@@ -322,7 +319,7 @@ class CommandAck(StrictModel):
 
 class AccountSummary(StrictModel):
     user: AppUser
-    server_version: str = "0.1.0"
+    server_version: str = SERVER_VERSION
 
 
 class PasswordChange(StrictModel):

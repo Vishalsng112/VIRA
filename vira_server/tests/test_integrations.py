@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from vira_server.api.app import create_app
 from vira_server.api.persistence import apply_migrations, build_ownership_registry, database_from_settings
@@ -81,6 +82,24 @@ class ProviderTests(unittest.TestCase):
         names = [model.name for model in registry.models()]
         self.assertIn("model-a", names)
         self.assertEqual(registry.default_name(), "local")
+
+    def test_configured_ollama_models_start_unavailable(self):
+        settings = ServerSettings(
+            default_llm_provider="local",
+            llm_providers={
+                "local": {
+                    "type": "ollama",
+                    "base_url": "http://model.local",
+                    "models": ["model-a"],
+                },
+            },
+        )
+        registry = build_provider_registry(settings)
+        local: ModelInfo = next(
+            item for item in registry.models() if item.provider == "local"
+        )
+        self.assertFalse(local.available)
+        self.assertTrue(any(item.name == "echo" for item in registry.models()))
 
     def test_ollama_provider_options_are_final(self):
         provider = OllamaProvider(
@@ -186,6 +205,7 @@ class ProviderTests(unittest.TestCase):
         models = registry.refresh_models()
         self.assertEqual([item.name for item in models], ["model-a", "model-b"])
         self.assertEqual([item.context_window for item in models], [8192, 4096])
+        self.assertTrue(all(item.available for item in models))
         self.assertEqual(registry.default_model(), "model-a")
         with self.assertRaises(ProviderError):
             registry.select("local", "stale")
@@ -316,6 +336,53 @@ class IntegrationApiTests(unittest.TestCase):
             f"/api/v1/notifications/{notification.json()['notification_id']}/read"
         )
         self.assertEqual(read.status_code, 200)
+
+    def test_models_report_unreachable_ollama_as_unavailable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = ServerSettings(
+                data_dir=Path(tmp),
+                default_llm_provider="local",
+                llm_providers={
+                    "local": {
+                        "type": "ollama",
+                        "base_url": "http://127.0.0.1:1",
+                        "models": ["qwen3.5:9b"],
+                    },
+                },
+            )
+            with TestClient(create_app(settings)) as client:
+                client.post("/api/v1/auth/setup", json={
+                    "username": "admin", "password": "password123",
+                })
+                client.post("/api/v1/auth/login", json={
+                    "username": "admin", "password": "password123",
+                })
+                models: Response = client.get("/api/v1/models")
+                self.assertEqual(models.status_code, 200)
+                local = next(
+                    item for item in models.json() if item["provider"] == "local"
+                )
+                self.assertFalse(local["available"])
+
+                chat: Response = client.post("/api/v1/llm/chat", json={
+                    "fallback": False,
+                    "messages": [{"role": "user", "content": "hi"}],
+                })
+                self.assertEqual(chat.status_code, 502)
+                self.assertEqual(
+                    chat.json()["error"]["code"],
+                    "integration.unavailable",
+                )
+                self.assertTrue(chat.json()["error"]["retryable"])
+
+                selected: Response = client.post("/api/v1/models/select", json={
+                    "provider": "missing",
+                })
+                self.assertEqual(selected.status_code, 502)
+                self.assertEqual(
+                    selected.json()["error"]["code"],
+                    "integration.unavailable",
+                )
 
 
 if __name__ == "__main__":

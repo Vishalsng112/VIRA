@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 
 from vira_server.identity.contracts import (
@@ -14,22 +15,11 @@ from vira_server.identity.contracts import (
     Session,
     User,
 )
+from vira_server.identity.migrations import MODULE, TABLES
 from vira_server.platform.clock import iso_now
 from vira_server.platform.database import Database
 from vira_server.platform.ownership import OwnershipRegistry
 from vira_server.platform.repository import RepositoryScope
-
-MODULE = "identity"
-TABLES = (
-    "users",
-    "sessions",
-    "auth_audit",
-    "organizations",
-    "organization_members",
-    "households",
-    "household_members",
-    "notebooks",
-)
 
 
 class IdentityStore:
@@ -39,6 +29,53 @@ class IdentityStore:
     def count_users(self) -> int:
         row = self.scope.fetchone("SELECT COUNT(*) AS count FROM users")
         return int(row["count"])
+
+    def load_login_attempts(self, key: str) -> tuple[list[float], float]:
+        row = self.scope.fetchone(
+            "SELECT failures, locked_until FROM login_attempts "
+            "WHERE attempt_key = ?",
+            (key,),
+        )
+        if row is None:
+            return [], 0.0
+        try:
+            loaded = json.loads(row["failures"] or "[]")
+        except (TypeError, json.JSONDecodeError):
+            loaded = []
+        failures: list[float] = []
+        if isinstance(loaded, list):
+            for item in loaded:
+                if isinstance(item, (int, float)) and not isinstance(item, bool):
+                    failures.append(float(item))
+        return failures, float(row["locked_until"] or 0.0)
+
+    def save_login_attempts(
+        self,
+        key: str,
+        failures: list[float],
+        locked_until: float,
+    ) -> None:
+        now = iso_now()
+        with self.scope.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO login_attempts
+                    (attempt_key, failures, locked_until, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (attempt_key) DO UPDATE SET
+                    failures = excluded.failures,
+                    locked_until = excluded.locked_until,
+                    updated_at = excluded.updated_at
+                """,
+                (key, json.dumps(failures), locked_until, now),
+            )
+
+    def clear_login_attempts(self, key: str) -> None:
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "DELETE FROM login_attempts WHERE attempt_key = ?",
+                (key,),
+            )
 
     def get_user_by_username(self, username: str) -> dict | None:
         row = self.scope.fetchone(

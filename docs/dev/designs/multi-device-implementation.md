@@ -34,7 +34,7 @@ NFR-REL-01, NFR-OBS-01, NFR-COMP-01 map to the tests in
 
 * PostgreSQL adapter, external broker, time-series store (SQLite/WAL only; design lists these as production options).
 * `Idempotency-Key` for `POST /devices` (chat already requires it).
-* Request-level rate limiting for user APIs and login throttling (device ingest and heartbeat are limited; limiter is in-process).
+* Request-level rate limiting for user APIs and in-process device-ingest/heartbeat limiting. Login lockout state is persisted in identity storage and survives restarts.
 * TLS termination, `https_only` cookies and CSRF protection are deployment/config work.
 * Hard user deletion / retention workflow (delete is a tombstone; conversations and memories are kept).
 * A web UI for user/device administration (use the API).

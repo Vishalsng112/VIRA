@@ -60,12 +60,15 @@ class Alert(StrictModel):
 
 class WorkerHealth(StrictModel):
     worker_id: str = ""
+    active_workers: list[str] = []
+    active: bool = False
     leases: int = 0
     running: int = 0
     queued: int = 0
     failed: int = 0
     dead_letter: int = 0
     last_lease_at: str = ""
+    last_seen_at: str = ""
 
 
 class BrokerStatus(StrictModel):

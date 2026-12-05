@@ -29,7 +29,7 @@ from vira_server.tools.contracts import (
 )
 from vira_server.tools.executor import ToolExecutor
 from vira_server.tools.packs import PackServices, build_builtin_registry, build_pack_manifests
-from vira_server.tools.packs.web import WebService
+from vira_server.tools.packs.web import SearchTool, WebService
 from vira_server.tools.policy_defaults import read_only_policy_rules
 from vira_server.tools.store import ToolCallStore, ToolEffectStore
 
@@ -133,6 +133,9 @@ class PackParityTests(unittest.TestCase):
         }
         actual = {item.name for item in self.registry.list_tools()}
         self.assertEqual(names, actual)
+        pack_ids = {manifest.pack_id for manifest in manifests}
+        self.assertIn("dev", pack_ids)
+        self.assertTrue(pack_ids.isdisjoint({"shell", "workspace", "sandbox"}))
         for manifest in manifests:
             self.assertIsInstance(manifest, ToolPackManifest)
             self.assertTrue(manifest.tools)
@@ -223,6 +226,37 @@ class PackParityTests(unittest.TestCase):
         researched = self._call("web.research", {"query": "vira", "limit": 1})
         self.assertTrue(researched.ok)
         self.assertIn("Hello web page", researched.data["pages"][0]["text"])
+
+    def test_web_search_fails_closed_on_unexpected_empty_page(self):
+        async def blocked_fetcher(
+            url: str,
+            headers: dict[str, str],
+        ) -> tuple[int, str, str]:
+            return 200, "<html><body>blocked</body></html>", "text/html"
+
+        blocked = SearchTool(WebService(self.settings, blocked_fetcher))
+        envelope = asyncio.run(blocked.invoke(
+            {"query": "vira"},
+            ToolContext(user_id=1),
+        ))
+        self.assertFalse(envelope.ok)
+        self.assertEqual(envelope.error.code, "tool.failed")
+        self.assertIn("unexpected response", envelope.error.message)
+
+        async def no_results_fetcher(
+            url: str,
+            headers: dict[str, str],
+        ) -> tuple[int, str, str]:
+            return (
+                200,
+                '<div class="no-results">No results.</div>',
+                "text/html",
+            )
+
+        empty = asyncio.run(
+            WebService(self.settings, no_results_fetcher).search("nothing")
+        )
+        self.assertEqual(empty, [])
 
     def test_dev_tool_descriptions_are_explicit_for_models(self):
         exec_tool = self.registry.require("dev.exec")

@@ -19,26 +19,35 @@ DEFAULT_MODULES: tuple[ModuleDescriptor, ...] = (
     ModuleDescriptor("core"),
     ModuleDescriptor("platform", ("core",)),
     ModuleDescriptor("sdk", ("core",)),
-    ModuleDescriptor("identity", ("core", "platform"), factory=build_identity_module),
+    ModuleDescriptor(
+        "identity",
+        ("core", "platform"),
+        factory=build_identity_module,
+        component=True,
+    ),
     ModuleDescriptor(
         "security",
         ("core", "platform", "identity"),
         factory=build_security_module,
+        component=True,
     ),
     ModuleDescriptor(
         "knowledge",
         ("core", "platform", "identity"),
         factory=build_knowledge_module,
+        component=True,
     ),
     ModuleDescriptor(
         "execution",
         ("core", "platform", "identity"),
         factory=build_execution_module,
+        component=True,
     ),
     ModuleDescriptor(
         "devices",
         ("core", "platform", "security", "identity"),
         factory=build_device_module,
+        component=True,
     ),
     ModuleDescriptor(
         "tools",
@@ -52,11 +61,13 @@ DEFAULT_MODULES: tuple[ModuleDescriptor, ...] = (
             "devices",
         ),
         factory=build_tool_module,
+        component=True,
     ),
     ModuleDescriptor(
         "integrations",
         ("core", "platform", "identity", "devices", "tools"),
         factory=build_integration_module,
+        component=True,
     ),
     ModuleDescriptor(
         "agent",
@@ -71,6 +82,7 @@ DEFAULT_MODULES: tuple[ModuleDescriptor, ...] = (
             "integrations",
         ),
         factory=build_agent_module,
+        component=True,
     ),
     ModuleDescriptor(
         "operations",
@@ -84,6 +96,7 @@ DEFAULT_MODULES: tuple[ModuleDescriptor, ...] = (
             "agent",
         ),
         factory=build_operations_module,
+        component=True,
     ),
     ModuleDescriptor(
         "evaluation",

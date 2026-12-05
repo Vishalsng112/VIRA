@@ -44,6 +44,7 @@ def build_tool_router(
     def list_tools(
         q: str = Query(default=""),
         limit: int = Query(default=50, ge=1, le=200),
+        user: UserPrincipal = Depends(current_user),
     ) -> list[ToolMetadata]:
         if q:
             return catalog.search(q, limit)
@@ -53,6 +54,7 @@ def build_tool_router(
     def search_tools(
         q: str = Query(default=""),
         limit: int = Query(default=8, ge=1, le=50),
+        user: UserPrincipal = Depends(current_user),
     ) -> list[ToolDescriptor]:
         tools = [
             executor.registry.require(metadata.name)
@@ -64,6 +66,7 @@ def build_tool_router(
     def tool_schemas(
         provider: str = Query(default="openai"),
         limit: int = Query(default=100, ge=1, le=200),
+        user: UserPrincipal = Depends(current_user),
     ) -> ToolSchemaSet:
         tools = [
             executor.registry.require(metadata.name)
@@ -162,7 +165,10 @@ def build_tool_router(
         )
 
     @router.get("/tools/{tool_name}", response_model=ToolDescriptor)
-    def describe_tool(tool_name: str) -> ToolDescriptor:
+    def describe_tool(
+        tool_name: str,
+        user: UserPrincipal = Depends(current_user),
+    ) -> ToolDescriptor:
         try:
             return executor.registry.require(tool_name).describe()
         except Exception as exc:

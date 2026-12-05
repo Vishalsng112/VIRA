@@ -110,16 +110,17 @@ python -m vira_server doctor
   permissions, integrations and operations views.
 - Agent runtime with tool calling, approvals, run history, cancellation,
   resumption and schedules.
-- Built-in tools for web access, workspaces, shell and sandboxed execution,
-  knowledge search and read-only database queries.
+- Built-in tools for web access, a persistent `dev.*` workspace container
+  (`dev.exec`, `dev.read`, `dev.write`, `dev.list`, `dev.snapshot`,
+  `dev.restore`, `dev.reset`), knowledge search and read-only database queries.
 - Consent-gated device events from VIRA Client, with pairing and per-device
   credentials.
 - Scoped knowledge, memory and document retrieval.
 - MCP and plugin registration.
 - SQLite by default, PostgreSQL supported for larger deployments.
 - Durable jobs, backups, outbox delivery and a separate worker.
-- Non-root container, dropped capabilities, read-only root filesystem and a
-  Bubblewrap sandbox.
+- Non-root container, dropped capabilities and read-only root filesystem, with
+  Docker-sandboxed workspace execution through a documented socket mount.
 
 ## Default model
 

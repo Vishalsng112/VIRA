@@ -15,6 +15,7 @@ TABLES = (
     "households",
     "household_members",
     "notebooks",
+    "login_attempts",
 )
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(
@@ -94,6 +95,21 @@ MIGRATIONS: tuple[Migration, ...] = (
                 owner_user_id INTEGER NOT NULL,
                 title TEXT NOT NULL,
                 created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """,
+        ),
+    ),
+    Migration(
+        module=MODULE,
+        version=2,
+        name="durable_login_throttle",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS login_attempts (
+                attempt_key TEXT PRIMARY KEY,
+                failures TEXT NOT NULL DEFAULT '[]',
+                locked_until REAL NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
             )
             """,

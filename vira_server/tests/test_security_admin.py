@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from vira_server.api.app import create_app
 from vira_server.api.persistence import apply_migrations, build_ownership_registry, database_from_settings
@@ -82,6 +83,8 @@ class SecurityServiceTests(unittest.TestCase):
         self.assertTrue(service.approve(approval.approval_id))
         self.assertTrue(service.consume_approval(approval.approval_id, request))
         self.assertFalse(service.consume_approval(approval.approval_id, request))
+        self.assertFalse(service.approve(approval.approval_id))
+        self.assertEqual(service.get_approval(approval.approval_id).status, "consumed")
         second = service.request_approval(request)
         self.assertTrue(service.deny(second.approval_id))
 
@@ -123,6 +126,25 @@ class LoginThrottleTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 service.authenticate(AuthenticateRequest(username="admin", password="password123"))
 
+    def test_lockout_survives_service_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = ServerSettings(data_dir=Path(tmp))
+            apply_migrations(settings)
+            registry = build_ownership_registry()
+            store = IdentityStore(database_from_settings(settings), registry)
+            service = IdentityService(store)
+            service.create_first_admin("admin", "password123")
+            for _ in range(5):
+                with self.assertRaises(Exception):
+                    service.authenticate(AuthenticateRequest(
+                        username="admin", password="bad"))
+            restarted_store = IdentityStore(
+                database_from_settings(settings), registry)
+            restarted = IdentityService(restarted_store)
+            with self.assertRaises(Exception):
+                restarted.authenticate(AuthenticateRequest(
+                    username="admin", password="password123"))
+
 
 class SecurityApiTests(unittest.TestCase):
     def setUp(self):
@@ -163,6 +185,16 @@ class SecurityApiTests(unittest.TestCase):
             "approval_id": approval_id,
         })
         self.assertTrue(second.json()["ok"])
+        reapproved: Response = self.client.post(
+            f"/api/v1/approvals/{approval_id}/approve"
+        )
+        self.assertEqual(reapproved.status_code, 200)
+        self.assertFalse(reapproved.json()["approved"])
+        replayed: Response = self.client.post("/api/v1/tools/core.echo/invoke", json={
+            "arguments": {"text": "hello"},
+            "approval_id": approval_id,
+        })
+        self.assertEqual(replayed.json()["error"]["code"], "tool.approval_invalid")
         grant = self.client.post("/api/v1/grants", json={
             "capability": "tool.execute",
             "resource_pattern": "core.echo",

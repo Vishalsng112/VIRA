@@ -1,6 +1,6 @@
 # Project execution and sandbox path contract — design
 
-Status: historical — `project.run` removed; Build/coder use `shell.run`
+Status: historical — `project.run` removed; Build/coder use `dev.exec`
 Last updated: 2026-12-04
 Related: [Scoped permissions and approvals](permission-scopes.md),
 [Tool risk policy](tool-risk-policy.md),

@@ -88,7 +88,8 @@ match it. Do not create separate server and client version numbers.
 - Application code has no inline or block comments. Public docstrings are fine.
 - Public contracts live in `contracts.py`.
 - Tools are Pydantic-first and use qualified names such as `web.search` and
-  `workspace.read`.
+  `dev.read`. The `dev.*` pack is the single workspace, command and sandbox
+  surface; `workspace.*`, `shell.*` and `sandbox.*` tool names are retired.
 - Add or update a focused test with behaviour changes.
 - Keep secrets, personal hostnames, real device data and session transcripts out
   of commits.

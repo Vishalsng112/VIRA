@@ -7,6 +7,7 @@ from typing import Any, AsyncIterator
 
 import httpx
 
+from vira_server.core.contracts import IntegrationError
 from vira_server.integrations.contracts import (
     LLMMessage,
     LLMRequest,
@@ -20,8 +21,14 @@ from vira_server.integrations.store import LLMUsageStore
 from vira_server.platform.settings import ServerSettings
 
 
-class ProviderError(RuntimeError):
+class ProviderError(IntegrationError):
     """An LLM provider request failed."""
+
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
+        super().__init__(message, retryable=retryable)
+
+
+NON_FALLBACK_PROVIDERS: frozenset[str] = frozenset({"echo"})
 
 
 def provider_options(config: dict) -> dict[str, Any]:
@@ -441,6 +448,11 @@ class LLMRegistry:
                 continue
             discovered = discover()
             if not discovered:
+                self._models = [
+                    model.model_copy(update={"available": False})
+                    if model.provider == name else model
+                    for model in self._models
+                ]
                 continue
             existing = {
                 model.name: model for model in self._models if model.provider == name
@@ -456,12 +468,16 @@ class LLMRegistry:
                 found = existing.get(model_name)
                 resolved_context = context_window or (found.context_window if found else fallback_context)
                 if found is not None:
-                    self._models.append(found.model_copy(update={"context_window": resolved_context}))
+                    self._models.append(found.model_copy(update={
+                        "context_window": resolved_context,
+                        "available": True,
+                    }))
                 else:
                     self._models.append(ModelInfo(
                         name=model_name,
                         provider=name,
                         context_window=resolved_context,
+                        available=True,
                     ))
         return self.models()
 
@@ -471,9 +487,9 @@ class LLMRegistry:
                 if model.provider == self._default and model.name == self._default_model:
                     return model.name
         for model in self._models:
-            if model.provider == self._default and model.available:
+            if model.provider == self._default:
                 return model.name
-        return self._models[0].name if self._models else "echo"
+        return ""
 
     def select(self, provider: str, model: str | None = None) -> str:
         if provider not in self._providers:
@@ -510,9 +526,11 @@ class LLMRegistry:
         provider, model, instance = self.resolve(model_name, provider_name)
         candidates = [(provider, model, instance)]
         if fallback:
+            selected = {candidate[0] for candidate in candidates}
             for name, item in self._providers.items():
-                if name not in {candidate[0] for candidate in candidates}:
-                    candidates.append((name, model_name, item))
+                if name in NON_FALLBACK_PROVIDERS or name in selected:
+                    continue
+                candidates.append((name, model_name, item))
         return candidates
 
     async def chat(
@@ -582,6 +600,7 @@ def build_provider_registry(
                 name=str(model),
                 provider=name,
                 context_window=int(config.get("context_window", 0) or 0),
+                available=kind != "ollama",
             )
             for model in config.get("models", [])
         ]

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from vira_server.api.dependencies import current_user_dependency
-from vira_server.core.contracts import ForbiddenError, NotFoundError
+from vira_server.core.contracts import ForbiddenError, NotFoundError, ValidationError
 from vira_server.identity.contracts import UserPrincipal
 from vira_server.identity.service import IdentityService
 from vira_server.operations.contracts import (
@@ -135,10 +135,16 @@ def build_operations_router(
 
     @router.post("/operations/outbox/publish")
     async def publish_outbox(
+        request: Request,
         limit: int = Query(default=100, ge=1, le=200),
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, int]:
         admin(user)
+        body: bytes = await request.body()
+        if body:
+            raise ValidationError(
+                "outbox publish does not accept a request body"
+            )
         return {"published": await outbox.publish_pending(limit)}
 
     @router.post("/operations/backups", response_model=BackupRecord)

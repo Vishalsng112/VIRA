@@ -22,8 +22,7 @@ from vira_server.knowledge.service import KnowledgeService
 from vira_server.operations.service import JobService
 from vira_server.platform.settings import ServerSettings
 from vira_server.security.service import SecurityService
-
-SERVER_VERSION = "0.1.0"
+from vira_server.platform.version import SERVER_VERSION
 
 
 def build_client_api_routers(

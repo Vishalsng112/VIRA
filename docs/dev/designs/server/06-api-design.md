@@ -33,7 +33,7 @@ Rules:
 {
   "error": {
     "code": "forbidden.tool_denied",
-    "message": "workspace.write_file requires approval",
+    "message": "dev.write requires approval",
     "correlation_id": "01J...",
     "retryable": false,
     "details": {

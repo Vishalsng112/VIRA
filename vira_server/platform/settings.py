@@ -10,6 +10,7 @@ import yaml
 from pydantic import Field
 
 from vira_server.core.contracts import StrictModel
+from vira_server.platform.version import SERVER_VERSION
 
 
 class KnowledgeSettings(StrictModel):
@@ -79,7 +80,7 @@ class ServerSettings(StrictModel):
     web_timeout_seconds: float = Field(default=20.0, gt=0)
     web_max_bytes: int = Field(default=2_000_000, ge=1024)
     web_user_agent: str = "VIRA-Server/1.0"
-    server_version: str = "0.1.0"
+    server_version: str = SERVER_VERSION
     agent_run_timeout_seconds: float = Field(default=120.0, gt=0)
     agent_schedule_tick_seconds: int = Field(default=30, ge=1)
     agent_subagent_timeout_seconds: float = Field(default=60.0, gt=0)
@@ -161,6 +162,19 @@ def load_settings(
     values = _read_yaml(path)
     environment = os.environ if environ is None else environ
     values.update(_environment_overrides(environment))
+    knowledge_overrides: dict[str, str] = {}
+    for source, target in (
+        ("VIRA_EMBEDDING_BASE_URL", "embedding_base_url"),
+        ("VIRA_EMBEDDING_MODEL", "embedding_model"),
+        ("VIRA_RERANKER_BASE_URL", "reranker_base_url"),
+        ("VIRA_RERANKER_MODEL", "reranker_model"),
+    ):
+        if source in environment:
+            knowledge_overrides[target] = environment[source]
+    if knowledge_overrides:
+        knowledge = dict(values.get("knowledge") or {})
+        knowledge.update(knowledge_overrides)
+        values["knowledge"] = knowledge
     ollama_url = environment.get("VIRA_OLLAMA_URL")
     ollama_model = environment.get("VIRA_OLLAMA_MODEL")
     if ollama_url or ollama_model:

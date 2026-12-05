@@ -5,6 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Iterable
 
+from vira_server.core.contracts import (
+    ComponentContext,
+    Health,
+    HealthState,
+    Manifest,
+)
 from vira_server.platform.container import DependencyContainer
 
 
@@ -19,6 +25,36 @@ class ModuleDescriptor:
     factory: Callable[[DependencyContainer], object] | None = None
     component: bool = False
     tags: tuple[str, ...] = field(default_factory=tuple)
+
+
+class ModuleComponent:
+    def __init__(self, name: str, value: object) -> None:
+        self.value = value
+        self.manifest = Manifest(id=name, kind="module", version="1.0.0")
+
+    async def start(self, context: ComponentContext) -> None:
+        return None
+
+    async def stop(self) -> None:
+        return None
+
+    def health(self) -> Health:
+        check = getattr(self.value, "health", None)
+        if not callable(check):
+            return Health(
+                state=HealthState.UNKNOWN,
+                detail="component has no health contract",
+            )
+        try:
+            result = check()
+        except Exception as exc:
+            return Health(state=HealthState.FAILED, detail=str(exc))
+        if isinstance(result, Health):
+            return result
+        return Health(
+            state=HealthState.UNKNOWN,
+            detail="component returned an invalid health value",
+        )
 
 
 def ordered_modules(modules: Iterable[ModuleDescriptor]) -> list[ModuleDescriptor]:

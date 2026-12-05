@@ -22,6 +22,9 @@ _TAG = re.compile(r"<[^>]+>")
 _SPACE = re.compile(r"\s+")
 _SCRIPT = re.compile(r"(?is)<(script|style)[^>]*>.*?</\1>")
 _TITLE = re.compile(r"(?is)<title[^>]*>(.*?)</title>")
+_NO_RESULTS = re.compile(
+    r"(?i)(?:no results|no-results|result--no-result)"
+)
 
 Fetcher = Callable[[str, dict[str, str]], Awaitable[tuple[int, str, str]]]
 
@@ -67,7 +70,7 @@ class WebService:
         )
         if status >= 400:
             raise ValidationError(f"web search failed with status {status}")
-        results = []
+        results: list[WebResult] = []
         for href, label in _LINK.findall(body):
             url = _clean_url(href)
             if not url:
@@ -77,6 +80,11 @@ class WebService:
                 results.append(WebResult(title=title, url=url))
             if len(results) >= limit:
                 break
+        if not results and not _NO_RESULTS.search(body):
+            raise ValidationError(
+                "web search returned an unexpected response "
+                f"with status {status}"
+            )
         return results
 
     async def browse(self, url: str) -> WebPage:
