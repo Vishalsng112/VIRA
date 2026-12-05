@@ -5,17 +5,12 @@
 - **Purpose:** order the 26 findings by implementation coupling so earlier fixes do not destabilize
   later ones.
 - **Rule:** one finding per branch/PR. Do not bundle opportunistic cleanup.
-- **Completed:** WB-11 (`f104944`), WB-09 (implemented, pending commit),
-  WB-08 (implemented, pending commit), WB-05 (implemented, pending commit),
-  WB-22 (implemented, pending commit), WB-23 (implemented, pending commit),
-  WB-20 (implemented, pending commit), WB-15 (implemented, pending commit),
-  WB-07 (implemented, pending commit), WB-02 (implemented, pending commit),
-  WB-17 (implemented, pending commit), WB-25 (implemented, pending commit),
-  WB-21 (implemented, pending commit), WB-14 (implemented, pending commit),
-  WB-06 (implemented, pending commit), WB-04 (implemented, pending commit),
-  WB-03 (implemented, pending commit), WB-12 (implemented, pending commit),
-  WB-01 (implemented, pending commit).
-- **Next:** none — all 26 planned fixes implemented; awaiting review/commit.
+- **Completed:** WB-01–WB-09 (except WB-10), WB-11–WB-15, WB-17,
+  WB-20–WB-23 and WB-25.
+- **Remaining:** WB-10 (public health/metrics), WB-16 (security-doc/control
+  drift), WB-18 (auth audit coverage), WB-19 (configuration reference),
+  WB-24 (console health contract) and WB-26 (scheduled session cleanup).
+- **Next:** WB-10.
 
 The list is sorted by **coupling and blast radius first**, not by severity. A critical issue that
 requires changing the identity/data lifecycle is scheduled late because it has the widest blast

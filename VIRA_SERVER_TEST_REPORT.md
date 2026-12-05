@@ -1,13 +1,13 @@
 # VIRA Server — Container Verification Report
 
 - **Date:** 2026-12-05
-- **Status:** Verified on a clean container after fixes, including a second deep pass
-- **Base commit before the second deep pass:** `d310d38` (`fix: share workspace host path with sandbox containers`)
-- **Image:** `vira-tester:verified`, built from `deploy/Dockerfile`
+- **Status:** Re-verified on a clean container at `5fdc329`; original verified pass retained below
+- **Base commit for the latest re-verification:** `5fdc329` (`fix: resolve whitebox audit findings`)
+- **Image:** `vira-bb:5fdc329`, built from `deploy/Dockerfile`
 - **Runtime:** Docker 29.9.1, host networking, host Ollama, Docker socket mounted for sandbox execution
 - **Database:** fresh SQLite volumes
-- **Black-box driver:** `320` checks total (`299` baseline + `21` deep checks)
-- **Result:** **320 WORKS, 0 NOT_WORKS, 0 ERROR**
+- **Black-box driver:** `347` checks total (`299` baseline + `21` deep + `27` targeted boundary checks)
+- **Result:** **347 WORKS, 0 NOT_WORKS, 0 ERROR**
 
 ---
 
@@ -56,6 +56,35 @@ client workspace write -> debug.txt = DEBUG-MARKER
 environment exec       -> cat /workspace/debug.txt = DEBUG-MARKER
 ```
 
+### Re-verification at `5fdc329`
+
+A fresh image and fresh SQLite/workspace/storage volumes were used. Results:
+
+```text
+baseline feature suite:          299 WORKS, 0 failures
+deep feature suite:               21 WORKS, 0 failures
+targeted remediation boundaries:  27 WORKS, 0 failures
+total:                           347 WORKS
+```
+
+The baseline `/docs` check was updated to the intended default `404`; `/openapi.json` remains
+available. The targeted suite verified:
+
+- interactive docs disabled by default;
+- non-admin grant creation, client model selection and MCP configuration access denied;
+- organization knowledge read/write/promote denied to non-members across canonical, compatibility,
+  global-search, client and tool paths;
+- private agent reads scoped to owner/admin;
+- admin tool audit includes other users' calls;
+- 30-minute default approval TTL;
+- unified 422/404 error envelopes with matching correlation IDs;
+- last-admin self-deletion rejected;
+- user deletion cascade and non-reused user IDs.
+
+Six earlier whitebox findings remain outside this pass: public health/metrics projection (WB-10),
+security documentation/control drift (WB-16), authentication audit coverage (WB-18), configuration
+reference validation (WB-19), console health contract (WB-24), and scheduled session cleanup (WB-26).
+
 ---
 
 ## 2. Verification matrix
@@ -63,7 +92,7 @@ environment exec       -> cat /workspace/debug.txt = DEBUG-MARKER
 | Area | Status | Evidence |
 |---|---|---|
 | Container build and boot | **WORKS** | Fresh image booted and passed health checks |
-| Public health/livez/console | **WORKS** | `/livez`, `/health`, web shell, OpenAPI, docs |
+| Public health/livez/console | **WORKS** | `/livez`, `/health`, web shell, OpenAPI; interactive docs disabled by default |
 | Authentication and recovery | **WORKS** | Setup, login, logout, password change/reset, revoke sessions |
 | Durable login lockout | **WORKS** | Lockout survives a fresh `IdentityService`/store restart |
 | Identity admin and audit | **WORKS** | User CRUD, recovery codes, audit list/export |
