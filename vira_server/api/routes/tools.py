@@ -92,6 +92,7 @@ def build_tool_router(
         body: ToolBatchRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> ToolBatchResult:
+        identity.require_organization_membership(user, body.organization_id)
         return await executor.execute_many(
             body.calls,
             ToolContext(
@@ -110,6 +111,7 @@ def build_tool_router(
         body: ToolInvokeRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> ToolEnvelope:
+        identity.require_organization_membership(user, body.organization_id)
         result: ToolResult = await executor.execute(
             ToolCall(
                 call_id=str(uuid.uuid4()),
@@ -132,7 +134,8 @@ def build_tool_router(
         limit: int = Query(default=100, ge=1, le=200),
         user: UserPrincipal = Depends(current_user),
     ) -> list[ToolCallRecord]:
-        return audit.list_calls(user.user_id, limit)
+        scope_user_id: int | None = None if user.is_admin else user.user_id
+        return audit.list_calls(scope_user_id, limit)
 
     @router.get("/tools/effects", response_model=list[ToolEffect])
     def list_effects(

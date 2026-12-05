@@ -11,6 +11,8 @@ from vira_server.identity.contracts import UserPrincipal
 from vira_server.identity.service import IdentityService
 from vira_server.integrations.store import NotificationStore
 from vira_server.knowledge.service import KnowledgeService
+from vira_server.security.service import SecurityService
+from vira_server.tools.store import ToolCallStore
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,8 @@ class AccountService:
     agents: AgentService
     notifications: NotificationStore
     execution: ExecutionStore
+    security: SecurityService
+    tool_calls: ToolCallStore
 
     def export(self, user: UserPrincipal) -> dict:
         return {
@@ -38,12 +42,29 @@ class AccountService:
             ],
         }
 
+    def _delete_user_data(self, user_id: int) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        counts.update(self.knowledge.delete_user_data(user_id))
+        counts.update(self.devices.delete_user_data(user_id))
+        counts.update(self.agents.delete_user_data(user_id))
+        counts["notifications"] = self.notifications.delete_user_data(user_id)
+        counts.update(self.execution.delete_user_data(user_id))
+        counts.update(self.security.delete_user_data(user_id))
+        counts["tool_calls"] = self.tool_calls.delete_user_data(user_id)
+        return counts
+
     def delete(self, user: UserPrincipal) -> dict[str, int]:
-        counts = {}
-        counts.update(self.knowledge.delete_user_data(user.user_id))
-        counts.update(self.devices.delete_user_data(user.user_id))
-        counts.update(self.agents.delete_user_data(user.user_id))
-        counts["notifications"] = self.notifications.delete_user_data(user.user_id)
-        counts.update(self.execution.delete_user_data(user.user_id))
+        self.identity.ensure_account_deletion_allowed(user)
+        counts = self._delete_user_data(user.user_id)
         counts.update(self.identity.purge_account(user.user_id))
         return counts
+
+    def delete_user(self, actor: UserPrincipal, public_id: str) -> bool:
+        record = self.identity.authorize_user_deletion(actor, public_id)
+        if record is None:
+            return False
+        user_id = int(record["id"])
+        self._delete_user_data(user_id)
+        self.identity.purge_account(user_id)
+        self.identity.store.record_audit(actor.user_id, "user.deleted", public_id)
+        return True

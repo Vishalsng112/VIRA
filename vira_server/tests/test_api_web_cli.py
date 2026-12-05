@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 
 from vira_server.api.app import create_app
+from vira_server.api.routes.web_compat import _knowledge_event_message
 from vira_server.cli import commands
 from vira_server.platform.settings import ServerSettings
 
@@ -178,6 +180,43 @@ class ApiWebCliParityTests(unittest.TestCase):
         self.assertEqual(self.client.get("/app/api").status_code, 200)
         self.assertEqual(self.client.get("/app/admin").status_code, 200)
         self.assertEqual(self.client.get("/app/account").status_code, 200)
+
+    def test_compat_admin_routes_reject_non_admin(self):
+        created = self.client.post("/api/v1/admin/users", json={
+            "username": "viewer",
+            "password": "viewerpass123!",
+            "role": "user",
+        })
+        self.assertEqual(created.status_code, 200)
+        self.client.post("/api/v1/auth/logout")
+        login = self.client.post("/api/v1/auth/login", json={
+            "username": "viewer",
+            "password": "viewerpass123!",
+        })
+        self.assertEqual(login.status_code, 200)
+        for path in ("/api/v1/admin/jobs", "/api/v1/ops/alerts"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(
+                    response.json()["error"]["code"],
+                    "forbidden.action",
+                )
+
+    def test_knowledge_event_stream_message_shape(self):
+        written = self.client.post("/api/v1/knowledge/write", json={
+            "content": "stream event marker",
+        })
+        self.assertEqual(written.status_code, 200)
+        item_id = written.json()["item_id"]
+        service = self.app.state.host.module("knowledge").service
+        events = service.recent_events(100)
+        event = next(item for item in events if item.item_id == item_id)
+        message = _knowledge_event_message(event)
+        self.assertTrue(message.startswith("data: "))
+        payload = json.loads(message[len("data: "):].strip())
+        self.assertEqual(payload["type"], "knowledge.written")
+        self.assertEqual(payload["item_id"], item_id)
 
     def test_chat_assigns_default_workspace(self):
         chat = self.client.post("/api/v1/chat", json={"message": "hello"})

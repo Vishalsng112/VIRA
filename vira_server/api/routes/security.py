@@ -64,6 +64,8 @@ def build_security_router(
         body: GrantCreateRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> Grant:
+        if not user.is_admin:
+            raise ForbiddenError("administrator role required")
         return security.add_grant(
             principal_id(user),
             body.capability,

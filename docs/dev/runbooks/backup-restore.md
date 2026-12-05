@@ -30,5 +30,7 @@ a strict count comparison.
 
 Back up the database together with the workspace and storage volumes. Backups
 are encrypted by default. Store `backup_encryption_key` or the generated
-`data/backup.key` separately from the backup artifacts.
+`data/backup.key` separately from the backup artifacts. The in-app backup job
+supports SQLite only; PostgreSQL deployments must use `pg_dump`/`pg_restore` or
+a provider snapshot.
 

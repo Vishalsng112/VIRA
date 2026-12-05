@@ -90,6 +90,14 @@ class ToolCallStore:
             created_at=created_at,
         )
 
+    def delete_user_data(self, user_id: int) -> int:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                "DELETE FROM tool_calls WHERE user_id = ?",
+                (user_id,),
+            )
+            return cursor.rowcount
+
     def list_calls(self, user_id: int | None = None, limit: int = 100) -> list[ToolCallRecord]:
         if user_id is None:
             rows = self.scope.fetchall(

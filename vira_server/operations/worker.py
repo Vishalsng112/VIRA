@@ -26,7 +26,7 @@ from vira_server.platform.settings import load_settings
 
 
 async def run_worker(settings) -> None:
-    configure_logging(settings.log_level, json_logs=False)
+    configure_logging(settings.log_level, json_logs=settings.log_json)
     apply_migrations(settings)
     database = Database.from_settings(settings)
     registry = build_ownership_registry()

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from vira_server.agent.service import AgentService
 from vira_server.api.account import AccountService
 from vira_server.api.dependencies import current_user_dependency
+from vira_server.core.contracts import ForbiddenError
 from vira_server.client_api.contracts import (
     AccountSummary,
     AppUser,
@@ -77,6 +78,8 @@ def build_account_router(
         body: ModelSelect,
         user: UserPrincipal = Depends(current_user),
     ) -> ModelInfo:
+        if not user.is_admin:
+            raise ForbiddenError("administrator role required")
         selected = providers.select(body.provider, body.model or None)
         for model in providers.models():
             if model.name == selected:

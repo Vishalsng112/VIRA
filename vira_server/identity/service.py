@@ -161,19 +161,33 @@ class IdentityService:
             raise ValidationError("role must be admin or user")
         if status is not None and status not in {"active", "disabled", "deleted"}:
             raise ValidationError("status must be active, disabled or deleted")
+        self._ensure_not_last_admin(int(record["id"]), role, status)
         self.store.update_user(int(record["id"]), role, status)
         if status in {"disabled", "deleted"}:
             self.store.revoke_user_sessions(int(record["id"]))
         self.store.record_audit(int(record["id"]), "user.updated", f"role={role} status={status}")
         return self.store._user(self.store.get_user_by_id(int(record["id"])))
 
-    def delete_user(self, actor: UserPrincipal, public_id: str) -> bool:
+    def authorize_user_deletion(
+        self,
+        actor: UserPrincipal,
+        public_id: str,
+    ) -> dict[str, object] | None:
         self._admin(actor)
         record = self.store.get_user_by_public_id(public_id)
         if record is None:
+            return None
+        self._ensure_not_last_admin(int(record["id"]), status="deleted")
+        return record
+
+    def delete_user(self, actor: UserPrincipal, public_id: str) -> bool:
+        record = self.authorize_user_deletion(actor, public_id)
+        if record is None:
             return False
-        self.store.revoke_user_sessions(int(record["id"]))
-        deleted = self.store.delete_user(int(record["id"]))
+        user_id = int(record["id"])
+        self.store.revoke_user_sessions(user_id)
+        self.store.delete_identity_data(user_id)
+        deleted = self.store.delete_user(user_id)
         if deleted:
             self.store.record_audit(actor.user_id, "user.deleted", public_id)
         return deleted
@@ -226,6 +240,16 @@ class IdentityService:
     def organization_ids(self, actor: UserPrincipal) -> set[str]:
         return {item.organization_id for item in self.list_organizations(actor)}
 
+    def require_organization_membership(
+        self,
+        actor: UserPrincipal,
+        organization_id: str | None,
+    ) -> None:
+        if not organization_id or actor.is_admin:
+            return
+        if organization_id not in self.organization_ids(actor):
+            raise ForbiddenError("organization membership required")
+
     def add_organization_member(
         self,
         actor: UserPrincipal,
@@ -250,7 +274,14 @@ class IdentityService:
             from vira_server.core.contracts import NotFoundError
 
             raise NotFoundError("organization not found")
-        return self.store.list_organization_members(organization_id)
+        members: list[OrganizationMember] = self.store.list_organization_members(
+            organization_id
+        )
+        if not actor.is_admin and not any(
+            member.user_id == actor.user_id for member in members
+        ):
+            raise ForbiddenError("organization membership required")
+        return members
 
     def remove_organization_member(
         self,
@@ -279,6 +310,20 @@ class IdentityService:
         household = self.store.list_households(actor.user_id)
         if not any(item.household_id == household_id for item in household) and not actor.is_admin:
             raise ForbiddenError("household membership required")
+        if not actor.is_admin:
+            members: list[HouseholdMember] = self.store.list_household_members(
+                household_id
+            )
+            actor_role = next(
+                (
+                    member.role
+                    for member in members
+                    if member.user_id == actor.user_id
+                ),
+                "",
+            )
+            if actor_role != "admin":
+                raise ForbiddenError("household admin required")
         if role not in {"admin", "adult", "child", "guest"}:
             raise ValidationError("invalid household role")
         return self.store.add_household_member(household_id, user_id, role)
@@ -332,6 +377,29 @@ class IdentityService:
         counts = self.store.delete_identity_data(user_id)
         counts["user"] = 1 if self.store.delete_user(user_id) else 0
         return counts
+
+    def _ensure_not_last_admin(
+        self,
+        user_id: int,
+        role: str | None = None,
+        status: str | None = None,
+    ) -> None:
+        record: dict[str, object] | None = self.store.get_user_by_id(user_id)
+        if record is None:
+            return
+        if str(record["role"]) != "admin" or str(record["status"]) != "active":
+            return
+        keeps_active_admin = (
+            (role is None or role == "admin")
+            and (status is None or status == "active")
+        )
+        if keeps_active_admin:
+            return
+        if self.store.count_active_admins() <= 1:
+            raise ForbiddenError("cannot remove the last active administrator")
+
+    def ensure_account_deletion_allowed(self, user: UserPrincipal) -> None:
+        self._ensure_not_last_admin(user.user_id, status="deleted")
 
     @staticmethod
     def _admin(actor: UserPrincipal) -> None:

@@ -90,6 +90,72 @@ class IdentityAdminServiceTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self.identity.list_users(principal)
 
+    def test_last_admin_protection(self):
+        admin = self._admin()
+        with self.assertRaises(Exception):
+            self.identity.update_user(admin, admin.public_id, role="user")
+        with self.assertRaises(Exception):
+            self.identity.update_user(admin, admin.public_id, status="disabled")
+        with self.assertRaises(Exception):
+            self.identity.delete_user(admin, admin.public_id)
+
+        second = self.identity.admin_create_user(
+            admin, "second", "password123", role="admin"
+        )
+        demoted = self.identity.update_user(admin, admin.public_id, role="user")
+        self.assertEqual(demoted.role, "user")
+        self.assertEqual(
+            self.identity.get_user(admin, second.public_id).role,
+            "admin",
+        )
+
+    def test_household_and_organization_membership_authorization(self):
+        admin = self._admin()
+        member = self.identity.admin_create_user(admin, "member", "password123")
+        outsider = self.identity.admin_create_user(admin, "outsider", "password123")
+        member_principal = UserPrincipal(
+            user_id=member.user_id,
+            public_id=member.public_id,
+            username=member.username,
+            roles=("user",),
+        )
+        outsider_principal = UserPrincipal(
+            user_id=outsider.user_id,
+            public_id=outsider.public_id,
+            username=outsider.username,
+            roles=("user",),
+        )
+
+        organization = self.identity.create_organization(admin, "Team", "team")
+        self.identity.add_organization_member(
+            admin, organization.organization_id, member.user_id, "member"
+        )
+        self.assertEqual(
+            len(self.identity.list_organization_members(
+                member_principal, organization.organization_id)),
+            2,
+        )
+        with self.assertRaises(Exception):
+            self.identity.list_organization_members(
+                outsider_principal, organization.organization_id
+            )
+
+        household = self.identity.create_household(admin, "Family")
+        self.identity.add_household_member(
+            admin, household.household_id, member.user_id, "guest"
+        )
+        with self.assertRaises(Exception):
+            self.identity.add_household_member(
+                member_principal,
+                household.household_id,
+                outsider.user_id,
+                "admin",
+            )
+        added = self.identity.add_household_member(
+            admin, household.household_id, outsider.user_id, "child"
+        )
+        self.assertEqual(added.role, "child")
+
 
 class IdentityAdminApiTests(unittest.TestCase):
     def setUp(self):
@@ -154,9 +220,157 @@ class IdentityAdminApiTests(unittest.TestCase):
         exported = self.client.get("/api/v1/account/export")
         self.assertEqual(exported.status_code, 200)
         self.assertIn("identity", exported.json())
+        second_admin = self.client.post("/api/v1/admin/users", json={
+            "username": "second-admin",
+            "password": "password123",
+            "role": "admin",
+        })
+        self.assertEqual(second_admin.status_code, 200)
         deleted = self.client.delete("/api/v1/account")
         self.assertEqual(deleted.status_code, 200)
         self.assertEqual(self.client.get("/api/v1/auth/me").status_code, 401)
+
+    def test_admin_delete_cascades_and_never_reuses_user_id(self):
+        created = self.client.post("/api/v1/admin/users", json={
+            "username": "deletable",
+            "password": "password123",
+            "role": "user",
+        })
+        self.assertEqual(created.status_code, 200)
+        old_user_id = created.json()["user_id"]
+        old_public_id = created.json()["public_id"]
+        self.client.post("/api/v1/auth/logout")
+        self.client.post("/api/v1/auth/login", json={
+            "username": "deletable",
+            "password": "password123",
+        })
+        organization = self.client.post("/api/v1/organizations", json={
+            "name": "Deletable Org",
+            "slug": "deletable-org",
+        })
+        self.assertEqual(organization.status_code, 200)
+        household = self.client.post("/api/v1/family/households", json={
+            "name": "Deletable Home",
+        })
+        self.assertEqual(household.status_code, 200)
+        agent = self.client.post("/api/v1/agents", json={
+            "name": "deletable-agent",
+            "description": "Delete me",
+            "prompt": "Private prompt",
+            "tools": [],
+            "max_steps": 2,
+            "strategy": "react",
+        })
+        self.assertEqual(agent.status_code, 200)
+        self.assertEqual(self.client.post(
+            "/api/v1/tools/core.echo/invoke",
+            json={"arguments": {"text": "delete me"}},
+        ).status_code, 200)
+        self.assertEqual(self.client.post("/api/v1/approvals", json={
+            "action": "execute",
+            "capability": "tool.execute",
+            "resource": "core.echo",
+        }).status_code, 200)
+
+        self.client.post("/api/v1/auth/logout")
+        self.client.post("/api/v1/auth/login", json={
+            "username": "admin",
+            "password": "password123",
+        })
+        deleted = self.client.delete(f"/api/v1/admin/users/{old_public_id}")
+        self.assertEqual(deleted.status_code, 200)
+        self.assertTrue(deleted.json()["deleted"])
+
+        replacement = self.client.post("/api/v1/admin/users", json={
+            "username": "replacement",
+            "password": "password123",
+            "role": "user",
+        })
+        self.assertEqual(replacement.status_code, 200)
+        self.assertNotEqual(replacement.json()["user_id"], old_user_id)
+
+        database = self.app.state.host.platform.database
+        with database.transaction() as connection:
+            for table, column, value in (
+                ("organizations", "owner_user_id", old_user_id),
+                ("agent_definitions", "user_id", old_user_id),
+                ("tool_calls", "user_id", old_user_id),
+                ("approvals", "principal_id", f"user:{old_user_id}"),
+            ):
+                row = connection.execute(
+                    f"SELECT COUNT(*) AS count FROM {table} WHERE {column} = ?",
+                    (value,),
+                ).fetchone()
+                self.assertEqual(row["count"], 0, table)
+
+    def test_last_admin_cannot_be_deleted_or_demoted(self):
+        me = self.client.get("/api/v1/auth/me").json()
+        public_id = me["public_id"]
+        for payload in ({"role": "user"}, {"status": "disabled"}):
+            with self.subTest(payload=payload):
+                response = self.client.patch(
+                    f"/api/v1/admin/users/{public_id}", json=payload
+                )
+                self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            self.client.delete(f"/api/v1/admin/users/{public_id}").status_code,
+            403,
+        )
+        self.assertEqual(self.client.delete("/api/v1/account").status_code, 403)
+        setup = self.client.post("/api/v1/auth/setup", json={
+            "username": "attacker",
+            "password": "attackerpass123!",
+        })
+        self.assertEqual(setup.status_code, 409)
+
+    def test_org_and_household_member_authorization(self):
+        org = self.client.post("/api/v1/organizations", json={"name": "Team"})
+        org_id = org.json()["organization_id"]
+        member = self.client.post("/api/v1/admin/users", json={
+            "username": "member",
+            "password": "password123",
+            "role": "user",
+        }).json()
+        outsider = self.client.post("/api/v1/admin/users", json={
+            "username": "outsider",
+            "password": "password123",
+            "role": "user",
+        }).json()
+        self.client.post(f"/api/v1/organizations/{org_id}/members", json={
+            "user_id": member["user_id"],
+            "role": "member",
+        })
+        household = self.client.post(
+            "/api/v1/family/households", json={"name": "Family"}
+        ).json()
+        household_id = household["household_id"]
+        self.client.post(f"/api/v1/family/households/{household_id}/members", json={
+            "user_id": member["user_id"],
+            "role": "guest",
+        })
+        self.client.post("/api/v1/auth/logout")
+        self.client.post("/api/v1/auth/login", json={
+            "username": "member",
+            "password": "password123",
+        })
+        self.assertEqual(
+            self.client.get(f"/api/v1/organizations/{org_id}/members").status_code,
+            200,
+        )
+        denied = self.client.post(
+            f"/api/v1/family/households/{household_id}/members",
+            json={"user_id": outsider["user_id"], "role": "admin"},
+        )
+        self.assertEqual(denied.status_code, 403)
+        self.client.post("/api/v1/auth/logout")
+        self.client.post("/api/v1/auth/login", json={
+            "username": "outsider",
+            "password": "password123",
+        })
+        self.assertEqual(
+            self.client.get(f"/api/v1/organizations/{org_id}/members").status_code,
+            403,
+        )
 
 
 if __name__ == "__main__":

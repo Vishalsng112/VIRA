@@ -15,6 +15,7 @@ from vira_server.identity.contracts import UserPrincipal
 from vira_server.identity.service import IdentityService
 from vira_server.knowledge.contracts import (
     KnowledgeCreateRequest,
+    KnowledgeEvent,
     KnowledgeQuery,
     KnowledgeScope,
 )
@@ -26,6 +27,12 @@ def _knowledge_item(item) -> dict:
     data = item.model_dump(mode="json")
     data["id"] = data.get("item_id", "")
     return data
+
+
+def _knowledge_event_message(event: KnowledgeEvent) -> str:
+    data: dict[str, object] = event.model_dump(mode="json")
+    data["type"] = data["event_type"]
+    return f"data: {json.dumps(data)}\n\n"
 
 
 def build_web_compat_router(
@@ -40,6 +47,10 @@ def build_web_compat_router(
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
     current_user = current_user_dependency(identity)
+
+    def admin(user: UserPrincipal) -> None:
+        if not user.is_admin:
+            raise ForbiddenError("administrator role required")
 
     @router.get("/chat/agents")
     def chat_agents(user: UserPrincipal = Depends(current_user)) -> dict:
@@ -131,7 +142,11 @@ def build_web_compat_router(
         limit: int = Query(default=50, ge=1, le=200),
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
-        versions = agents.prompt_history(agent_id)[-limit:]
+        versions = agents.prompt_history(
+            agent_id,
+            user.user_id,
+            is_admin=user.is_admin,
+        )[-limit:]
         return {"versions": [
             {
                 "version": item.version,
@@ -148,7 +163,11 @@ def build_web_compat_router(
         version: int,
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
-        history = agents.prompt_history(agent_id)
+        history = agents.prompt_history(
+            agent_id,
+            user.user_id,
+            is_admin=user.is_admin,
+        )
         target = next((item for item in history if item.version == version), None)
         if target is None:
             return {"activated": False}
@@ -160,7 +179,11 @@ def build_web_compat_router(
         agent_id: str,
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
-        definition = agents.definition(agent_id)
+        definition = agents.definition_for_user(
+            agent_id,
+            user.user_id,
+            is_admin=user.is_admin,
+        )
         return {"agent": {
             "agent_id": definition.name,
             "id": definition.name,
@@ -269,6 +292,7 @@ def build_web_compat_router(
         limit: int = Query(default=100, ge=1, le=200),
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
+        admin(user)
         jobs = operations.jobs.list(limit)
         counts = operations.jobs.store.count_by_status()
         return {
@@ -380,6 +404,7 @@ def build_web_compat_router(
         limit: int = Query(default=100, ge=1, le=200),
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
+        admin(user)
         return {"alerts": [
             item.model_dump(mode="json")
             for item in operations.alerts.list(limit)
@@ -412,11 +437,29 @@ def build_web_compat_router(
     async def event_stream(user: UserPrincipal = Depends(current_user)) -> StreamingResponse:
         async def events():
             yield f"event: ready\ndata: {json.dumps({'type': 'ready'})}\n\n"
+            seen: set[str] = {
+                event.event_id for event in knowledge.recent_events(100)
+            }
+            idle_seconds = 0
             while True:
-                await asyncio.sleep(30)
-                yield ": keepalive\n\n"
+                for event in reversed(knowledge.recent_events(100)):
+                    if event.event_id in seen:
+                        continue
+                    seen.add(event.event_id)
+                    if not user.is_admin and event.actor_user_id != user.user_id:
+                        continue
+                    yield _knowledge_event_message(event)
+                await asyncio.sleep(1)
+                idle_seconds += 1
+                if idle_seconds >= 15:
+                    idle_seconds = 0
+                    yield ": keepalive\n\n"
 
-        return StreamingResponse(events(), media_type="text/event-stream")
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
+        )
 
     @router.get("/knowledge/admin/overview")
     def knowledge_overview(
@@ -467,6 +510,7 @@ def build_web_compat_router(
         organization_id: str = Query(default=""),
         user: UserPrincipal = Depends(current_user),
     ) -> dict:
+        identity.require_organization_membership(user, organization_id or None)
         results = knowledge.search(KnowledgeQuery(
             text=q,
             scopes=(KnowledgeScope.PERSONAL, KnowledgeScope.ORGANIZATION),

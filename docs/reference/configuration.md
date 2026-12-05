@@ -41,9 +41,10 @@ Docker deployments use `.env` for the values that most often change:
 | `VIRA_PORT` | Host port | `8000` |
 | `VIRA_OLLAMA_MODEL` | Model the bundled Ollama pulls | `qwen3.5:9b` |
 | `VIRA_CONFIG` | Path to an alternate `config.yaml` | `config.yaml` |
-| `VIRA_TRUSTED_PROXIES` | Proxy IPs trusted for forwarded headers | `127.0.0.1` |
+| `VIRA_TRUSTED_PROXIES` | Comma-separated proxy IPs/CIDRs trusted for forwarded headers | `127.0.0.1` |
 | `VIRA_API_RATE_LIMIT_PER_MINUTE` | Generic per-client API request limit | `600` |
 | `VIRA_API_DOCS_ENABLED` | Enable `/docs` and `/redoc` | off |
+| `VIRA_APPROVAL_TTL_SECONDS` | Approval request lifetime | `1800` |
 | `VIRA_LOG_LEVEL` | Console log threshold (`TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`) | `INFO` |
 | `VIRA_LOG_JSON` | Emit structured JSON logs instead of the console format | off |
 | `VIRA_ACCESS_LOG` | Log each HTTP request (noisy with dashboard polling) | off |
@@ -51,6 +52,11 @@ Docker deployments use `.env` for the values that most often change:
 
 See [`.env.example`](https://github.com/Vishalsng112/VIRA/blob/main/.env.example)
 for the full set.
+
+`VIRA_TRUSTED_PROXIES` accepts comma-separated IPs or CIDRs. Forwarded client
+headers are ignored unless the immediate peer is in that list. Generic rate-limit
+counters are held per API process; with multiple Uvicorn workers or replicas,
+apply the effective limit at the reverse proxy or account for the worker count.
 
 ## Validation and doctor
 
@@ -363,7 +369,7 @@ Approval delivery:
 | Key | Default | Meaning |
 |---|---|---|
 | `security.approvals.enabled` | `true` | Honour `ask` decisions; disable to auto-allow them |
-| `ttl_minutes` | `30` | How long a pending request stays valid |
+| `approval_ttl_seconds` | `1800` | How long a pending request stays valid |
 | `wait_seconds` | `150` | How long a tool call waits for a decision |
 | `poll_seconds` | `0.25` | How often the call checks the approval queue |
 

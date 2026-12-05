@@ -29,7 +29,7 @@ class ApprovalStore:
     def __init__(self, database: Database, registry: OwnershipRegistry) -> None:
         self.scope = RepositoryScope(database, registry, MODULE, TABLES)
 
-    def create(self, request: PolicyRequest, ttl_seconds: int = 300) -> Approval:
+    def create(self, request: PolicyRequest, ttl_seconds: int = 1800) -> Approval:
         approval = Approval(
             approval_id=str(uuid.uuid4()),
             principal_id=principal_id(request.principal),
@@ -73,6 +73,14 @@ class ApprovalStore:
             (owner_id,),
         )
         return [self._row(row) for row in rows]
+
+    def delete_for_principal(self, principal_id: str) -> int:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                "DELETE FROM approvals WHERE principal_id = ?",
+                (principal_id,),
+            )
+            return cursor.rowcount
 
     def approve(self, approval_id: str) -> bool:
         with self.scope.transaction() as connection:
@@ -220,6 +228,14 @@ class GrantStore:
         with self.scope.transaction() as connection:
             cursor = connection.execute(f"DELETE FROM grants WHERE {clause}", params)
             return cursor.rowcount == 1
+
+    def delete_for_principal(self, principal_id: str) -> int:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                "DELETE FROM grants WHERE principal_id = ?",
+                (principal_id,),
+            )
+            return cursor.rowcount
 
     def list_for_principal(self, owner_id: str) -> list[Grant]:
         rows = self.scope.fetchall(

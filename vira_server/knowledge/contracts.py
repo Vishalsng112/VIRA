@@ -51,6 +51,15 @@ class KnowledgeItem(StrictModel):
     metadata: dict[str, Any] = {}
 
 
+class KnowledgeEvent(StrictModel):
+    event_id: str
+    item_id: str
+    event_type: str
+    actor_user_id: int | None = None
+    payload: dict[str, Any] = {}
+    created_at: str = ""
+
+
 class KnowledgeQuery(StrictModel):
     text: str
     scopes: tuple[KnowledgeScope, ...]

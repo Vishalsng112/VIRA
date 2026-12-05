@@ -9,6 +9,7 @@ import uuid
 
 from vira_server.knowledge.contracts import (
     DocumentRef,
+    KnowledgeEvent,
     KnowledgeItem,
     KnowledgeKind,
     KnowledgeQuery,
@@ -57,6 +58,7 @@ class KnowledgeStore:
         self.lexical = LexicalIndex(database, registry)
 
     def write(self, request: KnowledgeWriteRequest, embed: bool = True) -> KnowledgeItem:
+        now = iso_now()
         item = KnowledgeItem(
             item_id=str(uuid.uuid4()),
             scope=request.scope,
@@ -68,10 +70,11 @@ class KnowledgeStore:
             importance=float(request.metadata.get("importance", 0.0)),
             user_id=request.user_id,
             organization_id=request.organization_id,
+            created_at=now,
+            updated_at=now,
             source=request.metadata.get("source", {}),
             metadata=request.metadata,
         )
-        now = iso_now()
         with self.scope.transaction() as connection:
             connection.execute(
                 """
@@ -480,6 +483,24 @@ class KnowledgeStore:
                 "payload": _load(row["payload"]),
                 "created_at": row["created_at"],
             }
+            for row in rows
+        ]
+
+    def recent_events(self, limit: int = 100) -> list[KnowledgeEvent]:
+        rows = self.scope.fetchall(
+            "SELECT * FROM knowledge_events "
+            "ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            (max(1, min(int(limit), 500)),),
+        )
+        return [
+            KnowledgeEvent(
+                event_id=row["event_id"],
+                item_id=row["item_id"],
+                event_type=row["event_type"],
+                actor_user_id=row["actor_user_id"],
+                payload=_load(row["payload"]),
+                created_at=row["created_at"],
+            )
             for row in rows
         ]
 

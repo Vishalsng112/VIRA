@@ -56,6 +56,7 @@ from vira_server.operations.store import (
 from vira_server.platform.container import DependencyContainer
 from vira_server.platform.database import Database
 from vira_server.platform.ownership import OwnershipRegistry
+from vira_server.platform.settings import ServerSettings
 from vira_server.security.policy import PolicyEngine
 from vira_server.security.service import SecurityService
 from vira_server.security.store import ApprovalStore, GrantStore, PolicyRuleStore
@@ -403,11 +404,18 @@ def build_operations_module(container: DependencyContainer) -> OperationsModule:
 def build_security_module(container: DependencyContainer) -> SecurityModule:
     database: Database = container.resolve("database")
     registry: OwnershipRegistry = container.resolve("ownership")
+    settings: ServerSettings = container.resolve("settings")
     engine = PolicyEngine(read_only_policy_rules())
     approvals = ApprovalStore(database, registry)
     grants = GrantStore(database, registry)
     rules = PolicyRuleStore(database, registry)
-    service = SecurityService(engine, approvals, grants, rules)
+    service = SecurityService(
+        engine,
+        approvals,
+        grants,
+        rules,
+        approval_ttl_seconds=settings.approval_ttl_seconds,
+    )
     return SecurityModule(
         engine=engine,
         approvals=approvals,

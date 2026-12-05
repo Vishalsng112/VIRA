@@ -175,6 +175,22 @@ class AgentParityTests(unittest.TestCase):
         with self.assertRaises(Exception):
             service.delete_agent("assistant")
 
+    def test_private_agent_reads_are_owner_scoped(self):
+        service = self._service()
+        service.create_agent(AgentDefinitionCreate(
+            name="private",
+            description="Private agent",
+            prompt="SECRET-PROMPT-MARKER",
+        ), user_id=1)
+        self.assertEqual(
+            service.definition_for_user("private", 1).name,
+            "private",
+        )
+        with self.assertRaises(Exception):
+            service.definition_for_user("private", 2)
+        with self.assertRaises(Exception):
+            service.prompt_history("private", 2)
+
     def test_chat_attachments_are_injected(self):
         provider = CapturingProvider()
         service = self._service(provider)
@@ -614,6 +630,35 @@ class AgentParityApiTests(unittest.TestCase):
         prompt = self.client.get("/api/v1/agents/assistant/prompts")
         self.assertEqual(prompt.status_code, 200)
         self.assertTrue(prompt.json())
+
+    def test_private_agent_read_routes_are_owner_scoped(self):
+        created = self.client.post("/api/v1/agents", json={
+            "name": "private-agent",
+            "description": "Private agent",
+            "prompt": "SECRET-PROMPT-MARKER",
+            "tools": [],
+            "max_steps": 3,
+            "strategy": "react",
+        })
+        self.assertEqual(created.status_code, 200)
+        member = self.client.post("/api/v1/admin/users", json={
+            "username": "member",
+            "password": "password123",
+            "role": "user",
+        })
+        self.assertEqual(member.status_code, 200)
+        self.client.post("/api/v1/auth/logout")
+        self.client.post("/api/v1/auth/login", json={
+            "username": "member",
+            "password": "password123",
+        })
+        for path in (
+            "/api/v1/agents/private-agent",
+            "/api/v1/agents/private-agent/versions",
+            "/api/v1/agents/private-agent/prompts",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
 
     def test_agent_creation_and_chat_endpoints(self):
         created = self.client.post("/api/v1/agents", json={

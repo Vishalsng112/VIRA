@@ -48,9 +48,14 @@ class ServerSettings(StrictModel):
     plugins_dir: Path | None = None
     database_url: str | None = None
     log_level: str = "INFO"
+    log_json: bool = False
+    access_log: bool = False
+    uvicorn_log_level: str = "info"
     session_secret: str | None = None
     auth_cookie_secure: bool = False
     auth_cookie_samesite: str = "lax"
+    approval_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
+    trusted_proxies: tuple[str, ...] = ("127.0.0.1",)
     allowed_origins: tuple[str, ...] = ()
     llm_providers: dict[str, dict[str, Any]] = Field(default_factory=dict)
     default_llm_provider: str = "echo"
@@ -140,18 +145,28 @@ def _environment_overrides(environ: Mapping[str, str]) -> dict[str, Any]:
         "VIRA_API_PORT": "api_port",
         "VIRA_API_RATE_LIMIT_PER_MINUTE": "api_rate_limit_per_minute",
         "VIRA_API_DOCS_ENABLED": "api_docs_enabled",
+        "VIRA_APPROVAL_TTL_SECONDS": "approval_ttl_seconds",
         "VIRA_DATA_DIR": "data_dir",
         "VIRA_WORKSPACE_ROOT": "workspace_root",
         "VIRA_STORAGE_ROOT": "storage_root",
         "VIRA_PLUGINS_DIR": "plugins_dir",
         "VIRA_DATABASE_URL": "database_url",
         "VIRA_LOG_LEVEL": "log_level",
+        "VIRA_LOG_JSON": "log_json",
+        "VIRA_ACCESS_LOG": "access_log",
+        "VIRA_UVICORN_LOG_LEVEL": "uvicorn_log_level",
         "VIRA_SESSION_SECRET": "session_secret",
     }
     values: dict[str, Any] = {}
     for source, target in mapping.items():
         if source in environ:
             values[target] = environ[source]
+    if "VIRA_TRUSTED_PROXIES" in environ:
+        values["trusted_proxies"] = tuple(
+            item.strip()
+            for item in environ["VIRA_TRUSTED_PROXIES"].split(",")
+            if item.strip()
+        )
     return values
 
 

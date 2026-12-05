@@ -73,7 +73,7 @@ def build_identity_admin_router(
         public_id: str,
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, bool]:
-        return {"deleted": identity.delete_user(user, public_id)}
+        return {"deleted": account.delete_user(user, public_id)}
 
     @router.post("/admin/users/{public_id}/recovery-code", response_model=RecoveryCodeResponse)
     def issue_recovery_code(

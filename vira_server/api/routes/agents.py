@@ -516,7 +516,11 @@ def build_agent_router(
         agent_id: str,
         user: UserPrincipal = Depends(current_user),
     ) -> list[PromptVersion]:
-        return agents.prompt_history(agent_id)
+        return agents.prompt_history(
+            agent_id,
+            user.user_id,
+            is_admin=user.is_admin,
+        )
 
     @router.post("/mailbox", response_model=MailboxMessage)
     def send_mail(

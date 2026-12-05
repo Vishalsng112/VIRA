@@ -115,6 +115,36 @@ MIGRATIONS: tuple[Migration, ...] = (
             """,
         ),
     ),
+    Migration(
+        module=MODULE,
+        version=3,
+        name="non_reusing_user_ids",
+        statements=(
+            """
+            CREATE TABLE users_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                public_id TEXT NOT NULL UNIQUE,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'user',
+                status TEXT NOT NULL DEFAULT 'active',
+                recovery_code_hash TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """,
+            """
+            INSERT INTO users_new
+                (id, public_id, username, password_hash, role, status,
+                 recovery_code_hash, created_at, updated_at)
+            SELECT id, public_id, username, password_hash, role, status,
+                   recovery_code_hash, created_at, updated_at
+            FROM users
+            """,
+            "DROP TABLE users",
+            "ALTER TABLE users_new RENAME TO users",
+        ),
+    ),
 )
 
 

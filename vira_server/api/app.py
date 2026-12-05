@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import sqlite3
 
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from vira_server.api.account import AccountService
 from vira_server.api.factories import (
@@ -29,7 +34,9 @@ from vira_server.api.console_shape import WebConsoleShapeMiddleware
 from vira_server.api.middleware import (
     OriginProtectionMiddleware,
     RateLimitMiddleware,
+    SECURITY_HEADERS,
     SecurityHeadersMiddleware,
+    TrustedProxyMiddleware,
 )
 from vira_server.api.routes.agents import build_agent_router, build_chat_router
 from vira_server.api.routes.devices import build_device_router
@@ -46,11 +53,40 @@ from vira_server.api.routes.system import build_system_router
 from vira_server.api.routes.web_compat import build_web_compat_router
 from vira_server.api.routes.tools import build_tool_router
 from vira_server.client_api import build_client_api_routers
-from vira_server.core.contracts import ViraError
+from vira_server.core.contracts import ViraError, error_payload
 from vira_server.platform.settings import ServerSettings
-from vira_server.platform.tracing import correlation_scope
+from vira_server.platform.tracing import correlation_scope, current_correlation_id
 from vira_server.core.redaction import redact
 from vira_server.integrations.contracts import LLMMessage, LLMRequest, LLMRole
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    *,
+    retryable: bool = False,
+    details: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    correlation_id = current_correlation_id() or ""
+    merged_headers = dict(SECURITY_HEADERS)
+    merged_headers["x-correlation-id"] = correlation_id
+    if headers:
+        merged_headers.update(headers)
+    return JSONResponse(
+        status_code=status_code,
+        headers=merged_headers,
+        content=error_payload(
+            code,
+            message,
+            retryable=retryable,
+            details=details,
+            correlation_id=correlation_id,
+        ),
+    )
 
 
 def create_app(settings: ServerSettings | None = None) -> FastAPI:
@@ -151,6 +187,10 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         OriginProtectionMiddleware,
         allowed_origins=resolved.allowed_origins,
     )
+    app.add_middleware(
+        TrustedProxyMiddleware,
+        trusted_proxies=resolved.trusted_proxies,
+    )
     account = AccountService(
         identity=identity_module.service,
         knowledge=knowledge_module.service,
@@ -158,6 +198,8 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         agents=agent_module.service,
         notifications=integration_module.notifications,
         execution=execution_module.store,
+        security=security_module.service,
+        tool_calls=tool_module.audit,
     )
 
     @app.middleware("http")
@@ -269,14 +311,69 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
 
     @app.exception_handler(ViraError)
     async def vira_error_handler(request: Request, exc: ViraError):
-        return JSONResponse(
-            status_code=exc.status,
-            content={
-                "error": {
-                    **exc.as_dict(),
-                    "correlation_id": request.headers.get("x-correlation-id", ""),
-                }
-            },
+        return _error_response(
+            exc.status,
+            exc.code,
+            exc.message,
+            retryable=exc.retryable,
+            details=exc.details,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(
+        request: Request,
+        exc: RequestValidationError,
+    ):
+        errors = [
+            {
+                "type": str(error.get("type", "validation_error")),
+                "loc": list(error.get("loc", ())),
+                "msg": str(error.get("msg", "invalid value")),
+            }
+            for error in exc.errors()
+        ]
+        return _error_response(
+            422,
+            "validation.invalid",
+            "request validation failed",
+            details={"errors": errors},
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error_handler(
+        request: Request,
+        exc: StarletteHTTPException,
+    ):
+        message = exc.detail if isinstance(exc.detail, str) else "request failed"
+        return _error_response(
+            exc.status_code,
+            f"http.{exc.status_code}",
+            message,
+            headers=dict(exc.headers or {}),
+        )
+
+    @app.exception_handler(sqlite3.IntegrityError)
+    async def integrity_error_handler(
+        request: Request,
+        exc: sqlite3.IntegrityError,
+    ):
+        _LOGGER.warning("database integrity error: %s", exc)
+        return _error_response(
+            409,
+            "conflict.state",
+            "database constraint violation",
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_error_handler(request: Request, exc: Exception):
+        _LOGGER.error(
+            "unhandled request error",
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
+        return _error_response(
+            500,
+            "internal.error",
+            "internal server error",
         )
 
     web_root = Path(__file__).resolve().parents[1] / "web" / "static"

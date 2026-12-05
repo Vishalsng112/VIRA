@@ -81,6 +81,11 @@ class Database:
             return url[len("sqlite://"):]
         return url
 
+    def sqlite_path(self) -> Path | None:
+        if self.config.url.startswith(("postgresql://", "postgres://")):
+            return None
+        return Path(self._sqlite_path())
+
     def connect(self) -> Any:
         url = self.config.url
         if url.startswith("postgresql://") or url.startswith("postgres://"):

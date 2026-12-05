@@ -37,14 +37,15 @@ class JobStore:
         self.scope = RepositoryScope(database, registry, MODULE, TABLES)
 
     def enqueue(self, job_type: str, payload: dict, max_attempts: int = 5) -> Job:
+        now = iso_now()
         job = Job(
             job_id=str(uuid.uuid4()),
             type=job_type,
             payload=payload,
             max_attempts=max_attempts,
-            available_at=iso_now(),
+            available_at=now,
+            created_at=now,
         )
-        now = iso_now()
         with self.scope.transaction() as connection:
             connection.execute(
                 """

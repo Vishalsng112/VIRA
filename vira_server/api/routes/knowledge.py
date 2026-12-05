@@ -6,7 +6,6 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from starlette.concurrency import run_in_threadpool
 
 from vira_server.api.dependencies import current_user_dependency
-from vira_server.core.contracts import ForbiddenError
 from vira_server.identity.contracts import UserPrincipal
 from vira_server.identity.service import IdentityService
 from vira_server.knowledge.contracts import (
@@ -39,18 +38,14 @@ def build_knowledge_router(
     current_user = current_user_dependency(identity)
 
     def require_organization(user: UserPrincipal, organization_id: str | None) -> None:
-        if (
-            organization_id
-            and not user.is_admin
-            and organization_id not in identity.organization_ids(user)
-        ):
-            raise ForbiddenError("organization membership required")
+        identity.require_organization_membership(user, organization_id)
 
     @router.post("/knowledge/search", response_model=list[KnowledgeResult])
     def search(
         body: KnowledgeSearchRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> list[KnowledgeResult]:
+        require_organization(user, body.organization_id)
         return knowledge.search(KnowledgeQuery(
             text=body.text,
             scopes=body.scopes,
@@ -239,6 +234,7 @@ def build_knowledge_router(
         body: DocumentCreateRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> DocumentRef:
+        require_organization(user, body.organization_id)
         return knowledge.ingest_document(body, user.user_id)
 
     @router.post("/rag/documents/file", response_model=DocumentRef)
@@ -246,6 +242,7 @@ def build_knowledge_router(
         body: DocumentFileRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> DocumentRef:
+        require_organization(user, body.organization_id)
         return knowledge.ingest_document_file(body, user.user_id)
 
     @router.post("/rag/documents/upload", response_model=DocumentRef)
@@ -256,6 +253,7 @@ def build_knowledge_router(
         organization_id: str = Query(default=""),
         user: UserPrincipal = Depends(current_user),
     ) -> DocumentRef:
+        require_organization(user, organization_id or None)
         limit = knowledge.max_upload_bytes()
         data = bytearray()
         while True:

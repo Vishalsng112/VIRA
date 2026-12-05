@@ -124,11 +124,25 @@ class ClientApiContractTests(unittest.TestCase):
             "username": "member", "password": "password123",
         })
         member = login.json()["access_token"]
-        response = self.client.get(
-            "/admin/v1/users",
-            headers={"authorization": f"Bearer {member}"},
-        )
+        member_headers = {"authorization": f"Bearer {member}"}
+        response = self.client.get("/admin/v1/users", headers=member_headers)
         self.assertEqual(response.status_code, 403)
+
+        default_before = self.client.get(
+            "/app/v1/models", headers=self.headers).json()["default_model"]
+        selected = self.client.post(
+            "/app/v1/models/select",
+            headers=member_headers,
+            json={"provider": "echo", "model": "echo"},
+        )
+        self.assertEqual(selected.status_code, 403)
+        self.assertEqual(
+            selected.json()["error"]["code"],
+            "forbidden.action",
+        )
+        default_after = self.client.get(
+            "/app/v1/models", headers=self.headers).json()["default_model"]
+        self.assertEqual(default_before, default_after)
 
     def test_workspace_environment_and_file_contract(self):
         created = self.client.post(

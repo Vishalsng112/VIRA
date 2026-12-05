@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -88,6 +89,40 @@ class SecurityServiceTests(unittest.TestCase):
         second = service.request_approval(request)
         self.assertTrue(service.deny(second.approval_id))
 
+    def test_approval_ttl_default_and_override(self):
+        request = PolicyRequest(
+            principal=self.principal,
+            action="execute",
+            capability="tool.execute",
+            resource="core.echo",
+        )
+        default_service = SecurityService(
+            PolicyEngine(),
+            ApprovalStore(self.database, self.registry),
+            GrantStore(self.database, self.registry),
+        )
+        default_approval = default_service.request_approval(request)
+        default_remaining = (
+            datetime.fromisoformat(default_approval.expires_at)
+            - datetime.now(timezone.utc)
+        ).total_seconds()
+        self.assertGreater(default_remaining, 1700)
+        self.assertLessEqual(default_remaining, 1805)
+
+        short_service = SecurityService(
+            PolicyEngine(),
+            ApprovalStore(self.database, self.registry),
+            GrantStore(self.database, self.registry),
+            approval_ttl_seconds=60,
+        )
+        short_approval = short_service.request_approval(request)
+        short_remaining = (
+            datetime.fromisoformat(short_approval.expires_at)
+            - datetime.now(timezone.utc)
+        ).total_seconds()
+        self.assertGreater(short_remaining, 50)
+        self.assertLessEqual(short_remaining, 65)
+
 
 class SecretAndRedactionTests(unittest.TestCase):
     def test_secret_round_trip(self):
@@ -106,7 +141,19 @@ class SecretAndRedactionTests(unittest.TestCase):
         cleaned = redact(text)
         self.assertNotIn("abc123", cleaned)
         self.assertNotIn("hunter2", cleaned)
-        self.assertEqual(redact_value({"token": "abc"})["token"], "abc")
+        self.assertEqual(
+            redact('{"password": "hunter2"}'),
+            '{"password": "[REDACTED]"}',
+        )
+        redacted = redact_value({
+            "token": "abc",
+            "nested": {"api_key": "sk-secret", "safe": "visible"},
+            "safe": "visible",
+        })
+        self.assertEqual(redacted["token"], "[REDACTED]")
+        self.assertEqual(redacted["nested"]["api_key"], "[REDACTED]")
+        self.assertEqual(redacted["nested"]["safe"], "visible")
+        self.assertEqual(redacted["safe"], "visible")
         self.assertEqual(classify_command("ls -la").risk, CommandRisk.SAFE_READ)
         self.assertEqual(classify_command("rm -rf /").risk, CommandRisk.DESTRUCTIVE)
         self.assertEqual(classify_command("unknown-binary").risk, CommandRisk.UNKNOWN)
@@ -204,6 +251,40 @@ class SecurityApiTests(unittest.TestCase):
         self.assertTrue(self.client.get("/api/v1/grants").json())
         self.assertTrue(self.client.delete(f"/api/v1/grants/{grant.json()['grant_id']}").json()["revoked"])
 
+    def test_non_admin_cannot_create_approval_bypass_grant(self):
+        rule = self.client.post("/api/v1/policy/rules", json={
+            "rule_id": "ask-echo-grant",
+            "effect": "ask",
+            "capability": "tool.execute",
+            "resource_pattern": "core.echo",
+        })
+        self.assertEqual(rule.status_code, 200)
+        created = self.client.post("/api/v1/admin/users", json={
+            "username": "member",
+            "password": "password123",
+            "role": "user",
+        })
+        self.assertEqual(created.status_code, 200)
+        self.client.post("/api/v1/auth/logout")
+        self.client.post("/api/v1/auth/login", json={
+            "username": "member",
+            "password": "password123",
+        })
+        grant = self.client.post("/api/v1/grants", json={
+            "capability": "tool.execute",
+            "resource_pattern": "core.echo",
+            "ttl_seconds": 3600,
+        })
+        self.assertEqual(grant.status_code, 403)
+        self.assertEqual(grant.json()["error"]["code"], "forbidden.action")
+        invoked = self.client.post("/api/v1/tools/core.echo/invoke", json={
+            "arguments": {"text": "still gated"},
+        })
+        self.assertEqual(
+            invoked.json()["error"]["code"],
+            "tool.approval_required",
+        )
+
     def test_secure_cookie_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
             settings = ServerSettings(data_dir=Path(tmp), auth_cookie_secure=True)
@@ -234,6 +315,12 @@ class SecurityApiTests(unittest.TestCase):
             json={"username": "admin", "password": "password123"},
         )
         self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(blocked.json()["error"]["code"], "forbidden.origin")
+        self.assertEqual(
+            blocked.json()["error"]["correlation_id"],
+            blocked.headers["x-correlation-id"],
+        )
+        self.assertEqual(blocked.headers["x-frame-options"], "DENY")
 
 
 if __name__ == "__main__":

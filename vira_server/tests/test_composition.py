@@ -73,6 +73,29 @@ class SettingsTests(unittest.TestCase):
         settings = load_settings(None, {"VIRA_API_DOCS_ENABLED": "true"})
         self.assertTrue(settings.api_docs_enabled)
 
+    def test_approval_ttl_environment_override(self):
+        settings = load_settings(None, {"VIRA_APPROVAL_TTL_SECONDS": "900"})
+        self.assertEqual(settings.approval_ttl_seconds, 900)
+
+    def test_logging_environment_overrides(self):
+        settings = load_settings(None, {
+            "VIRA_LOG_JSON": "true",
+            "VIRA_ACCESS_LOG": "true",
+            "VIRA_UVICORN_LOG_LEVEL": "debug",
+        })
+        self.assertTrue(settings.log_json)
+        self.assertTrue(settings.access_log)
+        self.assertEqual(settings.uvicorn_log_level, "debug")
+
+    def test_trusted_proxies_environment_override(self):
+        settings = load_settings(None, {
+            "VIRA_TRUSTED_PROXIES": "127.0.0.1, 10.0.0.0/8",
+        })
+        self.assertEqual(
+            settings.trusted_proxies,
+            ("127.0.0.1", "10.0.0.0/8"),
+        )
+
     def test_ollama_environment_overrides_provider(self):
         settings = load_settings(None, {
             "VIRA_OLLAMA_URL": "http://host.docker.internal:11434",

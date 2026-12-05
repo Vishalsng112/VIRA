@@ -20,11 +20,13 @@ class SecurityService:
         approvals: ApprovalStore,
         grants: GrantStore,
         rules: PolicyRuleStore | None = None,
+        approval_ttl_seconds: int = 1800,
     ) -> None:
         self.engine = engine
         self.approvals = approvals
         self.grants = grants
         self.rules = rules
+        self.approval_ttl_seconds = approval_ttl_seconds
 
     def engine_rules(self):
         stored = self.rules.list_rules() if self.rules is not None else ()
@@ -48,7 +50,10 @@ class SecurityService:
         return decision
 
     def request_approval(self, request: PolicyRequest) -> Approval:
-        return self.approvals.create(request)
+        return self.approvals.create(
+            request,
+            ttl_seconds=self.approval_ttl_seconds,
+        )
 
     def approve(self, approval_id: str) -> bool:
         return self.approvals.approve(approval_id)
@@ -76,6 +81,13 @@ class SecurityService:
 
     def list_approvals(self, owner: str) -> list[Approval]:
         return self.approvals.list_for_principal(owner)
+
+    def delete_user_data(self, user_id: int) -> dict[str, int]:
+        owner = f"user:{user_id}"
+        return {
+            "approvals": self.approvals.delete_for_principal(owner),
+            "grants": self.grants.delete_for_principal(owner),
+        }
 
     def list_grants(self, owner: str) -> list[Grant]:
         return self.grants.list_for_principal(owner)

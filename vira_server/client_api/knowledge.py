@@ -115,6 +115,7 @@ def build_knowledge_router(
         body: KnowledgeCreate,
         user: UserPrincipal = Depends(current_user),
     ) -> KnowledgeItemDto:
+        identity.require_organization_membership(user, body.organization_id)
         item = knowledge.write(
             KnowledgeCreateRequest(
                 content=body.content,
@@ -195,6 +196,7 @@ def build_knowledge_router(
         body: KnowledgePromote,
         user: UserPrincipal = Depends(current_user),
     ) -> dict[str, bool]:
+        identity.require_organization_membership(user, body.organization_id)
         return {"promoted": knowledge.promote(
             item_id,
             KnowledgePromoteRequest(
@@ -225,6 +227,7 @@ def build_knowledge_router(
         organization_id: str = Query(default=""),
         user: UserPrincipal = Depends(current_user),
     ) -> DocumentSummary:
+        identity.require_organization_membership(user, organization_id or None)
         limit = knowledge.max_upload_bytes()
         data = bytearray()
         while True:
@@ -251,6 +254,7 @@ def build_knowledge_router(
         body: DocumentFileRequest,
         user: UserPrincipal = Depends(current_user),
     ) -> DocumentSummary:
+        identity.require_organization_membership(user, body.organization_id)
         return document_summary(
             knowledge.ingest_document_file(body, user.user_id))
 

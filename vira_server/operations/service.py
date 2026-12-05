@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from vira_server.core.contracts import Event
+from vira_server.core.contracts import Event, UnavailableError
 from vira_server.integrations.contracts import NotificationCreateRequest
 from vira_server.operations.contracts import Alert, BackupRecord, Job, JobLease
 from vira_server.operations.store import (
@@ -20,6 +20,7 @@ from vira_server.operations.store import (
     OutboxStore,
 )
 from vira_server.platform.clock import iso_now
+from vira_server.platform.database import Database
 from vira_server.platform.events import EventBus
 from vira_server.platform.settings import ServerSettings
 from vira_server.security.secrets import SecretBox
@@ -126,7 +127,15 @@ class BackupService:
         return generated
 
     def _source(self) -> Path:
-        return self.settings.data_dir / "vira-server.sqlite3"
+        database = Database.from_settings(self.settings)
+        path = database.sqlite_path()
+        if path is None:
+            raise UnavailableError(
+                "in-app backups support SQLite only; use pg_dump/pg_restore "
+                "for PostgreSQL",
+                details={"backend": "postgresql"},
+            )
+        return path
 
     def _backup_dir(self) -> Path:
         path = self.settings.data_dir / "backups"

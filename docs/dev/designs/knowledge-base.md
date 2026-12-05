@@ -257,10 +257,9 @@ items, detected contradictions, memory counts/usage, mailbox delivery states and
 recent knowledge events. The Knowledge console exposes the same data in an
 admin-only **overview** tab. It listens to `/api/v1/events/stream` for live
 `knowledge.*` events and refreshes the aggregate every 15 seconds as a fallback.
-A `KnowledgeEventBridge` tails `knowledge_events` and republishes new rows onto
-the event plane, so worker-process consolidation reaches the API stream without
-sharing memory. The bridge starts at the current table head to avoid replaying
-historical events.
+The API event stream tails new `knowledge_events` rows from the database, so
+worker-process consolidation reaches the API stream without sharing memory. The
+stream starts at the current table head to avoid replaying historical events.
 
 ## Testing
 

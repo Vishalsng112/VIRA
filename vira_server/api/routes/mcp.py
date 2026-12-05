@@ -31,6 +31,7 @@ def build_mcp_router(identity: IdentityService, manager: MCPManager) -> APIRoute
     def list_servers(
         user: UserPrincipal = Depends(current_user),
     ) -> list[MCPServerConfig]:
+        admin(user)
         return manager.list_servers()
 
     @router.post("/mcp/servers", response_model=MCPServerConfig)

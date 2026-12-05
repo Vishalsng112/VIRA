@@ -30,6 +30,13 @@ class IdentityStore:
         row = self.scope.fetchone("SELECT COUNT(*) AS count FROM users")
         return int(row["count"])
 
+    def count_active_admins(self) -> int:
+        row = self.scope.fetchone(
+            "SELECT COUNT(*) AS count FROM users "
+            "WHERE role = 'admin' AND status = 'active'"
+        )
+        return int(row["count"])
+
     def load_login_attempts(self, key: str) -> tuple[list[float], float]:
         row = self.scope.fetchone(
             "SELECT failures, locked_until FROM login_attempts "
@@ -114,30 +121,40 @@ class IdentityStore:
         recovery_code_hash: str = "",
     ) -> User:
         now = iso_now()
+        public_id = str(uuid.uuid4())
+        values = (
+            public_id,
+            username,
+            password_hash,
+            role,
+            recovery_code_hash,
+            now,
+            now,
+        )
         with self.scope.transaction() as connection:
-            row = connection.execute(
-                "SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM users"
-            ).fetchone()
-            user_id = int(row["next_id"])
-            public_id = str(uuid.uuid4())
-            connection.execute(
-                """
-                INSERT INTO users
-                    (id, public_id, username, password_hash, role, status,
-                     recovery_code_hash, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)
-                """,
-                (
-                    user_id,
-                    public_id,
-                    username,
-                    password_hash,
-                    role,
-                    recovery_code_hash,
-                    now,
-                    now,
-                ),
-            )
+            if self.scope.database.backend() == "postgresql":
+                row = connection.execute(
+                    """
+                    INSERT INTO users
+                        (public_id, username, password_hash, role, status,
+                         recovery_code_hash, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 'active', ?, ?, ?)
+                    RETURNING id
+                    """,
+                    values,
+                ).fetchone()
+                user_id = int(row["id"])
+            else:
+                cursor = connection.execute(
+                    """
+                    INSERT INTO users
+                        (public_id, username, password_hash, role, status,
+                         recovery_code_hash, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 'active', ?, ?, ?)
+                    """,
+                    values,
+                )
+                user_id = int(cursor.lastrowid)
         return User(
             user_id=user_id,
             public_id=public_id,
@@ -466,9 +483,71 @@ class IdentityStore:
         ]
 
     def delete_identity_data(self, user_id: int) -> dict[str, int]:
-        counts = {}
+        counts: dict[str, int] = {}
         with self.scope.transaction() as connection:
-            counts["sessions"] = connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,)).rowcount
+            user_row = connection.execute(
+                "SELECT username FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+            if user_row is not None:
+                counts["login_attempts"] = connection.execute(
+                    "DELETE FROM login_attempts WHERE attempt_key = ?",
+                    (str(user_row["username"]).lower(),),
+                ).rowcount
+
+            owned_organizations = [
+                row["organization_id"]
+                for row in connection.execute(
+                    "SELECT organization_id FROM organizations "
+                    "WHERE owner_user_id = ?",
+                    (user_id,),
+                ).fetchall()
+            ]
+            for organization_id in owned_organizations:
+                connection.execute(
+                    "DELETE FROM organization_members "
+                    "WHERE organization_id = ?",
+                    (organization_id,),
+                )
+            counts["organizations"] = connection.execute(
+                "DELETE FROM organizations WHERE owner_user_id = ?",
+                (user_id,),
+            ).rowcount
+
+            administered_households = [
+                row["household_id"]
+                for row in connection.execute(
+                    "SELECT household_id FROM household_members "
+                    "WHERE user_id = ? AND role = 'admin'",
+                    (user_id,),
+                ).fetchall()
+            ]
+            counts["households"] = 0
+            for household_id in administered_households:
+                other_admin = connection.execute(
+                    "SELECT 1 FROM household_members "
+                    "WHERE household_id = ? AND role = 'admin' "
+                    "AND user_id != ? LIMIT 1",
+                    (household_id, user_id),
+                ).fetchone()
+                if other_admin is not None:
+                    continue
+                connection.execute(
+                    "DELETE FROM household_members WHERE household_id = ?",
+                    (household_id,),
+                )
+                connection.execute(
+                    "DELETE FROM notebooks WHERE household_id = ?",
+                    (household_id,),
+                )
+                counts["households"] += connection.execute(
+                    "DELETE FROM households WHERE household_id = ?",
+                    (household_id,),
+                ).rowcount
+
+            counts["sessions"] = connection.execute(
+                "DELETE FROM sessions WHERE user_id = ?", (user_id,)
+            ).rowcount
             counts["organization_members"] = connection.execute(
                 "DELETE FROM organization_members WHERE user_id = ?", (user_id,)
             ).rowcount

@@ -409,6 +409,69 @@ class KnowledgeParityApiTests(unittest.TestCase):
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(allowed.json()["organization_id"], organization_id)
 
+    def test_org_search_and_promote_require_membership(self):
+        member_id = self.create_member()
+        organization = self.client.post("/api/v1/organizations", json={
+            "name": "Private Knowledge Org",
+            "slug": "private-knowledge-org",
+        })
+        self.assertEqual(organization.status_code, 200)
+        organization_id = organization.json()["organization_id"]
+        written = self.client.post("/api/v1/knowledge/write", json={
+            "content": "ORG-PRIVATE-MARKER",
+            "scope": "org",
+            "organization_id": organization_id,
+        })
+        self.assertEqual(written.status_code, 200)
+
+        self.login("member", "password123")
+        self.assertEqual(self.client.post("/api/v1/knowledge/search", json={
+            "text": "ORG-PRIVATE-MARKER",
+            "scopes": ["org"],
+            "organization_id": organization_id,
+        }).status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/knowledge/search", params={
+            "q": "ORG-PRIVATE-MARKER",
+            "organization_id": organization_id,
+        }).status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/search", params={
+            "q": "ORG-PRIVATE-MARKER",
+            "organization_id": organization_id,
+        }).status_code, 403)
+        self.assertEqual(self.client.post("/app/v1/knowledge/items", json={
+            "content": "BYPASS",
+            "scope": "org",
+            "organization_id": organization_id,
+        }).status_code, 403)
+        self.assertEqual(self.client.post(
+            "/api/v1/tools/knowledge.search/invoke",
+            json={
+                "arguments": {"text": "ORG-PRIVATE-MARKER"},
+                "organization_id": organization_id,
+            },
+        ).status_code, 403)
+        personal = self.client.post("/api/v1/knowledge/write", json={
+            "content": "PROMOTION-MARKER",
+        }).json()
+        self.assertEqual(self.client.post(
+            f"/app/v1/knowledge/items/{personal['item_id']}/promote",
+            json={"target_scope": "org", "organization_id": organization_id},
+        ).status_code, 403)
+
+        self.login("admin", "password123")
+        self.assertEqual(self.client.post(
+            f"/api/v1/organizations/{organization_id}/members",
+            json={"user_id": member_id, "role": "member"},
+        ).status_code, 200)
+        self.login("member", "password123")
+        allowed = self.client.post("/api/v1/knowledge/search", json={
+            "text": "ORG-PRIVATE-MARKER",
+            "scopes": ["org"],
+            "organization_id": organization_id,
+        })
+        self.assertEqual(allowed.status_code, 200)
+        self.assertTrue(allowed.json())
+
     def test_memory_consolidation_routes(self):
         for index in range(3):
             self.client.post("/api/v1/memories", json={"content": f"item {index}"})

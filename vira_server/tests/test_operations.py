@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from vira_server.api.app import create_app
 from vira_server.api.persistence import apply_migrations, build_ownership_registry, database_from_settings
 from vira_server.api.kernel_host import KernelHost
+from vira_server.core.contracts import UnavailableError
 from vira_server.operations.service import (
     AlertService,
     BackupService,
@@ -106,6 +107,29 @@ class OperationsServiceTests(unittest.TestCase):
         self.assertTrue(second.encrypted)
         self.assertTrue(backup.restore(second.backup_id))
 
+    def test_backup_uses_configured_sqlite_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = ServerSettings(
+                data_dir=Path(tmp) / "data",
+                database_url=f"sqlite:///{Path(tmp) / 'custom.sqlite3'}",
+            )
+            apply_migrations(settings)
+            database = database_from_settings(settings)
+            registry = build_ownership_registry()
+            service = BackupService(BackupStore(database, registry), settings)
+            record = service.create()
+            self.assertTrue(Path(record.path).exists())
+            self.assertTrue(service.restore(record.backup_id))
+
+    def test_backup_rejects_postgres_backend(self):
+        settings = ServerSettings(
+            data_dir=Path(self.tmp.name),
+            database_url="postgresql://user:password@localhost/vira",
+        )
+        service = BackupService(self.backup_store, settings)
+        with self.assertRaises(UnavailableError):
+            service.create()
+
     def test_restored_database_boots(self):
         backup = BackupService(self.backup_store, self.settings)
         record = backup.create()
@@ -139,9 +163,12 @@ class OperationsApiTests(unittest.TestCase):
             "payload": {"value": 1},
         })
         self.assertEqual(job.status_code, 200)
+        created = job.json()
+        self.assertTrue(created["created_at"])
         listed = self.client.get("/api/v1/jobs")
         self.assertEqual(listed.status_code, 200)
         self.assertEqual(listed.json()[0]["type"], "noop")
+        self.assertEqual(listed.json()[0]["created_at"], created["created_at"])
         backup = self.client.post("/api/v1/operations/backups")
         self.assertEqual(backup.status_code, 200)
         backups = self.client.get("/api/v1/operations/backups")

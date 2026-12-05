@@ -83,6 +83,7 @@ def build_search_router(
         ]
         groups.append(SearchGroup(type="tools", label="Tools", items=tool_results))
 
+        identity.require_organization_membership(user, organization_id or None)
         knowledge_results = knowledge.search(KnowledgeQuery(
             text=q,
             scopes=(KnowledgeScope.PERSONAL, KnowledgeScope.ORGANIZATION),

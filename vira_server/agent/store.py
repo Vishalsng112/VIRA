@@ -1559,6 +1559,22 @@ class AgentStore:
             connection.execute(
                 "DELETE FROM conversations WHERE user_id = ?", (user_id,)
             )
+            agent_ids = [
+                row["agent_id"]
+                for row in connection.execute(
+                    "SELECT agent_id FROM agent_definitions WHERE user_id = ?",
+                    (user_id,),
+                ).fetchall()
+            ]
+            for agent_id in agent_ids:
+                connection.execute(
+                    "DELETE FROM agent_prompt_versions WHERE agent_id = ?",
+                    (agent_id,),
+                )
+            counts["agent_definitions"] = connection.execute(
+                "DELETE FROM agent_definitions WHERE user_id = ?",
+                (user_id,),
+            ).rowcount
             return counts
 
     def create_schedule(

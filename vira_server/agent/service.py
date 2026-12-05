@@ -211,6 +211,17 @@ class AgentService:
             return DEFAULT_DEFINITION
         return self.catalog.get(agent_id) or DEFAULT_DEFINITION
 
+    def definition_for_user(
+        self,
+        agent_id: str,
+        user_id: int,
+        is_admin: bool = False,
+    ) -> AgentDefinition:
+        definition = self.definition(agent_id)
+        if not self._can_manage(definition, user_id, is_admin):
+            raise NotFoundError("agent not found")
+        return definition
+
     async def run(
         self,
         agent_id: str,
@@ -713,7 +724,14 @@ class AgentService:
     def list_lessons(self, user_id: int, limit: int = 100) -> list[Lesson]:
         return self.store.list_lessons(user_id, limit)
 
-    def prompt_history(self, agent_id: str) -> list[PromptVersion]:
+    def prompt_history(
+        self,
+        agent_id: str,
+        user_id: int | None = None,
+        is_admin: bool = False,
+    ) -> list[PromptVersion]:
+        if user_id is not None:
+            self.definition_for_user(agent_id, user_id, is_admin)
         return self.store.prompt_history(agent_id)
 
     def verify(self, run_id: str, user_id: int) -> VerificationResult:

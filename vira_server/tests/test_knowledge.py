@@ -209,6 +209,9 @@ class KnowledgeApiTests(unittest.TestCase):
             "kind": "preference",
         })
         self.assertEqual(written.status_code, 200)
+        created = written.json()
+        self.assertTrue(created["created_at"])
+        self.assertEqual(created["created_at"], created["updated_at"])
         search = self.client.post("/api/v1/knowledge/search", json={
             "text": "terminal",
             "scopes": ["personal"],
@@ -218,6 +221,8 @@ class KnowledgeApiTests(unittest.TestCase):
         items = self.client.get("/api/v1/knowledge/items")
         self.assertEqual(items.status_code, 200)
         self.assertEqual(len(items.json()), 1)
+        self.assertEqual(items.json()[0]["created_at"], created["created_at"])
+        self.assertEqual(items.json()[0]["updated_at"], created["updated_at"])
 
     def test_memory_routes(self):
         stored = self.client.post("/api/v1/memories", json={

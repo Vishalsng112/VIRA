@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -160,6 +161,23 @@ class ObservabilityTests(unittest.TestCase):
             payload = json.loads(JsonFormatter().format(record))
         self.assertEqual(payload["correlation_id"], "corr-1")
         self.assertEqual(payload["message"], "hello")
+
+    def test_json_log_redacts_exception_text(self):
+        try:
+            raise ValueError('{"password": "hunter2"}')
+        except ValueError:
+            record = logging.LogRecord(
+                "vira.test",
+                logging.ERROR,
+                __file__,
+                1,
+                "failed",
+                (),
+                sys.exc_info(),
+            )
+        payload = json.loads(JsonFormatter().format(record))
+        self.assertNotIn("hunter2", payload["exception"])
+        self.assertIn("[REDACTED]", payload["exception"])
 
     def test_settings_diagnostics_and_unknown_key(self):
         settings = ServerSettings(data_dir=Path("/tmp/vira"))

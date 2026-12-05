@@ -38,9 +38,11 @@ The engineering threat model is in
   (`csrf_blocked`), while bearer/device clients are unaffected.
 - Responses include CSP, HSTS (on HTTPS), `X-Frame-Options`, `X-Content-Type-Options`,
   `Referrer-Policy` and `Cross-Origin-Resource-Policy`.
-- Login, pairing, setup and admin routes are rate-limited. Behind a local
-  cloudflared service the limiter uses `CF-Connecting-IP`; direct clients cannot
-  spoof that header.
+- Login, pairing, setup and admin routes are rate-limited. Forwarded client
+  headers (`CF-Connecting-IP` or the first `X-Forwarded-For` hop) are trusted only
+  when the immediate peer is listed in `VIRA_TRUSTED_PROXIES`; direct clients
+  cannot spoof them. Rate-limit counters are per API process, so multi-worker
+  deployments should enforce an additional limit at the reverse proxy.
 - Interactive `/docs` and `/redoc` are disabled by default.
 - Public exposure is an explicit choice. If you use a Cloudflare named tunnel,
   set a strong admin password, keep rate limits enabled and consider Cloudflare
@@ -65,7 +67,8 @@ writes/execute/install and any tool configured as destructive create an
 **approval request** and the agent waits for the decision.
 
 - The request records the tool, action, redacted arguments, proposed resource
-  scope, caller, agent, run and expiry (30 minutes by default). When approving,
+  scope, caller, agent, run and expiry (30 minutes by default; configurable with
+  `approval_ttl_seconds`). When approving,
   choose **This call only**, **This run**, **This conversation**, **This
   project**, or **Always**, and choose the exact resource or its parent folder.
   Each grant covers matching calls only within its temporal scope, principal,
@@ -73,6 +76,8 @@ writes/execute/install and any tool configured as destructive create an
   agent or expired grant needs a new approval.
 - Grants can optionally include delegated child agents. Without that choice, a
   parent approval never authorizes a subagent, even inside the same run.
+- Reusable grants are created by administrators; normal users cannot self-issue
+  a grant to bypass an approval.
 - Scheduled and workflow runs never block waiting for a human. If they need
   approval, they create a pending request and an in-app notification; approving
   it creates a grant that later matching calls can use.

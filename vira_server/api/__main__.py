@@ -18,14 +18,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=None)
     args = parser.parse_args(argv)
     settings = load_settings(args.config)
-    configure_logging(settings.log_level, json_logs=False)
+    configure_logging(settings.log_level, json_logs=settings.log_json)
     host = args.host or settings.api_host
     port = args.port or settings.api_port
     uvicorn.run(
         create_app(settings),
         host=host,
         port=port,
-        log_level=settings.log_level.lower(),
+        log_level=settings.uvicorn_log_level.lower(),
+        access_log=settings.access_log,
+        proxy_headers=False,
     )
     return 0
 

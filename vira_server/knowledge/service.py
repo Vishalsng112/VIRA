@@ -15,6 +15,7 @@ from vira_server.knowledge.contracts import (
     KnowledgeCorrectRequest,
     KnowledgeCreateRequest,
     KnowledgeEvaluationRequest,
+    KnowledgeEvent,
     KnowledgeFeedbackRequest,
     KnowledgeItem,
     KnowledgeKind,
@@ -674,6 +675,9 @@ class KnowledgeService:
         if self.knowledge.get(item_id, user_id, organization_id, is_admin) is None:
             return []
         return self.knowledge.events(item_id, limit)
+
+    def recent_events(self, limit: int = 100) -> list[KnowledgeEvent]:
+        return self.knowledge.recent_events(limit)
 
     def export_user_data(self, user_id: int) -> dict:
         return {

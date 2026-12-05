@@ -194,7 +194,9 @@ docker run --rm \
   alpine sh -c 'tar czf /backup/vira-data-$(date +%Y%m%d-%H%M%S).tgz -C /data .'
 ```
 
-Also run the in-app backup job/settings if you use PostgreSQL or S3.
+The in-app backup job supports SQLite only. For PostgreSQL, use
+`pg_dump`/`pg_restore` or a provider snapshot; for S3, use the storage
+provider's backup tools.
 
 ### Restore
 

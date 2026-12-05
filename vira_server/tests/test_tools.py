@@ -167,6 +167,35 @@ class ToolApiTests(unittest.TestCase):
         self.assertEqual(calls.status_code, 200)
         self.assertEqual(calls.json()[0]["tool_name"], "core.echo")
 
+    def test_admin_sees_all_tool_calls(self):
+        created = self.client.post("/api/v1/admin/users", json={
+            "username": "member",
+            "password": "memberpass123!",
+            "role": "user",
+        })
+        self.assertEqual(created.status_code, 200)
+        member_id = created.json()["user_id"]
+        self.client.post("/api/v1/auth/logout")
+        self.client.post("/api/v1/auth/login", json={
+            "username": "member",
+            "password": "memberpass123!",
+        })
+        invoked = self.client.post("/api/v1/tools/core.echo/invoke", json={
+            "arguments": {"text": "MEMBER-TOOL-MARKER"},
+        })
+        self.assertTrue(invoked.json()["ok"])
+        self.client.post("/api/v1/auth/logout")
+        self.client.post("/api/v1/auth/login", json={
+            "username": "admin",
+            "password": "password123",
+        })
+        calls = self.client.get("/api/v1/tools/calls")
+        self.assertEqual(calls.status_code, 200)
+        call = next(
+            item for item in calls.json() if item["user_id"] == member_id
+        )
+        self.assertEqual(call["arguments"]["text"], "MEMBER-TOOL-MARKER")
+
     def test_unknown_tool(self):
         invoked = self.client.post("/api/v1/tools/missing.tool/invoke", json={
             "arguments": {},

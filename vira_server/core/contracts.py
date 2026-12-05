@@ -47,6 +47,25 @@ class ViraError(Exception):
         }
 
 
+def error_payload(
+    code: str,
+    message: str,
+    *,
+    retryable: bool = False,
+    details: dict[str, Any] | None = None,
+    correlation_id: str = "",
+) -> dict[str, Any]:
+    return {
+        "error": {
+            "code": code,
+            "message": message,
+            "retryable": retryable,
+            "details": dict(details or {}),
+            "correlation_id": correlation_id,
+        }
+    }
+
+
 class ValidationError(ViraError):
     """Invalid caller or module input."""
 

@@ -360,6 +360,11 @@ class MCPApiTests(unittest.TestCase):
         self.client.post("/api/v1/auth/login", json={
             "username": "member", "password": "password123",
         })
+        listed = self.client.get("/api/v1/mcp/servers")
+        self.assertEqual(listed.status_code, 403)
+        self.assertEqual(listed.json()["error"]["code"], "forbidden.action")
+        tools = self.client.get("/api/v1/mcp/tools")
+        self.assertEqual(tools.status_code, 200)
         response = self.client.post("/api/v1/mcp/servers", json={
             "name": "denied",
             "command": sys.executable,

@@ -23,7 +23,7 @@ class JsonFormatter(logging.Formatter):
             "correlation_id": current_correlation_id(),
         }
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exception"] = redact(self.formatException(record.exc_info))
         return json.dumps(payload, default=str)
 
 
