@@ -109,6 +109,16 @@ class ApiWebCliParityTests(unittest.TestCase):
         empty = self.client.get("/api/v1/search", params={"q": ""})
         self.assertEqual(empty.json()["total"], 0)
 
+    def test_console_shape_preserves_login_cookie(self):
+        self.client.cookies.clear()
+        response = self.client.post(
+            "/api/v1/auth/login",
+            headers={"x-vira-console": "1"},
+            json={"username": "admin", "password": "password123"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("vira_session", response.cookies)
+
     def test_console_shape_header_is_server_side(self):
         headers = {"x-vira-console": "1"}
         agents = self.client.get("/api/v1/agents", headers=headers)

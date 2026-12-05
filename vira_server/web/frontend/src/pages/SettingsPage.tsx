@@ -18,6 +18,7 @@ export function SettingsPage({ user, theme, setTheme }: { user: Principal; theme
   const [providerOptions, setProviderOptions] = useState("{}");
   const [providerKeepAlive, setProviderKeepAlive] = useState("");
   const [providerThink, setProviderThink] = useState("default");
+  const admin = user.roles.includes("admin");
 
   async function loadModels() {
     try { setModels(await api<any>("/api/v1/models")); }
@@ -28,9 +29,11 @@ export function SettingsPage({ user, theme, setTheme }: { user: Principal; theme
     catch { setProviders([]); }
   }
   useEffect(() => {
+    loadModels();
+    if (!admin) return;
     api<any>("/api/v1/system/config").then(setConfig).catch((err) => setError(err.message));
-    loadModels(); loadProviders();
-  }, []);
+    loadProviders();
+  }, [admin]);
 
   async function saveProvider(event: Event) {
     event.preventDefault(); setError(""); setNotice("");
@@ -116,6 +119,7 @@ export function SettingsPage({ user, theme, setTheme }: { user: Principal; theme
           <span class="badge">{models?.models?.length || 0} models</span></header>
         {error && <p class="error-text">{error}</p>}
         {notice && <p class="notice success">{notice}</p>}
+        {!admin && <p class="hint">Model selection and provider configuration require an administrator account.</p>}
         {models ? (
           <>
             <div class="kv-grid">
@@ -135,7 +139,7 @@ export function SettingsPage({ user, theme, setTheme }: { user: Principal; theme
                   <td>{model.context_window ? model.context_window.toLocaleString() : "—"}</td>
                   <td><span class={`badge ${model.available ? "ok" : "bad"}`}>{model.available ? "yes" : "no"}</span></td>
                   <td><span class={`badge ${model.default ? "ok" : ""}`}>{model.default ? "active" : ""}</span></td>
-                  <td>{!model.default && <button class="btn ghost" onClick={() => selectModel(model)}>Set active</button>}</td>
+                  <td>{admin && !model.default && <button class="btn ghost" onClick={() => selectModel(model)}>Set active</button>}</td>
                 </tr>
               ))}</tbody>
             </table></div>
@@ -144,7 +148,7 @@ export function SettingsPage({ user, theme, setTheme }: { user: Principal; theme
         ) : <p class="empty">Model catalog unavailable.</p>}
       </section>
 
-      <section class="panel">
+      {admin && <section class="panel">
         <header class="panel-head"><div><span class="eyebrow">Providers</span><h2>Provider configuration</h2></div>
           <span class="count">{providers.length}</span></header>
         <div class="stack">{providers.map((provider) => (
@@ -181,7 +185,7 @@ export function SettingsPage({ user, theme, setTheme }: { user: Principal; theme
           </div>
           <button class="btn primary" type="submit">Save provider</button>
         </form>
-      </section>
+      </section>}
 
       <section class="panel">
         <header class="panel-head"><div><span class="eyebrow">Server</span><h2>Configuration</h2></div></header>

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api";
 import { Icon } from "../components/Icon";
-import type { PermissionGrant, Principal } from "../types";
+import type { PermissionGrant } from "../types";
 
 type Tab = "grants" | "approvals" | "policy" | "check";
 
-export function PermissionsPage({ user }: { user: Principal }) {
+export function PermissionsPage() {
   const [tab, setTab] = useState<Tab>("grants");
   const [grants, setGrants] = useState<PermissionGrant[]>([]);
   const [approvals, setApprovals] = useState<any[]>([]);
@@ -14,14 +14,11 @@ export function PermissionsPage({ user }: { user: Principal }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [showRevoked, setShowRevoked] = useState(false);
-  const admin = user.roles.includes("admin");
-
   async function load() {
     setError("");
     try {
       if (tab === "grants") {
         const query = new URLSearchParams({ include_revoked: showRevoked ? "true" : "false" });
-        if (admin) query.set("all", "true");
         const data = await api<{ grants: PermissionGrant[] }>(`/api/v1/permissions?${query}`);
         setGrants(data.grants || []);
       } else if (tab === "approvals") {
@@ -43,7 +40,7 @@ export function PermissionsPage({ user }: { user: Principal }) {
   }
   async function decide(approval: any, approved: boolean) {
     try {
-      await api(`/api/v1/approvals/${encodeURIComponent(approval.approval_id || approval.id)}/${approved ? "approve" : "deny"}`, { method: "POST" });
+      await api(`/app/v1/approvals/${encodeURIComponent(approval.approval_id || approval.id)}/${approved ? "approve" : "deny"}`, { method: "POST" });
       setNotice(approved ? "Approval granted." : "Approval denied."); await load();
     } catch (err) { setError(err instanceof Error ? err.message : "Decision failed"); }
   }

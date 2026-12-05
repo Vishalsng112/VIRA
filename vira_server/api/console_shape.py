@@ -123,12 +123,17 @@ class WebConsoleShapeMiddleware(BaseHTTPMiddleware):
         if "application/json" not in content_type:
             return response
         body = b"".join([chunk async for chunk in response.body_iterator])
+        headers = {
+            key: value for key, value in response.headers.items()
+            if key.lower() not in {"content-length", "content-type"}
+        }
         try:
             data = json.loads(body)
         except (json.JSONDecodeError, UnicodeDecodeError):
             return Response(
                 content=body,
                 status_code=response.status_code,
+                headers=headers,
                 media_type=content_type,
             )
         shaped = shape_payload(request.url.path, data)
@@ -136,12 +141,9 @@ class WebConsoleShapeMiddleware(BaseHTTPMiddleware):
             return Response(
                 content=body,
                 status_code=response.status_code,
+                headers=headers,
                 media_type=content_type,
             )
-        headers = {
-            key: value for key, value in response.headers.items()
-            if key.lower() not in {"content-length", "content-type"}
-        }
         return JSONResponse(
             shaped,
             status_code=response.status_code,

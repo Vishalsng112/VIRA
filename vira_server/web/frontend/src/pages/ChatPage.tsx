@@ -199,11 +199,8 @@ export function ChatPage() {
     setApprovalBusy(id);
     setApprovalError("");
     try {
-      await api(`/api/v1/approvals/${encodeURIComponent(id)}`, {
+      await api(`/app/v1/approvals/${encodeURIComponent(id)}/${approved ? "approve" : "deny"}`, {
         method: "POST",
-        body: JSON.stringify({
-          approved, scope, resource_scope: resourceScope, delegate,
-        }),
       });
       resolvedApprovals.current.add(id);
       setApprovals((list) => list.filter((item) => item.id !== id));

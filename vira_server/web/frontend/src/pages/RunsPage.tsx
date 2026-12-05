@@ -89,7 +89,7 @@ export function RunsPage() {
     URL.revokeObjectURL(url);
   }
   async function decide(approval: any, action: "approve" | "deny") {
-    await api(`/api/v1/approvals/${encodeURIComponent(approval.approval_id || approval.id)}/${action}`, { method: "POST" }).catch((err) => setError(err.message));
+    await api(`/app/v1/approvals/${encodeURIComponent(approval.approval_id || approval.id)}/${action}`, { method: "POST" }).catch((err) => setError(err.message));
     if (selected) await selectRun(selected);
   }
   useEffect(() => { load(); }, []);

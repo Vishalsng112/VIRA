@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 
-export default defineConfig({
-  base: "/static/app/",
+export default defineConfig(({ command }) => ({
+  base: command === "serve" ? "/" : "/static/app/",
   build: {
     outDir: "../static/app",
     emptyOutDir: true,
@@ -10,6 +10,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: { "/api": "http://127.0.0.1:8000" },
+    proxy: {
+      "/api": { target: "http://127.0.0.1:8000", changeOrigin: false },
+      "/static/branding": { target: "http://127.0.0.1:8000", changeOrigin: false },
+    },
   },
-});
+}));

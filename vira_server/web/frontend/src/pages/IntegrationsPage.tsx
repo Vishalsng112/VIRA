@@ -168,6 +168,7 @@ export function IntegrationsPage({ user }: { user: Principal }) {
         <div class="grid two">
           <section class="panel">
             <header class="panel-head"><div><span class="eyebrow">Servers</span><h2>MCP registry</h2></div><span class="count">{servers.length}</span></header>
+            {!admin && <p class="hint">MCP server configuration is administrator-only. The tool catalog stays available below.</p>}
             {admin && (
               <form class="stack" onSubmit={createServer}>
                 <input placeholder="Server name" value={serverName} onInput={(e) => setServerName((e.target as HTMLInputElement).value)} />

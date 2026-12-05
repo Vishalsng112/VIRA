@@ -80,7 +80,7 @@ export function App() {
 
   useEffect(() => {
     api<any>("/api/v1/system/health")
-      .then((value) => setHealth(value.status || "healthy"))
+      .then((value) => setHealth(value.state || "unknown"))
       .catch(() => setHealth("unreachable"));
   }, []);
 
@@ -184,7 +184,7 @@ export function App() {
           {section === "knowledge" && <KnowledgePage />}
           {section === "automations" && <AutomationsPage user={user} />}
           {section === "devices" && <DevicesPage />}
-          {section === "permissions" && <PermissionsPage user={user} />}
+          {section === "permissions" && <PermissionsPage />}
           {section === "workspaces" && <WorkspacePage />}
           {section === "integrations" && <IntegrationsPage user={user} />}
           {section === "operations" && <OperationsPage user={user} />}

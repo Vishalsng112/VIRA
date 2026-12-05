@@ -60,7 +60,11 @@ export async function streamChat(
   });
   if (!response.ok || !response.body) {
     const body = await response.json().catch(() => ({}));
-    throw new ApiError(body?.detail || `Request failed (${response.status})`, response.status);
+    throw new ApiError(
+      body?.error?.message || body?.detail || `Request failed (${response.status})`,
+      response.status,
+      body?.error?.code || "request_failed",
+    );
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
