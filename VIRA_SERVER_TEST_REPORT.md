@@ -1,13 +1,13 @@
 # VIRA Server — Container Verification Report
 
 - **Date:** 2026-12-05
-- **Status:** Verified on a clean container after fixes
-- **Base commit before this report:** `d902d79` (`fix: address server test report findings`)
+- **Status:** Verified on a clean container after fixes, including a second deep pass
+- **Base commit before the second deep pass:** `d310d38` (`fix: share workspace host path with sandbox containers`)
 - **Image:** `vira-tester:verified`, built from `deploy/Dockerfile`
 - **Runtime:** Docker 29.9.1, host networking, host Ollama, Docker socket mounted for sandbox execution
 - **Database:** fresh SQLite volumes
-- **Black-box driver:** `299` checks across all feature areas
-- **Result:** **299 WORKS, 0 NOT_WORKS, 0 ERROR**
+- **Black-box driver:** `320` checks total (`299` baseline + `21` deep checks)
+- **Result:** **320 WORKS, 0 NOT_WORKS, 0 ERROR**
 
 ---
 
@@ -42,6 +42,20 @@ dev.exec   -> cat /workspace/shared.txt = SHARED-MARKER
 explicitly. Removing the socket still leaves the rest of the server working; sandbox/`dev.*` return a
 typed `503`.
 
+### Second deep pass found and fixed one more bug
+
+The second pass exercised the `/app/v1` workspace environment path, which was not covered by the
+baseline suite. `environment/exec` could not see a file written through the client workspace API
+because mount resolution relied on the container hostname. Under host networking the hostname is the
+host machine name, not a container id, so the workspace host path was not resolved. The sandbox now
+falls back to listing Docker containers and matching the configured `/workspaces` mount destination.
+Verified:
+
+```text
+client workspace write -> debug.txt = DEBUG-MARKER
+environment exec       -> cat /workspace/debug.txt = DEBUG-MARKER
+```
+
 ---
 
 ## 2. Verification matrix
@@ -61,6 +75,9 @@ typed `503`.
 | Embedding export/import | **WORKS** | Export and import endpoints |
 | Workspace files and search | **WORKS** | Write/read/list/search/grants/path traversal protection |
 | Sandbox and `dev.*` execution | **WORKS** | Create/run/stop, file sharing with host workspace, snapshot |
+| Client workspace environment | **WORKS** | Start, write, exec, snapshot, stop; exec sees workspace file |
+| Organization-scoped knowledge | **WORKS** | Write and search within an organization scope |
+| Account deletion | **WORKS** | Disposable user export/delete; login blocked; user absent |
 | Local storage | **WORKS** | Put/upload/list/metadata/download/delete/usage |
 | Devices | **WORKS** | Pairing/claim, consent, events, commands/ack, insights/trend/fleet/access |
 | Tools | **WORKS** | Auth boundary, catalog/search/schema/describe/invoke/batch/usage/effects |
@@ -112,11 +129,13 @@ typed `503`.
 The clean verification pass produced:
 
 ```text
-299 WORKS
-  0 NOT_WORKS
-  0 ERROR
-total=299
+baseline: 299 WORKS, 0 NOT_WORKS, 0 ERROR
+deep:      21 WORKS, 0 NOT_WORKS, 0 ERROR
+total:    320 WORKS
 ```
+
+The deep pass included real worker heartbeat/job processing, client workspace environment
+start/exec/snapshot/stop, organization-scoped knowledge, account deletion, and backup restore-live.
 
 Feature groups covered:
 
@@ -194,7 +213,8 @@ VIRA_TEST_BASE=http://127.0.0.1:18090 python3 test_driver.py
 
 ## 7. Artifacts
 
-- Verification results: `/tmp/vira-tester/results-verified.json`
-- Driver: `/tmp/vira-tester/test_driver.py`
-- Container: `vira-verify-server`
+- Baseline results: `/tmp/vira-tester/results-verified-2.json`
+- Deep results: `/tmp/vira-tester/extra-results.json`
+- Drivers: `/tmp/vira-tester/test_driver.py`, `/tmp/vira-tester/test_driver_extra.py`
+- Containers: `vira-verify-server`, `vira-verify-worker`
 - Image: `vira-tester:verified`

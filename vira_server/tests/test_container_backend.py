@@ -47,6 +47,9 @@ class FakeContainers:
     def get(self, container_id):
         return self.container
 
+    def list(self):
+        return [self.container]
+
 
 class FakeClient:
     def __init__(self):
@@ -110,6 +113,40 @@ class ContainerBackendTests(unittest.TestCase):
                 mock.patch(
                     "vira_server.execution.sandbox.socket.gethostname",
                     return_value="server-container",
+                ),
+            ):
+                backend.prepare("sandbox-123456", str(root), settings)
+            volumes = client.containers.run_args[1]["volumes"]
+            self.assertIn(
+                str(host_source / "1" / "workspace-id"),
+                volumes,
+            )
+
+    def test_prepare_falls_back_to_container_list_for_host_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            workspace_root = base / "workspaces"
+            root = workspace_root / "1" / "workspace-id"
+            root.mkdir(parents=True)
+            host_source = base / "host-workspaces"
+            client = FakeClient()
+            client.containers.container.attrs = {
+                "Mounts": [{
+                    "Destination": str(workspace_root),
+                    "Source": str(host_source),
+                }],
+            }
+            backend = ContainerBackend(image="python:3.12-slim")
+            settings = ServerSettings(
+                data_dir=base / "data",
+                workspace_root=workspace_root,
+            )
+            with (
+                mock.patch.object(backend, "_client", return_value=client),
+                mock.patch.object(
+                    client.containers,
+                    "get",
+                    side_effect=KeyError("hostname not found"),
                 ),
             ):
                 backend.prepare("sandbox-123456", str(root), settings)

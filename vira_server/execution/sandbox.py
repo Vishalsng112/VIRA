@@ -226,11 +226,16 @@ class ContainerBackend(SandboxBackend):
                 Path(settings.sandbox_host_workspace_root).resolve()
                 / relative
             )
+        mounts: list[Any] = []
         try:
             container = client.containers.get(socket.gethostname())
-            mounts = container.attrs.get("Mounts") or []
+            mounts = list(container.attrs.get("Mounts") or [])
         except Exception:
-            return path
+            try:
+                for container in client.containers.list():
+                    mounts.extend(container.attrs.get("Mounts") or [])
+            except Exception:
+                return path
         for mount in mounts:
             if not isinstance(mount, dict):
                 continue
