@@ -71,6 +71,41 @@ class ExecutionStore:
         )
         return self._workspace(row) if row else None
 
+    def rename_workspace(
+        self,
+        workspace_id: str,
+        user_id: int,
+        name: str,
+    ) -> WorkspaceRef | None:
+        with self.scope.transaction() as connection:
+            cursor = connection.execute(
+                "UPDATE workspaces SET name = ? WHERE workspace_id = ? AND user_id = ?",
+                (name, workspace_id, user_id),
+            )
+            if cursor.rowcount != 1:
+                return None
+        return self.get_workspace(workspace_id, user_id)
+
+    def delete_workspace(self, workspace_id: str, user_id: int) -> bool:
+        with self.scope.transaction() as connection:
+            connection.execute(
+                "DELETE FROM sandboxes WHERE workspace_id = ? AND user_id = ?",
+                (workspace_id, user_id),
+            )
+            connection.execute(
+                "DELETE FROM workspace_snapshots WHERE workspace_id = ? AND user_id = ?",
+                (workspace_id, user_id),
+            )
+            connection.execute(
+                "DELETE FROM workspace_grants WHERE workspace_id = ?",
+                (workspace_id,),
+            )
+            cursor = connection.execute(
+                "DELETE FROM workspaces WHERE workspace_id = ? AND user_id = ?",
+                (workspace_id, user_id),
+            )
+            return cursor.rowcount == 1
+
     def get_workspace_any(self, workspace_id: str) -> WorkspaceRef | None:
         row = self.scope.fetchone(
             "SELECT * FROM workspaces WHERE workspace_id = ?",

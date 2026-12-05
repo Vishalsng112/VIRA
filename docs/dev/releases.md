@@ -18,7 +18,7 @@ These files must match `VERSION`:
 
 ```text
 vira_server/__init__.py
-vira_companion/pubspec.yaml
+vira_client/pubspec.yaml
 vira_server/web/frontend/package.json
 docs/project/CHANGELOG.md
 ```
@@ -72,7 +72,7 @@ Prereleases get only the exact version tag.
    ```
 
 3. Run `python3 -m vira_server doctor` against a clean install.
-4. Update `VERSION`, `vira_server.__version__`, `vira_companion/pubspec.yaml`,
+4. Update `VERSION`, `vira_server.__version__`, `vira_client/pubspec.yaml`,
    `vira_server/web/frontend/package.json` and `docs/project/CHANGELOG.md`.
 5. Validate the release locally:
 

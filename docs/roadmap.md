@@ -8,7 +8,7 @@ It defines the maturity phases, acceptance criteria, deferred research and
 success metrics. The task-level work queue is the
 [VIRA Server roadmap](dev/roadmap/vira_server.md); agents and contributors
 should pick tasks from there. The [client roadmap](dev/roadmap/client.md) holds
-VIRA Companion delivery detail.
+VIRA Client delivery detail.
 
 ## Current priority: finish the VIRA Server cutover
 

@@ -38,7 +38,7 @@ Use this when the tester has 10 minutes, not half an hour.
 | 8–9 | Ask them to make the database write something. | Did they understand why it was rejected? |
 | 9–10 | “In one sentence, what is VIRA and who is it for?” | Write the answer down verbatim. |
 
-The 10-minute session does not cover VIRA Companion pairing or a second device.
+The 10-minute session does not cover VIRA Client pairing or a second device.
 That is fine for the first pass; record it as “not tested” rather than guessing.
 
 ## 30–45 minute script

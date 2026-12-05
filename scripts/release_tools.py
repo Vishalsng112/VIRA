@@ -21,7 +21,7 @@ from typing import List, Optional, Sequence
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / "VERSION"
 CHANGELOG = ROOT / "docs" / "project" / "CHANGELOG.md"
-CLIENT_PUBSPEC = ROOT / "vira_companion" / "pubspec.yaml"
+CLIENT_PUBSPEC = ROOT / "vira_client" / "pubspec.yaml"
 FRONTEND_PACKAGE = ROOT / "vira_server" / "web" / "frontend" / "package.json"
 
 TAG = re.compile(r"^v(?P<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$")
@@ -97,7 +97,7 @@ def check(tag: str, github_output: Optional[str] = None) -> int:
     expected = _project_version()
     components = {
         "vira_server.__version__": _server_version(),
-        "vira_companion/pubspec.yaml": _client_version(),
+        "vira_client/pubspec.yaml": _client_version(),
         "vira_server/web/frontend/package.json": _frontend_version(),
     }
     if release.version != expected:

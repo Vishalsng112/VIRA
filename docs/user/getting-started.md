@@ -4,7 +4,7 @@ VIRA has two pieces:
 
 - **VIRA Server** — the API, dashboard, chat, agents, tools, memory and scheduler.
   It runs as a Linux container through Docker, on Linux, macOS or Windows.
-- **VIRA Companion** — the optional device companion that collects usage, focus,
+- **VIRA Client** — the optional device companion that collects usage, focus,
   battery and health signals. It connects to VIRA Server.
 
 ## One-command install (recommended)
@@ -81,14 +81,14 @@ For GPU, native-Ollama and development variants, see
 
 ## Connect a device
 
-1. Install **VIRA Companion** on the phone or desktop. See [VIRA Companion](client.md).
+1. Install **VIRA Client** on the phone or desktop. See [VIRA Client](client.md).
 2. Either sign in with the same VIRA account, or open **Devices** in the
    dashboard, choose **Generate pairing code**, and scan the QR on Android or
    paste the code and server address on Linux.
-3. Approve the signals you want to share. VIRA Companion captures nothing that you
+3. Approve the signals you want to share. VIRA Client captures nothing that you
    have not enabled.
 
-The dashboard and chat work without VIRA Companion.
+The dashboard and chat work without VIRA Client.
 
 To reach the server from another network without exposing it to the public
 internet, see [Remote access](remote-access.md).

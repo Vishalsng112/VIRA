@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
-  <title id="title">VIRA Server and VIRA Companion</title>
-  <desc id="desc">VIRA Server runs once in Docker. VIRA Companion is installed on phones and computers to collect device signals. The dashboard and chat are served by VIRA Server and open in any browser.</desc>
+  <title id="title">VIRA Server and VIRA Client</title>
+  <desc id="desc">VIRA Server runs once in Docker. VIRA Client is installed on phones and computers to collect device signals. The dashboard and chat are served by VIRA Server and open in any browser.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#F7F9FC"/>
@@ -56,7 +56,7 @@
   <g>
     <rect x="40" y="30" width="40" height="40" rx="12" fill="url(#brand)" filter="url(#soft)"/>
     <text x="60" y="56" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', Arial, sans-serif" font-size="19" font-weight="700" fill="#FFFFFF">V</text>
-    <text x="94" y="52" class="title">VIRA Server + VIRA Companion</text>
+    <text x="94" y="52" class="title">VIRA Server + VIRA Client</text>
     <text x="94" y="69" class="sub">One server runtime. Optional device clients. Browser access for dashboard and chat.</text>
   </g>
 
@@ -113,7 +113,7 @@
   <!-- Clients -->
   <g>
     <rect x="460" y="105" width="700" height="330" rx="24" fill="#FFFFFF" stroke="#DDE5F0" filter="url(#shadow)"/>
-    <text x="490" y="142" class="card-title">VIRA Companion</text>
+    <text x="490" y="142" class="card-title">VIRA Client</text>
     <text x="490" y="160" class="card-sub">Optional native device app · collects signals and syncs to the server</text>
 
     <line x1="490" y1="180" x2="1130" y2="180" class="divider"/>
@@ -182,7 +182,7 @@
 
     <g transform="translate(490 368)">
       <rect x="0" y="0" width="620" height="42" rx="12" fill="#F8FAFC" stroke="#E2E9F3"/>
-      <text x="14" y="17" class="body-strong">VIRA Companion sends</text>
+      <text x="14" y="17" class="body-strong">VIRA Client sends</text>
       <text x="114" y="17" class="body">device status · app usage · focus · battery · health · active window</text>
       <text x="14" y="32" class="body-strong">Browser opens</text>
       <text x="114" y="32" class="body">the server dashboard and chat; it is not a device client.</text>
@@ -193,7 +193,7 @@
   <g>
     <line x1="40" y1="468" x2="1160" y2="468" class="divider"/>
     <text x="40" y="490" class="legend">VIRA Server = one Docker install: API, dashboard, agents, tools, memory, database.</text>
-    <text x="1160" y="490" text-anchor="end" class="legend">VIRA Companion = optional per-device sensor client.</text>
-    <text x="40" y="510" class="legend">You can use the dashboard and chat without installing VIRA Companion. Install VIRA Companion when you want device signals from phones or desktops.</text>
+    <text x="1160" y="490" text-anchor="end" class="legend">VIRA Client = optional per-device sensor client.</text>
+    <text x="40" y="510" class="legend">You can use the dashboard and chat without installing VIRA Client. Install VIRA Client when you want device signals from phones or desktops.</text>
   </g>
 </svg>

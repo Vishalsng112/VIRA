@@ -1,6 +1,6 @@
 # VIRA threat model
 
-This is a working threat model for the self-hosted VIRA Server and the VIRA Companion
+This is a working threat model for the self-hosted VIRA Server and the VIRA Client
 device companion. It names assets, trust boundaries, realistic threats and the
 controls that exist today. It is deliberately concrete: every control points at
 code, a test or an operational command.
@@ -14,7 +14,7 @@ See the [security overview](../../user/security.md) for the user-facing version.
 - VIRA Server API, dashboard, chat, memory, RAG, workflows, tools, MCP, plugins.
 - Multi-user and multi-device authorization and consent.
 - Docker deployment, backups, master key and audit trail.
-- VIRA Companion device enrollment, credentials and event ingestion.
+- VIRA Client device enrollment, credentials and event ingestion.
 
 **Out of scope**
 
@@ -41,7 +41,7 @@ See the [security overview](../../user/security.md) for the user-facing version.
 ## Trust boundaries
 
 ```text
-Browser / VIRA Companion
+Browser / VIRA Client
         │  authenticated HTTP(S)
         ▼
 VIRA Server process ── tool executor ── local tools / sandbox / MCP servers
@@ -276,7 +276,7 @@ the host; or users assume Docker gives full host telemetry.
 **Residual risk.** Bubblewrap and containers share the host kernel. They are not
 a VM boundary. Host sensors inside Docker see only what the container exposes:
 the container's CPU/memory/process view, mounted paths and network namespace.
-Phone/desktop signals come from VIRA Companion, not from the server container.
+Phone/desktop signals come from VIRA Client, not from the server container.
 
 **Verify**
 

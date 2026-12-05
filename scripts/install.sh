@@ -447,7 +447,7 @@ say ""
 say "Create the admin account, then use the ${B}Check your setup${RESET} card on the"
 say "dashboard. It runs a real tool call and tells you if anything needs fixing."
 say ""
-say "Install VIRA Companion later on each device and use http://<server-LAN-IP>:${PORT}"
+say "Install VIRA Client later on each device and use http://<server-LAN-IP>:${PORT}"
 say "as its server URL."
 if [ "$OS_FAMILY" = "linux" ] && [ "$(id -u)" -ne 0 ] && ! docker info >/dev/null 2>&1; then
   say ""

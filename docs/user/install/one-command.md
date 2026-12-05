@@ -136,11 +136,11 @@ Then use:
 
 - `/app/overview` — control center
 - `/chat` — chat workspace
-- `http://<server-LAN-IP>:8000` — server URL for VIRA Companion on other devices
+- `http://<server-LAN-IP>:8000` — server URL for VIRA Client on other devices
 
-**VIRA Server** is the Dockerized runtime. **VIRA Companion** is the native device
+**VIRA Server** is the Dockerized runtime. **VIRA Client** is the native device
 companion that collects usage, focus, battery and health data. You do not need
-VIRA Companion to use the dashboard or chat.
+VIRA Client to use the dashboard or chat.
 
 ## Change the model later
 

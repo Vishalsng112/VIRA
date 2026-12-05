@@ -24,6 +24,7 @@ ALLOWED = {
     "agent": {"core", "platform", "security", "identity", "knowledge", "execution", "tools", "integrations"},
     "operations": {"core", "platform", "identity", "security", "knowledge", "execution", "devices", "tools", "integrations", "agent"},
     "evaluation": {"core", "platform", "identity", "security", "knowledge", "execution", "devices", "tools", "integrations", "agent", "operations"},
+    "client_api": {"*"},
     "api": {"*"},
     "cli": {"*"},
     "tests": {"*"},
@@ -87,7 +88,7 @@ class ContractAvailabilityTests(unittest.TestCase):
             "core", "platform", "sdk", "identity", "security",
             "knowledge", "execution", "devices", "tools",
             "integrations", "agent", "operations", "evaluation",
-            "api", "cli",
+            "client_api", "api", "cli",
         ]
         for package in packages:
             with self.subTest(package=package):

@@ -13,7 +13,7 @@ This manual is for people who **build, extend or operate VIRA from source**.
 - [Plugin SDK](plugin-sdk.md) — manifest, lifecycle, permissions and extension points
 - [VIRA Server roadmap](roadmap/vira_server.md) — active work queue for `vira_server`
 - [External validation kit](external-validation.md) — tester script, scorecard and feedback template
-- [Client roadmap](roadmap/client.md) — VIRA Companion delivery plan
+- [Client roadmap](roadmap/client.md) — VIRA Client delivery plan
 
 ## Design documents
 
@@ -49,7 +49,7 @@ This manual is for people who **build, extend or operate VIRA from source**.
 | `vira_server/cli/` | Doctor, setup check, config migration and policy explanation |
 | `vira_server/sdk/` | Stable component and plugin SDK |
 | `vira_server/web/` | Web console source and built assets |
-| `vira_companion/` | Flutter VIRA Companion application |
+| `vira_client/` | Flutter VIRA Client application |
 | `scripts/` | Installers and developer tooling |
 | `docs/` | This documentation site |
 

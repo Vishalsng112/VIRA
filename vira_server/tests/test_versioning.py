@@ -20,7 +20,7 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(__version__, VERSION)
 
     def test_companion_matches_version_file(self):
-        text = (ROOT / "vira_companion" / "pubspec.yaml").read_text(encoding="utf-8")
+        text = (ROOT / "vira_client" / "pubspec.yaml").read_text(encoding="utf-8")
         match = PUBSPEC_VERSION.search(text)
         self.assertIsNotNone(match)
         self.assertEqual(match.group(1), VERSION)

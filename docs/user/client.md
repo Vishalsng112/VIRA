@@ -1,88 +1,106 @@
-# VIRA Companion
+# VIRA Client
 
-VIRA Companion is the Flutter device companion for a VIRA server. It enrolls a device,
-captures only the signals you enable, stores every event in a local outbox and
-syncs to the server when it is reachable.
+VIRA Client is the Flutter application for a self-hosted VIRA server. It targets
+Android, iOS/iPadOS, Linux, macOS, Windows and web from one codebase.
 
-It runs as an Android APK, iOS app, web PWA, Linux AppImage, Windows desktop
-executable and macOS (Apple Silicon) app. See the
-[platform capability matrix](platforms.md) for what each platform can collect and
-which artifact is published.
+The client talks only to the frozen public API at `/app/v1`. It never calls the
+server's internal `/api/v1` route plane. The contract and schema live in
+[Public client API](../reference/client-api.md) and
+[openapi-app-v1.json](../reference/openapi-app-v1.json).
 
-## What it does
+## Current status
 
-- Signs in with a normal VIRA user account.
-- Enrolls the device and stores its one-time credential in the platform
-  keystore or keychain.
-- Captures only the signals you enable: usage, focus, battery, screen/session,
-  device health and desktop idle.
-- Writes events to a durable local outbox before any network call, so it works
-  offline and drains automatically when the server returns.
-- Shows local Insights — screen time, unlocks, top apps, focus breakdown and
-  rest suggestions.
-- **Agent Inbox** — proactive agent results, unread notifications, schedule
-  cards, schedule creation/editing, pause/resume, delete, next-run times,
-  run-now and run history.
-- **Native agent notifications** — a live notification stream plus local
-  reminders scheduled five minutes before each agent's next run, with an OS
-  permission toggle in Settings. Android, iOS, macOS and Windows use OS
-  scheduling; Linux and web schedule while the app is running. Notification taps
-  open the Agent Inbox. Builds with Firebase options also register an FCM token
-  for delivery while the app is closed.
-- Polls server-to-device commands such as pause/resume capture, config update and
-  queue flush.
-- Lists, renames and revokes devices linked to your account.
+Phases 0 to 6 of the [client delivery plan](../dev/designs/client/07-delivery-and-testing.md)
+are complete:
 
-## Get the app
+- generated Dart models and paths from the frozen OpenAPI document;
+- server URL entry and `/livez` reachability check;
+- secure token storage, login, restore and logout;
+- bootstrap and capability-based module gating;
+- revoked-session lock and local token clear;
+- responsive navigation shell;
+- design tokens and light/dark themes;
+- conversation list, message pagination and Markdown rendering;
+- streamed runs with reconnect, sequence deduplication and cancel;
+- tool timeline, approvals, retry and persistent drafts;
+- workspace files, environment lifecycle and command streaming;
+- snapshot create, restore and delete;
+- knowledge search, item management and document upload;
+- device list, consent, insights, pairing and secure credential storage;
+- notification inbox, preferences and validated deep links;
+- account export, deletion, privacy and diagnostics controls;
+- administrator surface gated by role and capability;
+- offline banner, cache eviction and accessibility checks;
+- security review and release build script;
+- no-comments and import-boundary checks;
+- deterministic integration tests.
 
-The client is built from the [`vira_companion/`](https://github.com/Vishalsng112/VIRA/tree/main/vira_companion)
-directory in this repository. Build outputs are produced by the
+Feature screens are placeholders until their phases start. The application
+opens to the login screen when no session exists and to the shell after a
+successful login.
+
+## Run from source
+
+```bash
+cd vira_client
+flutter pub get
+flutter run -d chrome
+flutter run -d linux
+flutter run -d macos
+flutter run
+```
+
+The default API address is `http://127.0.0.1:8090`, which matches the mock
+server. To target a real server:
+
+```bash
+flutter run --dart-define=VIRA_SERVER_URL=http://192.168.1.20:8000
+```
+
+Use HTTPS when the server is reachable from outside the local network.
+
+## Mock server
+
+The mock implements the core `/app/v1` flows and the same SSE event shape:
+
+```bash
+python3 scripts/mock_client_api.py
+```
+
+It listens on `http://127.0.0.1:8090`. Sign in with any username and password;
+the mock accepts the request and returns the fixed token `mock-token`.
+
+## Checks
+
+```bash
+cd vira_client
+dart format --set-exit-if-changed lib test tool
+flutter analyze
+dart run tool/check_no_comments.dart
+dart run tool/check_imports.dart
+flutter test
+```
+
+## Regenerate the client
+
+When the server contract changes additively:
+
+```bash
+python3 scripts/export_app_openapi.py
+python3 scripts/generate_client_api.py
+cd vira_client && dart format lib/generated
+```
+
+Generated files under `vira_client/lib/generated/` are never edited by hand.
+
+## Platforms
+
+The Flutter project contains Android, iOS, Linux, macOS, Windows and web
+runners. Release artifacts are produced by the
 [client workflow](https://github.com/Vishalsng112/VIRA/actions/workflows/build-client.yml).
 
-## First run and Android permissions
+## Related documents
 
-The first time a device connects, VIRA Companion shows a one-time **Set up your
-device** screen:
-
-- **Notifications** — Android's standard permission prompt, requested in-app.
-  You can skip it and enable it later in Settings.
-- **Activity insights** — optional app-usage and screen-time capture. It is off
-  by default. Enabling it opens Android's **Usage Access** page because Android
-  does not let an app grant that special access itself.
-
-Android 13 and newer block some special access for apps installed outside the
-Play Store. If the Usage Access switch is greyed out, open **App info → ⋮ →
-Allow restricted settings**, then return and try again. This does not happen for
-Play Store installs.
-
-Developers using USB/ADB can grant the same access after a fresh install:
-
-```bash
-cd client
-./tool/grant_android_permissions.sh
-```
-
-## Build and run from source
-
-```bash
-cd client
-flutter pub get
-flutter run -d chrome       # web
-flutter run -d linux        # Linux desktop
-flutter run -d macos        # macOS desktop (Apple Silicon)
-flutter run                 # connected Android/iOS device
-```
-
-Set the server URL to an address reachable from the device, for example
-`http://192.168.1.20:8000`. Keep `auth_cookie_secure: false` only for local HTTP
-development; use HTTPS when the server is reachable from other machines.
-
-## Server URL and networking
-
-- On the same machine, `http://localhost:8000` works for the desktop and web build.
-- On a phone, use the server's LAN address, not `localhost`.
-- If the server binds only to `127.0.0.1`, other devices cannot connect. Set
-  `VIRA_BIND_ADDRESS=0.0.0.0` in `.env` and restart.
-
-For developer-level details — module layout, collectors and API contract — see
-the [client README](https://github.com/Vishalsng112/VIRA/blob/main/vira_companion/README.md).
+- [Client system design](../dev/designs/client/README.md)
+- [Functional requirements](../dev/designs/client/01-functional-requirements.md)
+- [Flutter code structure](../dev/designs/client/06-flutter-code-structure.md)

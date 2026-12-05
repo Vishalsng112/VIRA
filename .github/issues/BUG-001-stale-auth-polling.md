@@ -2,12 +2,12 @@
 
 **Status:** fixed on `fix/stale-auth-polling`
 **Severity:** medium
-**Area:** authentication, VIRA Companion, web dashboard
+**Area:** authentication, VIRA Client, web dashboard
 **Labels:** `bug`, `auth`, `client`, `dashboard`
 
 ## Summary
 
-After a session expires or a device credential is revoked, VIRA Companion and the web
+After a session expires or a device credential is revoked, VIRA Client and the web
 dashboard keep calling protected endpoints and receive `401 Unauthorized` every
 30 seconds. The client has no recovery path and the dashboard refresh loop keeps
 retrying until navigation completes.
@@ -16,14 +16,14 @@ retrying until navigation completes.
 
 - VIRA Server started with `python -m vira_server api`
 - Browser dashboard at `http://localhost:8000`
-- VIRA Companion client enrolled as a device
+- VIRA Client client enrolled as a device
 - Session or device credential previously rotated, revoked or expired
 
 ## Steps to reproduce
 
 1. Sign in to the dashboard and leave it open until the session expires or is
    revoked.
-2. Open VIRA Companion with a device credential that has been revoked or replaced.
+2. Open VIRA Client with a device credential that has been revoked or replaced.
 3. Observe the server log.
 
 ## Expected behaviour
@@ -63,7 +63,7 @@ Both requests repeat on their polling intervals.
 
 ## Acceptance criteria
 
-- [x] No repeated `401` polling from VIRA Companion after a revoked device credential.
+- [x] No repeated `401` polling from VIRA Client after a revoked device credential.
 - [x] No repeated `401` polling from the dashboard after session expiry.
 - [x] Client shows a clear re-enrollment/sign-in message.
 - [x] Command timer is cancelled on disconnect.
@@ -74,7 +74,7 @@ Both requests repeat on their polling intervals.
 
 ```bash
 python3 -m pytest vira_server/tests -q
-cd vira_companion && flutter analyze && flutter test
+cd vira_client && flutter analyze && flutter test
 cd vira_server/web/frontend && npm run build
 ```
 

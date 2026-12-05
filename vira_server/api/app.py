@@ -45,6 +45,7 @@ from vira_server.api.routes.security import build_security_router
 from vira_server.api.routes.system import build_system_router
 from vira_server.api.routes.web_compat import build_web_compat_router
 from vira_server.api.routes.tools import build_tool_router
+from vira_server.client_api import build_client_api_routers
 from vira_server.core.contracts import ViraError
 from vira_server.platform.settings import ServerSettings
 from vira_server.platform.tracing import correlation_scope
@@ -245,6 +246,23 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
         operations_module,
         security_module.service,
     ))
+    client_api_launcher = build_client_api_routers(
+        identity_module.service,
+        agent_module.service,
+        execution_module.workspaces,
+        execution_module.sandboxes,
+        knowledge_module.service,
+        device_module.service,
+        security_module.service,
+        integration_module.providers,
+        integration_module.notifications,
+        account,
+        operations_module.jobs,
+        resolved,
+        host.health_report,
+    )
+    for client_router in client_api_launcher:
+        app.include_router(client_router)
 
     @app.exception_handler(ViraError)
     async def vira_error_handler(request: Request, exc: ViraError):

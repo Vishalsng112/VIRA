@@ -55,7 +55,7 @@ nav:
       - Install:
           - One-command install: user/install/one-command.md
           - Docker and deployment: user/install/docker.md
-      - VIRA Companion: user/client.md
+      - VIRA Client: user/client.md
       - Remote access: user/remote-access.md
       - Platform capability matrix: user/platforms.md
       - Showcase: user/showcase.md
@@ -72,7 +72,17 @@ nav:
       - Decision log: dev/decision-log.md
       - Plugin SDK: dev/plugin-sdk.md
       - Design documents:
-          - Client system design: dev/designs/client-system-design.md
+          - Client system design:
+              - Overview: dev/designs/client/README.md
+              - Functional requirements: dev/designs/client/01-functional-requirements.md
+              - Non-functional requirements: dev/designs/client/02-non-functional-requirements.md
+              - API design: dev/designs/client/03-api-design.md
+              - High-level design: dev/designs/client/04-high-level-design.md
+              - Low-level design: dev/designs/client/05-low-level-design.md
+              - Flutter code structure: dev/designs/client/06-flutter-code-structure.md
+              - Delivery and testing: dev/designs/client/07-delivery-and-testing.md
+              - Security review: dev/designs/client/08-security-review.md
+          - Legacy family client design: dev/designs/client-system-design.md
           - Multi-device design: dev/designs/multi-device-design.md
           - Multi-device implementation: dev/designs/multi-device-implementation.md
           - Sandbox execution environments: dev/designs/sandbox-execution.md
@@ -111,6 +121,7 @@ nav:
           - Client roadmap: dev/roadmap/client.md
   - Reference:
       - HTTP API: reference/api.md
+      - Public client API: reference/client-api.md
       - Events: reference/events.md
       - Configuration: reference/configuration.md
 

@@ -113,6 +113,12 @@ class IdentityService:
     def revoke_session(self, session_id: str) -> bool:
         return self.store.revoke_session(self.session_hash(session_id))
 
+    def session_expiry(self, session_id: str | None) -> str:
+        if not session_id:
+            return ""
+        record = self.store.get_session(self.session_hash(session_id))
+        return str(record["expires_at"]) if record else ""
+
     def list_users(self, actor: UserPrincipal) -> list[User]:
         self._admin(actor)
         return self.store.list_users()

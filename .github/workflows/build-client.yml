@@ -1,4 +1,4 @@
-name: Build VIRA Companion (all platforms)
+name: Build VIRA Client (all platforms)
 
 on:
   workflow_call:
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: vira-companion-build-${{ github.ref }}
+  group: vira-client-build-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -41,7 +41,7 @@ jobs:
         run: |
           VERSION="${INPUT_VERSION:-$(cat VERSION)}"
           VERSION="${VERSION#v}"
-          BASE="vira-companion-${VERSION}"
+          BASE="vira-client-${VERSION}"
           {
             echo "version=$VERSION"
             echo "base=$BASE"
@@ -62,15 +62,25 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter pub get
 
+      - name: Format check
+        working-directory: vira_client
+        run: dart format --set-exit-if-changed lib test tool
+
       - name: Analyze
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter analyze
 
+      - name: Check comments and imports
+        working-directory: vira_client
+        run: |
+          dart run tool/check_no_comments.dart
+          dart run tool/check_imports.dart
+
       - name: Test
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter test
 
   android:
@@ -93,11 +103,11 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter pub get
 
       - name: Configure optional Android release signing
-        working-directory: vira_companion
+        working-directory: vira_client
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -117,11 +127,11 @@ jobs:
           EOF
 
       - name: Build release APK
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter build apk --release
 
       - name: Stage artifact
-        working-directory: vira_companion
+        working-directory: vira_client
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp build/app/outputs/flutter-apk/app-release.apk \
@@ -150,15 +160,15 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter pub get
 
       - name: Build iOS app without code signing
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter build ios --release --no-codesign
 
       - name: Stage artifact
-        working-directory: vira_companion
+        working-directory: vira_client
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           ditto -c -k --sequesterRsrc --keepParent \
@@ -188,15 +198,15 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter pub get
 
       - name: Build web release
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter build web --release --no-wasm-dry-run
 
       - name: Stage artifact
-        working-directory: vira_companion/build/web
+        working-directory: vira_client/build/web
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           zip -qr "$GITHUB_WORKSPACE/dist/${{ needs.meta.outputs.base }}-web.zip" .
@@ -210,7 +220,7 @@ jobs:
           retention-days: 30
 
   linux:
-    name: Linux AppImage
+    name: Linux desktop
     needs: [meta, verify]
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -231,36 +241,25 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter pub get
 
-      - name: Download appimagetool
-        working-directory: vira_companion
-        run: |
-          mkdir -p build/tools
-          wget -q -O build/tools/appimagetool \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x build/tools/appimagetool
-
-      - name: Build AppImage
-        working-directory: vira_companion
-        env:
-          APPIMAGETOOL: ${{ github.workspace }}/vira_companion/build/tools/appimagetool
-          APPIMAGETOOL_FLAGS: --appimage-extract-and-run
-        run: ./packaging/build_appimage.sh
+      - name: Build Linux release
+        working-directory: vira_client
+        run: flutter build linux --release
 
       - name: Stage artifact
-        working-directory: vira_companion
+        working-directory: vira_client
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp build/VIRA-Link-x86_64.AppImage \
-            "$GITHUB_WORKSPACE/dist/${{ needs.meta.outputs.base }}-linux-x86_64.AppImage"
+          cd build/linux/x64/release
+          zip -qr "$GITHUB_WORKSPACE/dist/${{ needs.meta.outputs.base }}-linux-x86_64.zip" bundle
 
-      - name: Upload AppImage
+      - name: Upload Linux build
         uses: actions/upload-artifact@v7
         with:
           name: ${{ needs.meta.outputs.base }}-linux
-          path: dist/${{ needs.meta.outputs.base }}-linux-x86_64.AppImage
+          path: dist/${{ needs.meta.outputs.base }}-linux-x86_64.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -271,7 +270,7 @@ jobs:
     timeout-minutes: 45
     defaults:
       run:
-        working-directory: vira_companion
+        working-directory: vira_client
     steps:
       - uses: actions/checkout@v7
 
@@ -317,19 +316,19 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter pub get
 
       - name: Build macOS app
-        working-directory: vira_companion
+        working-directory: vira_client
         run: flutter build macos --release
 
       - name: Stage artifact
-        working-directory: vira_companion
+        working-directory: vira_client
         run: |
           mkdir -p "$GITHUB_WORKSPACE/dist"
           ditto -c -k --sequesterRsrc --keepParent \
-            build/macos/Build/Products/Release/vira_companion.app \
+            build/macos/Build/Products/Release/vira_client.app \
             "$GITHUB_WORKSPACE/dist/${{ needs.meta.outputs.base }}-macos-arm64.zip"
 
       - name: Upload macOS app

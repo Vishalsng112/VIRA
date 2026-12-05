@@ -11,7 +11,7 @@ VIRA has two pieces:
 
 - **VIRA Server** — API, web console, chat, agents, tools, knowledge, devices and
   background jobs.
-- **VIRA Companion** — an optional Flutter app for Android, iOS, web, Linux, Windows
+- **VIRA Client** — a Flutter app for Android, iOS, web, Linux, Windows
   and macOS that collects device signals you explicitly enable.
 
 The server is under active development. Treat APIs and configuration as stable
@@ -112,7 +112,7 @@ python -m vira_server doctor
   resumption and schedules.
 - Built-in tools for web access, workspaces, shell and sandboxed execution,
   knowledge search and read-only database queries.
-- Consent-gated device events from VIRA Companion, with pairing and per-device
+- Consent-gated device events from VIRA Client, with pairing and per-device
   credentials.
 - Scoped knowledge, memory and document retrieval.
 - MCP and plugin registration.
@@ -149,19 +149,20 @@ The console is served by VIRA Server:
 The source is in `vira_server/web/frontend`. The built assets are committed under
 `vira_server/web/static/app`.
 
-## VIRA Companion
+## VIRA Client
 
-VIRA Companion is the optional device companion. It stores events in a local outbox
-and syncs them when the server is reachable.
+VIRA Client is the Flutter application for a self-hosted VIRA server. The
+current scaffold provides login, bootstrap, navigation and the generated `/app/v1`
+client. Feature screens are being built against the frozen contract.
 
 ```bash
-cd vira_companion
+cd vira_client
 flutter pub get
 flutter run -d chrome        # or android, ios, linux, windows, macos
 ```
 
-See [VIRA Companion](docs/user/client.md) and
-[`vira_companion/README.md`](vira_companion/README.md).
+See [VIRA Client](docs/user/client.md) and
+[`vira_client/README.md`](vira_client/README.md).
 
 ## Repository layout
 
@@ -169,7 +170,7 @@ See [VIRA Companion](docs/user/client.md) and
 vira_server/             server package
 vira_server/web/         web console source and built assets
 vira_server/tests/       server test suite
-vira_companion/             VIRA Companion Flutter application
+vira_client/             VIRA Client Flutter application
 deploy/                  Dockerfile, Compose files and container scripts
 docs/                    user, developer and reference documentation
 scripts/                 installers and development tooling
@@ -187,7 +188,7 @@ python3 -m pytest vira_server/tests -q
 Client checks:
 
 ```bash
-cd vira_companion
+cd vira_client
 flutter analyze
 flutter test
 ```

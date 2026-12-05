@@ -5,17 +5,17 @@ gives agents private access to your devices, memory, data and MCP tools, with
 permissions and an audit trail in your hands. It also ships a control center, chat
 workspace, memory, durable workflows and specialist agents.
 
-![VIRA Server and VIRA Companion](assets/VIRA_server_client.svg)
+![VIRA Server and VIRA Client](assets/VIRA_server_client.svg)
 
 ## Two pieces
 
 | Piece | What it is | Where it runs |
 |---|---|---|
 | **VIRA Server** | API, dashboard, chat, agents, tools, memory, database, scheduler, admin | Docker container (Linux, macOS, Windows) |
-| **VIRA Companion** | Device companion: collectors, offline ledgers, sync, command polling | Android, iOS (unsigned), web/PWA, Linux, Windows and macOS (Apple Silicon). Intel Macs use the web/PWA build. |
+| **VIRA Client** | Device companion: collectors, offline ledgers, sync, command polling | Android, iOS (unsigned), web/PWA, Linux, Windows and macOS (Apple Silicon). Intel Macs use the web/PWA build. |
 
 The browser dashboard and chat are served by VIRA Server and need no separate
-install. VIRA Companion is only needed on devices whose signals you want to collect.
+install. VIRA Client is only needed on devices whose signals you want to collect.
 
 ## Start here
 

@@ -96,6 +96,32 @@ class WorkspaceService:
     def list_for_user(self, user_id: int) -> list[WorkspaceRef]:
         return self.store.list_workspaces(user_id)
 
+    def rename(
+        self,
+        workspace_id: str,
+        user_id: int,
+        name: str,
+    ) -> WorkspaceRef:
+        value = name.strip()
+        if not value:
+            raise ValidationError("name is required")
+        self.get(workspace_id, user_id, write=True)
+        renamed = self.store.rename_workspace(workspace_id, user_id, value)
+        if renamed is None:
+            raise NotFoundError("workspace not found")
+        return renamed
+
+    def delete(self, workspace_id: str, user_id: int) -> bool:
+        workspace = self.get(workspace_id, user_id, write=True)
+        root = Path(workspace.root).resolve()
+        base = Path(self.settings.workspace_root).resolve()
+        if root == base or base not in root.parents:
+            raise ValidationError("workspace root is outside the managed area")
+        if not self.store.delete_workspace(workspace_id, user_id):
+            return False
+        shutil.rmtree(root, ignore_errors=True)
+        return True
+
     def grant(
         self,
         workspace_id: str,

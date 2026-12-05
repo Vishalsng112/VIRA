@@ -115,7 +115,7 @@ jobs:
           sbom: true
 
   companion:
-    name: Build VIRA Companion
+    name: Build VIRA Client
     needs: validate
     uses: ./.github/workflows/build-client.yml
     with:

@@ -1,7 +1,7 @@
 # Running VIRA with Docker
 
 This is the supported cross-platform way to run **VIRA Server**. The server runs
-as a Linux container on Linux, macOS or Windows. The **VIRA Companion** client remains
+as a Linux container on Linux, macOS or Windows. The **VIRA Client** client remains
 a native app so it can reach the device sensors.
 
 ## First: Server vs client
@@ -10,11 +10,11 @@ a native app so it can reach the device sensors.
 |---|---|---|
 | **VIRA Server** | API, web dashboard, chat workspace, agents, tools, memory, database, scheduler, admin | Docker container (Linux) |
 | **Ollama** | Local model HTTP service | Docker container or native host service |
-| **VIRA Companion** | Device companion: collectors, offline ledgers, sync, command polling | Native app on each phone/desktop, or its web build |
+| **VIRA Client** | Device companion: collectors, offline ledgers, sync, command polling | Native app on each phone/desktop, or its web build |
 | **Web console** | Browser UI served by VIRA Server (`/app/overview`, `/app/chat`) | Browser; no separate install |
 
-The browser UI is part of the server. VIRA Companion is the client that produces
-device telemetry. You do **not** need VIRA Companion to use the dashboard or chat.
+The browser UI is part of the server. VIRA Client is the client that produces
+device telemetry. You do **not** need VIRA Client to use the dashboard or chat.
 
 ## Recommended installation: Compose + bundled Ollama
 
@@ -84,11 +84,11 @@ The first visit creates the administrator account.
 
 - `/app/overview` — control center
 - `/app/chat` — chat workspace
-- `http://<server-LAN-IP>:8000` — server URL for VIRA Companion on other devices
+- `http://<server-LAN-IP>:8000` — server URL for VIRA Client on other devices
 
-### 5. Connect VIRA Companion
+### 5. Connect VIRA Client
 
-Install/open VIRA Companion and enter:
+Install/open VIRA Client and enter:
 
 ```text
 Server URL: http://<server-LAN-IP>:8000
@@ -291,7 +291,7 @@ root filesystem.
 
 Docker limits host sensing. The server container sees its own CPU, memory,
 process, filesystem and network view, not the full host. App usage, focus,
-battery and health signals come from **VIRA Companion** on phones and desktops. See
+battery and health signals come from **VIRA Client** on phones and desktops. See
 the [security overview](../security.md#what-host-sensing-looks-like-inside-docker)
 for the exact boundaries.
 
@@ -392,7 +392,7 @@ VIRA_PORT=8080
 
 Then `docker compose --env-file .env -f compose.yaml up -d`.
 
-### VIRA Companion cannot connect
+### VIRA Client cannot connect
 
 Use the server machine's LAN IP, not `localhost`, and ensure the host firewall
 allows port `8000`. If using Docker Desktop on macOS/Windows, the server container
@@ -441,4 +441,4 @@ docker compose --env-file .env -f deploy/compose.yaml -f deploy/compose.dev.yaml
 - [Deployment roadmap](../../dev/roadmap/vira_server.md)
 - [Plugin SDK](../../dev/plugin-sdk.md)
 - [Server design](../../dev/designs/server/README.md)
-- [Client README](https://github.com/Vishalsng112/VIRA/blob/main/vira_companion/README.md)
+- [Client README](https://github.com/Vishalsng112/VIRA/blob/main/vira_client/README.md)

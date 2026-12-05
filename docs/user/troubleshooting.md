@@ -126,10 +126,10 @@ Android 13 and newer restrict some special access for apps installed outside the
 Play Store. If the **Permit access to app usage data** switch is disabled and
 shows **Controlled by restricted setting**:
 
-1. Open **Settings → Apps → Manage apps → VIRA Companion**.
+1. Open **Settings → Apps → Manage apps → VIRA Client**.
 2. Tap the **⋮** menu in the top-right.
 3. Choose **Allow restricted settings** and confirm.
-4. Return to **Usage access → VIRA Companion** and turn the switch on.
+4. Return to **Usage access → VIRA Client** and turn the switch on.
 
 Play Store installs do not hit this restriction. For USB/ADB development builds
 you can grant it directly:
