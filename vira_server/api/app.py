@@ -132,10 +132,13 @@ def create_app(settings: ServerSettings | None = None) -> FastAPI:
             await tool_module.mcp.close_all()
             await host.shutdown()
 
+    docs_url = "/docs" if resolved.api_docs_enabled else None
+    redoc_url = "/redoc" if resolved.api_docs_enabled else None
     app = FastAPI(
         title="VIRA Server",
         version=resolved.server_version,
-        docs_url="/docs",
+        docs_url=docs_url,
+        redoc_url=redoc_url,
         openapi_url="/openapi.json",
         lifespan=lifespan,
     )

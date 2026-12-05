@@ -63,6 +63,26 @@ class ApiAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("/livez", response.json()["paths"])
 
+    def test_interactive_docs_disabled_by_default(self):
+        with TestClient(create_app(self.settings)) as client:
+            docs = client.get("/docs")
+            redoc = client.get("/redoc")
+            openapi = client.get("/openapi.json")
+        self.assertEqual(docs.status_code, 404)
+        self.assertEqual(redoc.status_code, 404)
+        self.assertEqual(openapi.status_code, 200)
+
+    def test_interactive_docs_enabled_by_setting(self):
+        settings = ServerSettings(
+            data_dir=Path(self.tmp.name),
+            api_docs_enabled=True,
+        )
+        with TestClient(create_app(settings)) as client:
+            docs = client.get("/docs")
+            redoc = client.get("/redoc")
+        self.assertEqual(docs.status_code, 200)
+        self.assertEqual(redoc.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

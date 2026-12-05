@@ -62,8 +62,9 @@ pip install -r requirements.txt
 python -m vira_server api
 ```
 
-The server starts on <http://localhost:8000>. API docs are available live at
-`/docs` and `/redoc`.
+The server starts on <http://localhost:8000>. Interactive API docs are disabled
+by default; enable them for local development with
+`VIRA_API_DOCS_ENABLED=true`, then open `/docs` or `/redoc`.
 
 To preview this documentation site locally:
 

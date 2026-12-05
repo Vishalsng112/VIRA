@@ -41,6 +41,7 @@ class ServerSettings(StrictModel):
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
     api_rate_limit_per_minute: int = Field(default=600, ge=0)
+    api_docs_enabled: bool = False
     data_dir: Path = Path("/data")
     workspace_root: Path = Path("/workspaces")
     storage_root: Path = Path("/storage")
@@ -138,6 +139,7 @@ def _environment_overrides(environ: Mapping[str, str]) -> dict[str, Any]:
         "VIRA_API_HOST": "api_host",
         "VIRA_API_PORT": "api_port",
         "VIRA_API_RATE_LIMIT_PER_MINUTE": "api_rate_limit_per_minute",
+        "VIRA_API_DOCS_ENABLED": "api_docs_enabled",
         "VIRA_DATA_DIR": "data_dir",
         "VIRA_WORKSPACE_ROOT": "workspace_root",
         "VIRA_STORAGE_ROOT": "storage_root",

@@ -43,6 +43,7 @@ Docker deployments use `.env` for the values that most often change:
 | `VIRA_CONFIG` | Path to an alternate `config.yaml` | `config.yaml` |
 | `VIRA_TRUSTED_PROXIES` | Proxy IPs trusted for forwarded headers | `127.0.0.1` |
 | `VIRA_API_RATE_LIMIT_PER_MINUTE` | Generic per-client API request limit | `600` |
+| `VIRA_API_DOCS_ENABLED` | Enable `/docs` and `/redoc` | off |
 | `VIRA_LOG_LEVEL` | Console log threshold (`TRACE`, `DEBUG`, `INFO`, `WARNING`, `ERROR`) | `INFO` |
 | `VIRA_LOG_JSON` | Emit structured JSON logs instead of the console format | off |
 | `VIRA_ACCESS_LOG` | Log each HTTP request (noisy with dashboard polling) | off |

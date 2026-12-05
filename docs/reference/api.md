@@ -10,11 +10,16 @@ internet.
 
 ## Interactive API docs
 
-When a server is running, the same schema is available at:
+Interactive docs are disabled by default. Set `api_docs_enabled: true` in
+`config.yaml` (or `VIRA_API_DOCS_ENABLED=true`) for a local-development server,
+then use:
 
 - `/docs` — Swagger UI
 - `/redoc` — ReDoc
 - `/openapi.json` — raw schema
+
+`/openapi.json` remains available because it is the machine-readable contract
+used by the generated reference and client tooling.
 
 ## Endpoints
 

@@ -69,6 +69,10 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.api_port, 9100)
         self.assertEqual(settings.config_path, path)
 
+    def test_api_docs_environment_override(self):
+        settings = load_settings(None, {"VIRA_API_DOCS_ENABLED": "true"})
+        self.assertTrue(settings.api_docs_enabled)
+
     def test_ollama_environment_overrides_provider(self):
         settings = load_settings(None, {
             "VIRA_OLLAMA_URL": "http://host.docker.internal:11434",
